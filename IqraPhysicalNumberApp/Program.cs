@@ -1,10 +1,19 @@
+using IqraCore.Entities.App;
+using IqraInfrastructure.Managers.App;
+using IqraInfrastructure.Managers.User;
+using IqraInfrastructure.Repositories.App;
+using IqraInfrastructure.Repositories.User;
+
 namespace IqraPhysicalNumberApp
 {
     public class Program
     {
-        public static void Main(string[] args)
+        private static readonly string AppVersion = "1.0.0";
+        public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+
+            await InitalizeApp(builder);
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();
@@ -31,6 +40,50 @@ namespace IqraPhysicalNumberApp
                 pattern: "{controller=Home}/{action=Index}/{id?}");
 
             app.Run();
+        }
+
+        public static async Task InitalizeApp(WebApplicationBuilder builder)
+        {
+            var appConfig = builder.Configuration;
+
+            string? MongoDatabaseConnectionString = appConfig["MongoDatabase:ConnectionString"];
+            if (string.IsNullOrEmpty(MongoDatabaseConnectionString))
+            {
+                throw new Exception("MongoDatabase:ConnectionString not found in appsettings.json");
+            }
+
+            string? MongoDatabaseName = appConfig["MongoDatabase:DatabaseName"];
+            if (string.IsNullOrEmpty(MongoDatabaseName))
+            {
+                throw new Exception("MongoDatabase:DatabaseName not found in appsettings.json");
+            }
+
+            string? RedisDatabaseConnectionString = appConfig["RedisDatabase:ConnectionString"];
+            if (string.IsNullOrEmpty(RedisDatabaseConnectionString))
+            {
+                throw new Exception("RedisDatabase:ConnectionString not found in appsettings.json");
+            }
+
+            // Init App Repo And Manager
+            var appRepository = new AppRepository(
+                 MongoDatabaseConnectionString,
+                 MongoDatabaseName
+            );
+            var appManager = new AppManager(appRepository);
+            await appManager.CheckAndIntializeApp(AppVersion);
+            await appManager.CheckAppForUpdate();
+            builder.Services.AddSingleton(appManager);
+
+            // Init User Repo And Manager
+            var userRepository = new UserRepository(
+                 MongoDatabaseConnectionString,
+                 MongoDatabaseName
+            );
+            var userSessionRepository = new UserSessionRepository(
+                RedisDatabaseConnectionString
+            );
+            var userManager = new UserManager(userSessionRepository, userRepository);
+            builder.Services.AddSingleton(userManager);
         }
     }
 }

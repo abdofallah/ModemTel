@@ -7,4 +7,9 @@
     <UserSecretsId>e5f2467a-7b8b-4b8d-a450-18835bcc3cf3</UserSecretsId>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\IqraCore\IqraCore.csproj" />
+    <ProjectReference Include="..\IqraInfrastructure\IqraInfrastructure.csproj" />
+  </ItemGroup>
+
 </Project>
