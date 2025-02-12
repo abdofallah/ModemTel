@@ -1,0 +1,6 @@
+# ninja log v6
+6	685	7610839296252807	CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj	b72f44c2f40a9aa7
+4	698	7610839296232820	CMakeFiles/serialib.dir/serialib.cpp.obj	7038d2aba353397c
+7	1156	7610839296262796	CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj	546c0d69b80f84ad
+1157	1218	7610839308321807	libserialib.dll	5815994bd5ee7332
+1157	1218	7610839308321807	libserialib.dll.a	5815994bd5ee7332

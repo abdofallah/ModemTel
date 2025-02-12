@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Serialib_Port</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="lib\build\libserialib.dll" >
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+	  <TargetPath>libserialib.dll</TargetPath>
+    </None>
+  </ItemGroup>
+
+</Project>
