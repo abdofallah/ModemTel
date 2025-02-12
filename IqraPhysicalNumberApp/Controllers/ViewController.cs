@@ -32,7 +32,7 @@ namespace IqraPhysicalNumberApp.Controllers
             var appInformationData = _appManager.GetAppInformationData();
             if (!appInformationData.IsInitalized)
             {
-                RedirectToAction("Install");
+                return RedirectToAction("Install");
             }
 
             return RedirectToAction("App");

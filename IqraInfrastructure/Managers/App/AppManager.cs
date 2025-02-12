@@ -26,8 +26,13 @@ namespace IqraInfrastructure.Managers.App
 
                 if ((await UpdateAppInformation(appInformationData)) == false)
                 {
-                    throw new Exception("AppManager:CheckAndIntializeApp: Unable to initialize app, failed to update app information");
+                    throw new Exception("1:AppManager:CheckAndIntializeApp: Unable to initialize app, failed to update app information");
                 }
+            }
+
+            if (appInformationData.Version != currentVersion && appInformationData.IsInitalized == false)
+            {
+                throw new Exception("2:AppManager:CheckAndIntializeApp: Version in database mismatched the current version of the app while the app in database indicates it is not initalized. Please manually delete the mongo database and re-create for it to continue initalizing.");
             }
 
             _appInformation = appInformationData;
