@@ -3,6 +3,10 @@ using IqraInfrastructure.Managers.App;
 using IqraInfrastructure.Managers.User;
 using IqraInfrastructure.Repositories.App;
 using IqraInfrastructure.Repositories.User;
+using Serialib_Port;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace IqraPhysicalNumberApp
 {
@@ -11,6 +15,8 @@ namespace IqraPhysicalNumberApp
         private static readonly string AppVersion = "1.0.0";
         public static async Task Main(string[] args)
         {
+            AttachDebuggerForLinux();
+
             var builder = WebApplication.CreateBuilder(args);
 
             await InitalizeApp(builder);
@@ -42,8 +48,37 @@ namespace IqraPhysicalNumberApp
             app.Run();
         }
 
+        private static void AttachDebuggerForLinux()
+        {
+#if DEBUG
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                if (!System.Diagnostics.Debugger.IsAttached)
+                {
+                    bool thisnameofbooldoesntexistcanedit = true; while (thisnameofbooldoesntexistcanedit) { System.Threading.Thread.Sleep(100); if (Debugger.IsAttached) { thisnameofbooldoesntexistcanedit = false; } }
+
+                    var currentDirectory = Directory.GetCurrentDirectory();
+                    var currentAppLocation = new FileInfo(Assembly.GetExecutingAssembly().Location).DirectoryName;
+                    if (currentDirectory != currentAppLocation)
+                    {
+                        Directory.SetCurrentDirectory(currentAppLocation);
+                    }
+                }
+            } 
+#endif
+        }
         public static async Task InitalizeApp(WebApplicationBuilder builder)
         {
+            // TEST SERIAL PORT
+            SerialPortInfo serialPortInfo = new SerialPortInfo();
+            var listOfPorts = serialPortInfo.EnumeratePorts();
+            foreach (var port in listOfPorts)
+            {
+                if (string.IsNullOrEmpty(port.ParentHardwareID)) continue;
+                Console.WriteLine(port.Port);
+            }
+            Console.WriteLine($"Available Serial Port");
+
             var appConfig = builder.Configuration;
 
             string? MongoDatabaseConnectionString = appConfig["MongoDatabase:ConnectionString"];
@@ -84,6 +119,8 @@ namespace IqraPhysicalNumberApp
             );
             var userManager = new UserManager(userSessionRepository, userRepository);
             builder.Services.AddSingleton(userManager);
+
+            
         }
     }
 }

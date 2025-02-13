@@ -13,7 +13,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "App", "App", "{3FCD6459-51E
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Dependencies", "Dependencies", "{22CBD865-B8AE-48C1-9AFE-17F69C9F36A2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SerialibPort", "Serialib-Port\SerialibPort.csproj", "{336DD38E-B498-457D-9A99-657A137C2176}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SerialibPort", "Serialib-Port\SerialibPort.csproj", "{336DD38E-B498-457D-9A99-657A137C2176}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

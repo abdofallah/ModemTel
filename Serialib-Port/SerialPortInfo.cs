@@ -1,65 +1,68 @@
-﻿namespace Serialib_Port
+﻿using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Serialib_Port
 {
-    using System;
-    using System.Collections.Generic;
-    using System.Runtime.InteropServices;
-    using System.Text;
+    public class PortInfo
+    {
+        public string Port { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Manufacturer { get; set; } = string.Empty;
+        public string HardwareID { get; set; } = string.Empty;
+        public string ParentDescription { get; set; } = string.Empty;
+        public string ParentManufacturer { get; set; } = string.Empty;
+        public string ParentHardwareID { get; set; } = string.Empty;
+    }
 
     public class SerialPortInfo : IDisposable
     {
-        private IntPtr handle;
-        private bool disposed = false;
-        private const int BUFFER_SIZE = 256;
-
-        [DllImport("serialib.dll")]
-        private static extern IntPtr CreatePortEnumerator();
-
-        [DllImport("serialib.dll")]
-        private static extern void DestroyPortEnumerator(IntPtr handle);
-
-        [DllImport("serialib.dll")]
-        private static extern int GetPortsCount(IntPtr handle);
-
-        [DllImport("serialib.dll")]
-        private static extern bool GetPortInfo(IntPtr handle, int index, StringBuilder port,
-            StringBuilder description, StringBuilder manufacturer, StringBuilder hardwareID, int bufferSize);
-
-        [DllImport("serialib.dll")]
-        private static extern void RefreshPorts(IntPtr handle);
-
-        public class PortInfo
-        {
-            public string Port { get; set; }
-            public string Description { get; set; }
-            public string Manufacturer { get; set; }
-            public string HardwareID { get; set; }
-        }
+        private IntPtr _handle;
+        private bool _disposed;
+        private const int BufferSize = 256;
 
         public SerialPortInfo()
         {
-            handle = CreatePortEnumerator();
+            _handle = SerialPortInfoNative.CreatePortEnumerator();
         }
 
-        public List<PortInfo> GetAvailablePorts()
+        public IReadOnlyList<PortInfo> EnumeratePorts()
         {
             var ports = new List<PortInfo>();
-            int count = GetPortsCount(handle);
+            int count = SerialPortInfoNative.GetPortsCount(_handle);
+
+            var portBuffer = new StringBuilder(BufferSize);
+            var descBuffer = new StringBuilder(BufferSize);
+            var mfgBuffer = new StringBuilder(BufferSize);
+            var hwBuffer = new StringBuilder(BufferSize);
+            var parentDescBuffer = new StringBuilder(BufferSize);
+            var parentMfgBuffer = new StringBuilder(BufferSize);
+            var parentHwBuffer = new StringBuilder(BufferSize);
 
             for (int i = 0; i < count; i++)
             {
-                var port = new StringBuilder(BUFFER_SIZE);
-                var description = new StringBuilder(BUFFER_SIZE);
-                var manufacturer = new StringBuilder(BUFFER_SIZE);
-                var hardwareID = new StringBuilder(BUFFER_SIZE);
+                portBuffer.Clear();
+                descBuffer.Clear();
+                mfgBuffer.Clear();
+                hwBuffer.Clear();
+                parentDescBuffer.Clear();
+                parentMfgBuffer.Clear();
+                parentHwBuffer.Clear();
 
-                if (GetPortInfo(handle, i, port, description, manufacturer, hardwareID, BUFFER_SIZE))
+                if (SerialPortInfoNative.GetPortInfo(_handle, i,
+                    portBuffer, descBuffer, mfgBuffer, hwBuffer,
+                    parentDescBuffer, parentMfgBuffer, parentHwBuffer, BufferSize))
                 {
                     ports.Add(new PortInfo
                     {
-                        Port = port.ToString(),
-                        Description = description.ToString(),
-                        Manufacturer = manufacturer.ToString(),
-                        HardwareID = hardwareID.ToString()
+                        Port = portBuffer.ToString(),
+                        Description = descBuffer.ToString(),
+                        Manufacturer = mfgBuffer.ToString(),
+                        HardwareID = hwBuffer.ToString(),
+                        ParentDescription = parentDescBuffer.ToString(),
+                        ParentManufacturer = parentMfgBuffer.ToString(),
+                        ParentHardwareID = parentHwBuffer.ToString()
                     });
                 }
             }
@@ -69,7 +72,7 @@
 
         public void Refresh()
         {
-            RefreshPorts(handle);
+            SerialPortInfoNative.RefreshPorts(_handle);
         }
 
         public void Dispose()
@@ -80,21 +83,14 @@
 
         protected virtual void Dispose(bool disposing)
         {
-            if (!disposed)
+            if (!_disposed)
             {
-                if (disposing)
+                if (_handle != IntPtr.Zero)
                 {
-                    // Dispose managed resources
+                    SerialPortInfoNative.DestroyPortEnumerator(_handle);
+                    _handle = IntPtr.Zero;
                 }
-
-                // Dispose unmanaged resources
-                if (handle != IntPtr.Zero)
-                {
-                    DestroyPortEnumerator(handle);
-                    handle = IntPtr.Zero;
-                }
-
-                disposed = true;
+                _disposed = true;
             }
         }
 

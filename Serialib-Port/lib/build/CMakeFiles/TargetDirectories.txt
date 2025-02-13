@@ -1,3 +1,0 @@
-H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Dependencies/serialib-master/lib/build/CMakeFiles/serialib.dir
-H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Dependencies/serialib-master/lib/build/CMakeFiles/edit_cache.dir
-H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Dependencies/serialib-master/lib/build/CMakeFiles/rebuild_cache.dir

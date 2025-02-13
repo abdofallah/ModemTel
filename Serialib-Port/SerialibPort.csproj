@@ -8,10 +8,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="lib\build\libserialib.dll" >
+    <None Update="c-code\build-win64\bin\libserialib.dll" >
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  <TargetPath>libserialib.dll</TargetPath>
+	  <TargetPath>runtimes\win-x64\native\libserialib.dll</TargetPath>
     </None>
   </ItemGroup>
+
+	<ItemGroup>
+		<None Update="c-code\build-linux64\libserialib.so" >
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+			<TargetPath>runtimes\linux-x64\native\libserialib.so</TargetPath>
+		</None>
+	</ItemGroup>
 
 </Project>

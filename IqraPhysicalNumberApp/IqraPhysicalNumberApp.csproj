@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\IqraCore\IqraCore.csproj" />
     <ProjectReference Include="..\IqraInfrastructure\IqraInfrastructure.csproj" />
+    <ProjectReference Include="..\Serialib-Port\SerialibPort.csproj" />
   </ItemGroup>
 
 </Project>
