@@ -83,5 +83,10 @@ namespace IqraInfrastructure.Managers.User
         {
             return Guid.NewGuid().ToString();
         }
+
+        public async Task<bool> SetUserAsAdmin(string email)
+        {
+            return await _userDatabase.SetUserAsAdmin(email);
+        }
     }
 }

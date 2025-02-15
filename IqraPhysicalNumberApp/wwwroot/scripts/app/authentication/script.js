@@ -10,6 +10,15 @@ const formPassword = loginForm.find("#password");
 const submitButton = loginForm.find("button[type='submit']");
 
 // Functions
+function setCookie(name, value, hours) {
+    var expires = '';
+    if (hours) {
+        var date = new Date();
+        date.setTime(date.getTime() + (hours * 60 * 60 * 1000));
+        expires = '; expires=' + date.toUTCString();
+    }
+    document.cookie = name + '=' + (value || '') + expires + '; path=/';
+}
 
 // Init
 $(document).ready(() => {
@@ -66,20 +75,20 @@ $(document).ready(() => {
                     return;
                 }
 
-                // Store session info
-                localStorage.setItem('sessionId', response.id);
-                localStorage.setItem('authKey', response.token);
-                localStorage.setItem('userEmail', email);
+                // set cookies
+                setCookie('sessionId', response.data.id, 24);
+                setCookie('authKey', response.data.token, 24);
+                setCookie('userEmail', email, 24);
 
                 AlertManager.createAlert({
                     type: "success",
-                    message: "Login successful. Redirecting to dashboard.",
+                    message: "Login successful. Redirecting to app dashboard.",
                     timeout: 1500,
                 });
 
                 setTimeout(() => {
-                    window.location.href = '/dashboard';
-                }, 1500);
+                    window.location.href = '/app';
+                }, 300);
             },
             error: (xhr, status, error) => {
                 AlertManager.createAlert({

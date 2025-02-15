@@ -53,6 +53,12 @@ namespace IqraInfrastructure.Repositories.User
             return result.IsAcknowledged;
         }
 
-        
+        public async Task<bool> SetUserAsAdmin(string email)
+        {
+            var filter = Builders<UserData>.Filter.Eq(b => b.Email, email);
+            var updateDefinition = Builders<UserData>.Update.Set(b => b.Permissions.IsAdmin, true);
+            var result = await _usersCollection.UpdateOneAsync(filter, updateDefinition);
+            return result.IsAcknowledged;
+        }
     }
 }

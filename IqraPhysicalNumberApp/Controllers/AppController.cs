@@ -91,12 +91,11 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            // Create session
-            UserSession? session = await _userManager.CreateUserSession(user.Email);
-            if (session == null)
+            bool setAdminUserResult = await _userManager.SetUserAsAdmin(user.Email);
+            if (!setAdminUserResult)
             {
                 result.Code = "AppController:Install:9";
-                result.Message = "Failed to create user session.";
+                result.Message = "Failed to set user as admin.";
                 return result;
             }
 
