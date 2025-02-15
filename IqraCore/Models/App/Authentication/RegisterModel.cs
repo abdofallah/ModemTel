@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace IqraCore.Models.AppAuthentication
+namespace IqraCore.Models.App.Authentication
 {
     public class RegisterModel
     {

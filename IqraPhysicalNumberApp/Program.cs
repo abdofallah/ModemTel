@@ -1,9 +1,7 @@
-using IqraCore.Entities.App;
 using IqraInfrastructure.Managers.App;
 using IqraInfrastructure.Managers.User;
 using IqraInfrastructure.Repositories.App;
 using IqraInfrastructure.Repositories.User;
-using Serialib_Port;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -69,30 +67,19 @@ namespace IqraPhysicalNumberApp
         }
         public static async Task InitalizeApp(WebApplicationBuilder builder)
         {
-            // TEST SERIAL PORT
-            SerialPortInfo serialPortInfo = new SerialPortInfo();
-            var listOfPorts = serialPortInfo.EnumeratePorts();
-            foreach (var port in listOfPorts)
-            {
-                if (string.IsNullOrEmpty(port.ParentHardwareID)) continue;
-                Console.WriteLine(port.Port);
-            }
-            Console.WriteLine($"Available Serial Port");
-
             var appConfig = builder.Configuration;
 
+            // Load App Settings Config
             string? MongoDatabaseConnectionString = appConfig["MongoDatabase:ConnectionString"];
             if (string.IsNullOrEmpty(MongoDatabaseConnectionString))
             {
                 throw new Exception("MongoDatabase:ConnectionString not found in appsettings.json");
             }
-
             string? MongoDatabaseName = appConfig["MongoDatabase:DatabaseName"];
             if (string.IsNullOrEmpty(MongoDatabaseName))
             {
                 throw new Exception("MongoDatabase:DatabaseName not found in appsettings.json");
             }
-
             string? RedisDatabaseConnectionString = appConfig["RedisDatabase:ConnectionString"];
             if (string.IsNullOrEmpty(RedisDatabaseConnectionString))
             {

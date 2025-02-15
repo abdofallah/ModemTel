@@ -1,5 +1,5 @@
 ﻿using IqraCore.Entities.User;
-using IqraCore.Models.AppAuthentication;
+using IqraCore.Models.App.Authentication;
 using IqraInfrastructure.Repositories.User;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,7 +24,7 @@ namespace IqraInfrastructure.Managers.User
             return await _userDatabase.GetUserByEmail(email);
         }
 
-        public async Task<UserData> RegisterUser(RegisterModel model)
+        public async Task<UserData?> RegisterUser(RegisterModel model)
         {
             UserData newUser = new UserData
             {
@@ -34,7 +34,8 @@ namespace IqraInfrastructure.Managers.User
                 PasswordSHA = HashPassword(model.Password)
             };
 
-            await _userDatabase.InsertUser(newUser);
+            bool insertResult = await _userDatabase.InsertUser(newUser);
+            if (!insertResult) return null;
 
             return newUser;
         }

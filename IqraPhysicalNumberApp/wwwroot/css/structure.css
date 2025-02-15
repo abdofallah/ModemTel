@@ -61,7 +61,7 @@
 
 [data-bs-theme=dark]
 {
-     --bs-body-bg: #1a1a1a !important;
+    --bs-body-bg: #2a2a2a !important;
 }
 
 body {

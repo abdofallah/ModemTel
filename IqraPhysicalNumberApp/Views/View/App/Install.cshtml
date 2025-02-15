@@ -1,1 +1,117 @@
-﻿Please install the app below:
+﻿<html data-bs-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | ProjectIqra</title>
+    <link href="~/libs/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="~/css/structure.css" rel="stylesheet">
+    <link href="~/css/style.css" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="~/img/favicon.ico">
+    <style>
+        body {
+            margin: 0px !important;
+            padding: 0px !important;
+        }
+
+        .install-container
+        {
+            width: 800px;
+            max-width: 100%;
+            padding: 20px 40px;
+            background-color: #1a1a1a;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            z-index: 20;
+        }
+
+        .logo
+        {
+            width: 130px;
+            max-width: 100%;
+            margin: auto;
+            text-align: center;
+        }
+
+        a
+        {
+            font-weight: 500;
+        }
+
+        button
+        {
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+        }
+
+        button span
+        {
+            font-weight: 500;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container d-flex justify-content-center align-items-center vh-100 main-container">
+        <!-- Install Container-->
+        <div class="install-container">
+
+            <div class="text-center mb-3">
+                <img src="~/img/logo/logo-colored-light.png" alt="Logo" class="logo">
+            </div>
+            <div>
+                <h2 class="text-center mb-0">IQRA</h2>
+                <h6 class="text-center mb-4">Physical Numbers App Install</h6>
+            </div>
+
+            <form id="installForm">
+                <div class="d-flex flex-row">
+                    <div class="mb-3 me-3 w-100">
+                        <label for="firstname" class="form-label">First Name</label>
+                        <input type="text" class="form-control" id="firstname" required>
+                        <div class="invalid-feedback">Invalid Input</div>
+                    </div>
+                    <div class="mb-3 w-100">
+                        <label for="lastname" class="form-label">Last Name</label>
+                        <input type="text" class="form-control" id="lastname" required>
+                        <div class="invalid-feedback">Invalid Input</div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">E-Mail</label>
+                    <input type="email" class="form-control" id="email" required>
+                    <div class="invalid-feedback">Invalid Input</div>
+                </div>
+                <div class="mb-2">
+                    <label for="password" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="password" required>
+                </div>
+                <div class="mb-4">
+                    <label for="confirm-password" class="form-label">Confirm Password</label>
+                    <input type="password" class="form-control" id="confirm-password" required>
+                </div>
+                <button id="submitForm" type="submit" class="btn btn-primary w-100 mb-4">
+                    <span>Install</span>
+                </button>
+
+                <div class="d-flex flex-row justify-content-start align-items-center">
+                    <p class="m-0 me-2 d-inline-block">Share telemetry data to improve the application? </p>
+                    <input class="form-check-input form-check-inline m-0" type="checkbox" id="shareTelemetry" checked>
+                </div>
+            </form>
+        </div>
+
+    </div>
+
+    <!-- Libs -->
+    <script src="~/js/jquery-3.7.1.min.js"></script>
+    <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Custom Libs -->
+    <script src="~/js/alert_manager.js"></script>
+
+    <!-- Scripts -->
+    <script src="~/scripts/app/install/script.js"></script>
+</body>
+
+</html>

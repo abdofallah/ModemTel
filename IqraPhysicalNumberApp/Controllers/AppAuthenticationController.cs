@@ -1,8 +1,8 @@
-﻿using IqraCore.Entities.User;
-using IqraCore.Models.AppAuthentication;
+using IqraCore.Entities.Helpers;
+using IqraCore.Entities.User;
+using IqraCore.Models.App.Authentication;
 using IqraInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
-using System.Reflection;
 
 namespace IqraPhysicalNumberApp.Controllers
 {
@@ -15,52 +15,73 @@ namespace IqraPhysicalNumberApp.Controllers
             _userManager = userManager;
         }
 
-        [HttpPost("/auth/register")]
-        public async Task<IActionResult> Register([FromBody] RegisterModel model)
-        {
-            if (!TryValidateModel(model))
-            {
-                return BadRequest(new { success = false, message = "Invalid email or password" });
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(model.Email);
-            if (user != null)
-            {
-                return BadRequest(new { success = false, message = "User already exists" });
-            }
-
-            user = await _userManager.RegisterUser(model);
-
-            UserSession? session = await _userManager.CreateUserSession(user.Email);
-            if (session == null)
-            {
-                return BadRequest(new { success = false, message = "Error while creating session" });
-            }
-
-            return Ok(new { success = true, sessionId = session.Id, authKey = session.Token });
-        }
-
         [HttpPost("/auth/login")]
-        public async Task<IActionResult> Login([FromBody] LoginModel model)
+        public async Task<FunctionReturnResult<UserSession?>> Login([FromBody] LoginModel model)
         {
+            var result = new FunctionReturnResult<UserSession?>();
+
+            string? sessionId = Request.Cookies["sessionId"];
+            string? authKey = Request.Cookies["authKey"];
+            string? userEmail = Request.Cookies["userEmail"];
+
+            if (!string.IsNullOrEmpty(sessionId) && !string.IsNullOrEmpty(authKey) && !string.IsNullOrEmpty(userEmail))
+            {
+                if (await _userManager.ValidateSession(userEmail, sessionId, authKey))
+                {
+                    result.Success = true;
+                    result.Data = new UserSession
+                    {
+                        Id = sessionId,
+                        Token = authKey
+                    };
+                    return result;
+                }
+            }
+
             if (!TryValidateModel(model))
             {
-                return BadRequest(new { success = false, message = "Invalid email or password" });
+                result.Code = "AppAuthenticationController:Login:1";
+                result.Message = "Invalid login data provided.";
+                return result;
+            }
+
+            if (string.IsNullOrWhiteSpace(model.Email))
+            {
+                result.Code = "AppAuthenticationController:Login:2";
+                result.Message = "Email cannot be empty.";
+                return result;
+            }
+
+            if (string.IsNullOrWhiteSpace(model.Password))
+            {
+                result.Code = "AppAuthenticationController:Login:3";
+                result.Message = "Password cannot be empty.";
+                return result;
             }
 
             UserData? user = await _userManager.GetUserByEmail(model.Email);
             if (user == null || !_userManager.ValidatePassword(user, model.Password))
             {
-                return BadRequest(new { success = false, message = "Invalid email or password" });
+                result.Code = "AppAuthenticationController:Login:4";
+                result.Message = "Invalid email or password.";
+                return result;
             }
 
             UserSession? session = await _userManager.CreateUserSession(user.Email);
             if (session == null)
             {
-                return BadRequest(new { success = false, message = "Error while creating session" });
+                result.Code = "AppAuthenticationController:Login:5";
+                result.Message = "Failed to create user session.";
+                return result;
             }
 
-            return Ok(new { success = true, sessionId = session.Id, authKey = session.Token });
+            result.Success = true;
+            result.Data = new UserSession
+            {
+                Id = session.Id,
+                Token = session.Token
+            };
+            return result;
         }
     }
 }

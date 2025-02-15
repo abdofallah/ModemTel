@@ -7,5 +7,6 @@ namespace IqraCore.Entities.App
     {
         public string Version { get; set; } = string.Empty;
         public bool IsInitalized { get; set; } = false;
+        public bool ShareTelemetry { get; set; } = true;
     }
 }
