@@ -18,6 +18,11 @@ namespace Serialib_Port
 
         public bool Open(string device, uint baudRate)
         {
+            if (!device.StartsWith("\\\\.\\COM"))
+            {
+                device = $"\\\\.\\{device}";
+            }
+
             return SerialPortNative.OpenDevice(_handle, device, baudRate) == 1;
         }
 
@@ -37,7 +42,7 @@ namespace Serialib_Port
         {
             var buffer = new StringBuilder((int)maxBytes);
             int result = SerialPortNative.ReadString(_handle, buffer, finalChar, maxBytes, timeout);
-            return result > 0 ? buffer.ToString() : string.Empty;
+            return result > 0 ? buffer.ToString() : $"NATIVERROR: {result}";
         }
 
         public int WriteBytes(byte[] data)

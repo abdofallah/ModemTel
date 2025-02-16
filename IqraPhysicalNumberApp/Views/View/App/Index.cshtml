@@ -1,1 +1,207 @@
-﻿I AM INDEX DASHBOARD PAGE
+﻿<html data-bs-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Iqra Physical Number App</title>
+
+    <link href="~/libs/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="~/libs/fontawesome-pro-6.5.1-web/css/fontawesome.min.css" rel="stylesheet">
+    <link href="~/libs/fontawesome-pro-6.5.1-web/css/regular.min.css" rel="stylesheet">
+
+    <link href="~/css/structure.css" rel="stylesheet">
+    <link href="~/css/style.css" rel="stylesheet">
+
+    <link rel="icon" type="image/x-icon" href="~/img/favicon.ico">
+</head>
+
+<body id="body-pd" class="body-pd">
+    <div id="page-loader">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+
+    <header class="header header-body-pd" id="header">
+        <div class="header_toggle"> <i class='fa-regular fa-bars fa-bars' id="header-toggle"></i> </div>
+    </header>
+
+    <!-- Sidebar -->
+    <div class="l-navbar show" id="nav-bar">
+        <nav class="nav">
+            <div class="upper-navigation">
+                <a href="/" class="nav_logo">
+                    <img class="nav_logo-icon" src="~/img/logo/logo-colored-light.png">
+                </a>
+                <div class="nav_list">
+                    <a class="nav_link active" for="modems-tab">
+                        <i class='fa-regular fa-router nav_icon'></i>
+                        <span class="nav_name">Modems</span>
+                    </a>
+                    <a class="nav_link disabled" for="settings-tab">
+                        <i class='fa-regular fa-gear nav_icon'></i>
+                        <span class="nav_name">Settings</span>
+                    </a>
+                </div>
+            </div>
+            <div class="bottom-navigation">
+                <a href="/logout" class="nav_link mt-0">
+                    <i class='fa-regular fa-right-from-bracket nav_icon'></i>
+                    <span class="nav_name">Log out</span>
+                </a>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Main Container -->
+    <div class="w-100 main-container-wrapper" id="tabs-list">
+
+        <!-- Modems Container -->
+        <div class="main-container fade show w-100" id="modems-tab">
+            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-router'></i> <span>Modems</span></h3>
+
+            <div class="inner-header-container mb-3 d-none fade">
+
+            </div>
+
+            <div class="inner-container">
+                <!-- Modems List Tab -->
+                <div class="fade show w-100" id="modemsListTab">
+                    <div class="input-group w-100 mb-4">
+                        <input type="text" class="form-control" placeholder="Modem Name" aria-label="Modem Name" aria-describedby="searchModemButton" id="searchModemInput">
+                        <button class="input-group-button btn btn-primary" id="searchModemButton">
+                            <i class='fa-regular fa-magnifying-glass'></i>
+                        </button>
+                    </div>
+                    <table class="table mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 150px"></th>
+                                <th>IMEI</th>
+                                <th>Friendly Name</th>
+                                <th>Assigned Number</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modemsList">
+                            <!-- Dynamically Generated -->
+                        </tbody>
+                    </table>
+                </div>
+                <!-- Modems Manager Tab -->
+                <div class="fade w-100 d-none" id="modemsManagerTab">
+                    <!-- Details Tab -->
+                    <div class="tab-pane fade show active w-100" id="modems-manager-details" role="tabpanel" aria-labelledby="modems-manager-details-tab" tabindex="0">
+                        <div class="mb-3">
+                            <label for="modemPortInput" class="form-label">Port</label>
+                            <input type="text" class="form-control" id="modemPortInput" disabled>
+                        </div>
+                        <div class="mb-3">
+                            <label for="modemIMEIInput" class="form-label">IMEI</label>
+                            <input type="text" class="form-control" id="modemIMEIInput" disabled>
+                        </div>
+                        <div class="mb-3">
+                            <label for="modemHardwareIDInput" class="form-label">Hardware ID</label>
+                            <input type="text" class="form-control" id="modemHardwareIDInput" disabled>
+                        </div>
+                    </div>
+                    <!-- Configuration Tab -->
+                    <div class="tab-pane fade w-100" id="modems-manager-configuration" role="tabpanel" aria-labelledby="modems-manager-configuration-tab" tabindex="0">
+                        <div class="mb-3">
+                            <label for="modemFriendlyNameInput" class="form-label">Friendly Name</label>
+                            <input type="text" class="form-control" id="modemFriendlyNameInput">
+                        </div>
+                        <div class="mb-3">
+                            <label for="modemAssignedNumberInput" class="form-label">Assigned Number</label>
+                            <input type="tel" class="form-control" id="modemAssignedNumberInput">
+                        </div>
+                    </div>
+                    <!-- Console Tab -->
+                    <div class="tab-pane fade w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
+                        // todo
+                    </div>
+                    <!-- Dialer Tab -->
+                    <div class="tab-pane fade w-100" id="modems-manager-dialer" role="tabpanel" aria-labelledby="modems-manager-dialer-tab" tabindex="0">
+                        // todo
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Container -->
+        <div class="main-container fade w-100 d-none" id="settings-tab">
+            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-gear nav_icon'></i> <span>Settings</span></h3>
+            <div class="inner-container">
+                <h6>Ah! This page is currently under development.</h6>
+            </div>
+        </div>
+
+        <!-- Libs -->
+        <script src="~/js/jquery-3.7.1.min.js"></script>
+        <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.js"></script>
+
+        <!-- Custom Scripts -->
+        <script src="~/js/countries_list.js"></script>
+        <script src="~/js/alert_manager.js"></script>
+        <script src="~/js/confirm_dialog.js"></script>
+        <script src="~/js/script.js"></script>
+
+        <!-- Global -->
+        <script>
+            var AlertManager = new BootstrapAlertManager();
+
+            // API Related Calls
+            function FetchUserBusinessPermissionsFromAPI(successCallback, errorCallback) {
+                $.ajax({
+                    url: '/app/user/permissions/business',
+                    type: 'POST',
+                    dataType: "json",
+                    success: (response) => {
+                        if (!response.success) {
+                            errorCallback(response);
+                            return;
+                        }
+
+                        successCallback(response.data);
+                    },
+                    error: (error) => {
+                        errorCallback(error);
+                    }
+                });
+            }
+
+            
+        </script>
+
+        <!-- PageLoader -->
+        <script>
+            const pageLoader = $("#page-loader");
+
+            var PageLoaderInterval = setInterval(
+                () => {
+                    if (
+                        true
+                    ) {
+                        clearInterval(PageLoaderInterval);
+
+                        pageLoader.css("opacity", "0");
+                        setTimeout(() => {
+                            pageLoader.addClass("d-none");
+                        }, 300);
+                    }
+                }
+            , 100);
+        </script>
+
+        <!-- Scripts -->
+        <script src=""></script>
+
+        <!-- Init -->
+        <script>
+            $(document).ready(() => {
+                
+            });
+        </script>
+</body>
+
+</html>

@@ -492,23 +492,32 @@ int serialib::writeBytes(const void *Buffer, const unsigned int NbBytes)
      \return -1 error while setting the Timeout
      \return -2 error while reading the byte
   */
-int serialib::readChar(char *pByte,unsigned int timeOut_ms)
+int serialib::readChar(char* pByte, unsigned int timeOut_ms)
 {
 #if defined (_WIN32) || defined(_WIN64)
     // Number of bytes read
     DWORD dwBytesRead = 0;
 
     // Set the TimeOut
-    timeouts.ReadTotalTimeoutConstant=timeOut_ms;
+    timeouts.ReadTotalTimeoutConstant = timeOut_ms;
 
-    // Write the parameters, return -1 if an error occured
-    if(!SetCommTimeouts(hSerial, &timeouts)) return -1;
+    // Write the parameters, return -1 if an error occurred
+    if (!SetCommTimeouts(hSerial, &timeouts)) return -1;
 
-    // Read the byte, return -2 if an error occured
-    if(!ReadFile(hSerial,pByte, 1, &dwBytesRead, NULL)) return -2;
+    // Read the byte
+    if (!ReadFile(hSerial, pByte, 1, &dwBytesRead, NULL)) {
+        // Check if the error is due to device disconnection
+        DWORD error = GetLastError();
+        if (error == ERROR_OPERATION_ABORTED || error == ERROR_GEN_FAILURE) {
+            // Device was disconnected
+            closeDevice();
+            return -3;  // New error code for device disconnection
+        }
+        return -2;
+    }
 
     // Return 0 if the timeout is reached
-    if (dwBytesRead==0) return 0;
+    if (dwBytesRead == 0) return 0;
 
     // The byte is read
     return 1;
@@ -592,57 +601,61 @@ int serialib::readStringNoTimeOut(char *receivedString,char finalChar,unsigned i
      \return -2 error while reading the character
      \return -3 MaxNbBytes is reached
   */
-int serialib::readString(char *receivedString,char finalChar,unsigned int maxNbBytes,unsigned int timeOut_ms)
+int serialib::readString(char* receivedString, char finalChar, unsigned int maxNbBytes, unsigned int timeOut_ms)
 {
     // Check if timeout is requested
-    if (timeOut_ms==0) return readStringNoTimeOut(receivedString,finalChar,maxNbBytes);
+    if (timeOut_ms == 0) return readStringNoTimeOut(receivedString, finalChar, maxNbBytes);
 
     // Number of bytes read
-    unsigned int    nbBytes=0;
+    unsigned int nbBytes = 0;
     // Character read on serial device
-    char            charRead;
+    char charRead;
     // Timer used for timeout
-    timeOut         timer;
-    long int        timeOutParam;
+    timeOut timer;
+    long int timeOutParam;
 
     // Initialize the timer (for timeout)
     timer.initTimer();
 
     // While the buffer is not full
-    while (nbBytes<maxNbBytes)
+    while (nbBytes < maxNbBytes)
     {
         // Compute the TimeOut for the next call of ReadChar
-        timeOutParam = timeOut_ms-timer.elapsedTime_ms();
+        timeOutParam = timeOut_ms - timer.elapsedTime_ms();
 
         // If there is time remaining
-        if (timeOutParam>0)
+        if (timeOutParam > 0)
         {
             // Wait for a byte on the serial link with the remaining time as timeout
-            charRead=readChar(&receivedString[nbBytes],timeOutParam);
+            charRead = readChar(&receivedString[nbBytes], timeOutParam);
+
+            // Check for device disconnection
+            if (charRead == -3) {
+                return -4;  // Return new error code for disconnection
+            }
 
             // If a byte has been received
-            if (charRead==1)
+            if (charRead == 1)
             {
                 // Check if the character received is the final one
-                if (receivedString[nbBytes]==finalChar)
+                if (receivedString[nbBytes] == finalChar)
                 {
                     // Final character: add the end character 0
-                    receivedString  [++nbBytes]=0;
+                    receivedString[++nbBytes] = 0;
                     // Return the number of bytes read
                     return nbBytes;
                 }
                 // This is not the final character, just increase the number of bytes read
                 nbBytes++;
             }
-            // Check if an error occured during reading char
-            // If an error occurend, return the error number
-            if (charRead<0) return charRead;
+            // Check if an error occurred during reading char
+            if (charRead < 0) return charRead;
         }
         // Check if timeout is reached
-        if (timer.elapsedTime_ms()>timeOut_ms)
+        if (timer.elapsedTime_ms() > timeOut_ms)
         {
-            // Add the end caracter
-            receivedString[nbBytes]=0;
+            // Add the end character
+            receivedString[nbBytes] = 0;
             // Return 0 (timeout reached)
             return 0;
         }

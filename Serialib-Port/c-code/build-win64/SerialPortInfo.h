@@ -18,10 +18,9 @@ struct PortInfo {
     std::string port;
     std::string description;
     std::string manufacturer;
-    std::string hardwareID;
-	std::string parentDescription;
+    std::string parentDescription;
     std::string parentManufacturer;
-    std::string parentHardwareID;
+    std::string parentPort;
 };
 
 extern "C" {
@@ -29,9 +28,8 @@ extern "C" {
     SERIALIB_API void DestroyPortEnumerator(void* handle);
     SERIALIB_API int GetPortsCount(void* handle);
     SERIALIB_API bool GetPortInfo(void* handle, int index, char* port, char* description, 
-                                 char* manufacturer, char* hardwareID,
-                                 char* parentDescription, char* parentManufacturer, 
-                                 char* parentHardwareID, int bufferSize);
+                             char* manufacturer, char* parentDescription, 
+                             char* parentManufacturer, char* parentPort, int bufferSize);
     SERIALIB_API void RefreshPorts(void* handle);
 }
 

@@ -1,7 +1,10 @@
 using IqraInfrastructure.Managers.App;
+using IqraInfrastructure.Managers.ModemPorts;
 using IqraInfrastructure.Managers.User;
 using IqraInfrastructure.Repositories.App;
+using IqraInfrastructure.Repositories.Modem;
 using IqraInfrastructure.Repositories.User;
+using Serialib_Port;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -67,6 +70,11 @@ namespace IqraPhysicalNumberApp
         }
         public static async Task InitalizeApp(WebApplicationBuilder builder)
         {
+            // Native Libraries
+            SerialNativeLibrary.Initialize();
+
+            // App Initalization
+
             var appConfig = builder.Configuration;
 
             // Load App Settings Config
@@ -107,7 +115,27 @@ namespace IqraPhysicalNumberApp
             var userManager = new UserManager(userSessionRepository, userRepository);
             builder.Services.AddSingleton(userManager);
 
-            
+            // Init Modem Repo And Managers
+            var modemRepository = new ModemRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+
+            // Register ModemPortsService
+            var modemPortsService = new ModemPortsService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
+                modemRepository
+            );
+            builder.Services.AddSingleton(modemPortsService);
+
+            // Register ModemPortsManager
+            var modemPortsManager = new ModemPortsManager(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsManager>>(),
+                modemPortsService
+            );
+            CancellationTokenSource modemPortServiceCancellation = new CancellationTokenSource();
+            modemPortsManager.StartAsync(modemPortServiceCancellation);
+            builder.Services.AddSingleton(modemPortsManager);
         }
     }
 }

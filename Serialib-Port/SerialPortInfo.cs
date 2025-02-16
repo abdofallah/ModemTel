@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
+﻿using System.Text;
 
 namespace Serialib_Port
 {
@@ -10,10 +7,9 @@ namespace Serialib_Port
         public string Port { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string Manufacturer { get; set; } = string.Empty;
-        public string HardwareID { get; set; } = string.Empty;
         public string ParentDescription { get; set; } = string.Empty;
         public string ParentManufacturer { get; set; } = string.Empty;
-        public string ParentHardwareID { get; set; } = string.Empty;
+        public string ParentPort { get; set; } = string.Empty;
     }
 
     public class SerialPortInfo : IDisposable
@@ -35,34 +31,31 @@ namespace Serialib_Port
             var portBuffer = new StringBuilder(BufferSize);
             var descBuffer = new StringBuilder(BufferSize);
             var mfgBuffer = new StringBuilder(BufferSize);
-            var hwBuffer = new StringBuilder(BufferSize);
             var parentDescBuffer = new StringBuilder(BufferSize);
             var parentMfgBuffer = new StringBuilder(BufferSize);
-            var parentHwBuffer = new StringBuilder(BufferSize);
+            var parentPortBuffer = new StringBuilder(BufferSize);
 
             for (int i = 0; i < count; i++)
             {
                 portBuffer.Clear();
                 descBuffer.Clear();
                 mfgBuffer.Clear();
-                hwBuffer.Clear();
                 parentDescBuffer.Clear();
                 parentMfgBuffer.Clear();
-                parentHwBuffer.Clear();
+                parentPortBuffer.Clear();
 
                 if (SerialPortInfoNative.GetPortInfo(_handle, i,
-                    portBuffer, descBuffer, mfgBuffer, hwBuffer,
-                    parentDescBuffer, parentMfgBuffer, parentHwBuffer, BufferSize))
+                    portBuffer, descBuffer, mfgBuffer,
+                    parentDescBuffer, parentMfgBuffer, parentPortBuffer, BufferSize))
                 {
                     ports.Add(new PortInfo
                     {
                         Port = portBuffer.ToString(),
                         Description = descBuffer.ToString(),
                         Manufacturer = mfgBuffer.ToString(),
-                        HardwareID = hwBuffer.ToString(),
                         ParentDescription = parentDescBuffer.ToString(),
                         ParentManufacturer = parentMfgBuffer.ToString(),
-                        ParentHardwareID = parentHwBuffer.ToString()
+                        ParentPort = parentPortBuffer.ToString()
                     });
                 }
             }

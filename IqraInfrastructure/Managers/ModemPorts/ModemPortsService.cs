@@ -1,0 +1,221 @@
+﻿using IqraCore.Entities.Modem;
+using IqraCore.Entities.ModemPorts;
+using IqraInfrastructure.Managers.Modem;
+using IqraInfrastructure.Repositories.Modem;
+using Microsoft.Extensions.Logging;
+using MongoDB.Driver.Linq;
+using Serialib_Port;
+using System.Runtime.InteropServices;
+
+namespace IqraInfrastructure.Managers.ModemPorts
+{
+    public class ModemPortsService
+    {
+        private readonly ILogger<ModemPortsService> _logger;
+        private readonly ModemRepository _modemRepository;
+        private readonly SerialPortInfo _portInfo;
+        private Dictionary<string, ModemPortInfo<ModemManager>> _detectedModems;
+
+        public ModemPortsService(ILogger<ModemPortsService> logger, ModemRepository modemRepository)
+        {
+            _logger = logger;
+            _modemRepository = modemRepository;
+            _portInfo = new SerialPortInfo();
+            _detectedModems = new Dictionary<string, ModemPortInfo<ModemManager>>();
+        }
+
+        public IReadOnlyDictionary<string, ModemPortInfo<ModemManager>> DetectedModems => _detectedModems;
+
+        public async Task ScanForModems()
+        {
+            try
+            {
+                _portInfo.Refresh();
+                var ports = _portInfo.EnumeratePorts();
+                var simcomPorts = FindSimcomPorts(ports);
+
+                var currentDetectedList = new Dictionary<string, ModemPortInfo<ModemManager>>();
+
+                foreach (var modemPorts in simcomPorts)
+                {
+                    var existingModem = _detectedModems.Values
+                        .FirstOrDefault(m => m.ParentPort == modemPorts.parentPort);
+
+                    if (existingModem == null)
+                    {
+                        _logger.LogInformation("Modem detected at port {Port}", modemPorts.parentPort);
+
+                        var modemInfo = await InitializeModem(modemPorts);
+                        if (modemInfo != null)
+                        {
+                            currentDetectedList.Add(modemInfo.IMEI, modemInfo); 
+                        }
+                        else
+                        {
+                            _logger.LogInformation("Modem initialization failed at port {Port}", modemPorts.parentPort);
+                            continue;
+                        }
+
+                        while (true)
+                        {
+                            await Task.Delay(100);
+
+                            if (string.IsNullOrWhiteSpace(modemInfo.ModemManager.IMEI))
+                            {
+                                continue;
+                            }
+
+                            var modemWithImeiInDatabase = await _modemRepository.GetModemByIMEI(modemInfo.IMEI);
+                            if (modemWithImeiInDatabase == null)
+                            {
+                                await _modemRepository.InsertModem(new ModemData()
+                                {
+                                    Id = Guid.NewGuid().ToString(),
+                                    IMEI = modemInfo.IMEI,
+                                    AssignedNumber = "",
+                                    FriendlyName = "",
+                                    IsEnabled = false,
+                                    IsReady = false,
+                                    LastSeenReady = DateTime.UtcNow
+                                });
+                            }
+
+                            break;
+                        }
+                        
+                    }
+                    else
+                    {
+                        if (existingModem.ModemManager.State == ModemStateEnum.Ready)
+                        {
+                            var previousImei = existingModem.IMEI;
+                            await existingModem.ModemManager.UpdateModemInformation();
+
+                            if (existingModem.ModemManager.IMEI != previousImei)
+                            {
+                                _logger.LogWarning("IMEI changed for modem at port {Port}. Reinitializing...",
+                                    modemPorts.parentPort);
+                                await existingModem.ModemManager.Restart();
+                                continue;
+                            }
+
+                            currentDetectedList.Add(existingModem.IMEI, existingModem);
+                        }
+                    }
+                }
+
+                // Handle disconnected modems
+                foreach (var kvp in _detectedModems)
+                {
+                    if (!currentDetectedList.ContainsKey(kvp.Key))
+                    {
+                        _logger.LogInformation("Modem disconnected at port {Port}", kvp.Value.ParentPort);
+                        kvp.Value.ModemManager.Dispose();
+                    }
+                }
+
+                var getAllDatabaseModems = await _modemRepository.GetModems();
+                foreach (var modem in getAllDatabaseModems)
+                {
+                    if (currentDetectedList.ContainsKey(modem.IMEI))
+                    {
+                        var modemState = currentDetectedList[modem.IMEI].ModemManager.State;
+                        await UpdateModemReadyStatus(modem.IMEI, modemState == ModemStateEnum.Ready);
+                        await UpdateModemConnectedStatus(modem.IMEI, true);
+                    }
+                    else
+                    {
+                        await UpdateModemReadyStatus(modem.IMEI, false);
+                        await UpdateModemConnectedStatus(modem.IMEI, false);
+                    }
+                }
+
+                _detectedModems = currentDetectedList;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error scanning for modems");
+            }
+        }
+
+        private async Task UpdateModemReadyStatus(string imei, bool isReady)
+        {
+            if (isReady)
+            {
+                await _modemRepository.UpdateModemStatusOnline(imei);
+            }
+            else
+            {
+                await _modemRepository.UpdateModemStatusOffline(imei);
+            }              
+        }
+
+        private async Task UpdateModemConnectedStatus(string imei, bool isConnected)
+        {
+            if (isConnected)
+            {
+                await _modemRepository.UpdateModemStatusConnected(imei);
+            }
+            else
+            {
+                await _modemRepository.UpdateModemStatusDisconnected(imei);
+            }
+        }
+
+        private async Task<ModemPortInfo<ModemManager>?> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
+        {
+            ModemManager modemManager = new ModemManager(ports.ATPort, ports.AudioPort);
+            var initResult = await modemManager.Initialize();
+
+            if (initResult)
+            {
+                var modemInfo = new ModemPortInfo<ModemManager>
+                {
+                    IMEI = modemManager.IMEI,
+                    ParentPort = ports.parentPort,
+                    AudioPort = ports.AudioPort,
+                    ATPort = ports.ATPort,
+                    ModemManager = modemManager
+                };
+
+                return modemInfo;
+            }
+            else
+            {
+                if (modemManager.IsPortOpened)
+                {
+                    await modemManager.ClosePort();
+                }
+                if (modemManager.IsAudioPortOpened)
+                {
+                    await modemManager.CloseAudioPort();
+                }
+                return null;
+            }
+        }
+
+        private List<(string parentPort, string AudioPort, string ATPort)> FindSimcomPorts(IReadOnlyList<PortInfo> ports)
+        {
+            var simcomGroups = ports
+                .Where(p => IsSimcomDevice(p))
+                .GroupBy(p => p.ParentPort)
+                .Select(g => g.OrderBy(p => p.Port).ToList())
+                .Where(g => g.Count >= 4)  // Ensure we have all required ports
+                .Select(g => (
+                    parentPort: g.First().ParentPort,  // Get the parent port from any port in the group
+                    AudioPort: g[0].Port,              // First port is audio
+                    ATPort: g[2].Port                  // Fourth port is AT commands
+                ))
+                .ToList();
+
+            return simcomGroups;
+        }
+
+        private bool IsSimcomDevice(PortInfo port)
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                return port.ParentDescription.Contains("Simcom USB Composite Device 9001");
+            return port.ParentManufacturer.Contains("SimTech, Incorporated");
+        }
+    }
+}
