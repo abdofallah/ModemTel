@@ -100,9 +100,6 @@ namespace IqraInfrastructure.Managers.Modem
 
                 // Get modem information
                 await UpdateModemInformation();
-                await UpdateSimStatus();
-                await UpdateNetworkOperator();
-                await UpdateSignalStrength();
 
                 // Initialize audio after basic modem initialization
                 if (!await InitializeAudio())
@@ -1073,7 +1070,7 @@ namespace IqraInfrastructure.Managers.Modem
                     {
                         await UpdateSimStatus();
                         await UpdateSignalStrength();
-                        await UpdateNetworkOperator();
+                        await UpdateNetworkOperator(); 
                     }
 
                     await Task.Delay(1000, _cts.Token);
@@ -1308,55 +1305,21 @@ namespace IqraInfrastructure.Managers.Modem
             return ModemSimStatusEnum.Error;
         }
 
-        public async Task DisposeAsync()
+        public void Dispose()
         {
             if (!_disposed)
             {
-                _currentState = ModemStateEnum.Disabled;
-
                 _logger.LogInformation("Disposing modem {IMEI}", _imei);
 
                 _disposed = true;
                 _cts.Cancel();
 
-                if (_processingTask != null)
-                {
-                    try
-                    {
-                        await _processingTask.WaitAsync(TimeSpan.FromSeconds(5));
-                        _logger.LogInformation("Modem {IMEI} processing task completed", _imei);
-                    }
-                    catch (TimeoutException)
-                    {
-                        _logger.LogWarning("Modem {IMEI} processing task timeout during disposal", _imei);
-                    }
-                }
-
-                if (_monitoringTask != null)
-                {
-                    try
-                    {
-                        await _monitoringTask.WaitAsync(TimeSpan.FromSeconds(5));
-                        _logger.LogInformation("Modem {IMEI} monitoring task completed", _imei);
-                    }
-                    catch (TimeoutException)
-                    {
-                        _logger.LogWarning("Modem {IMEI} monitoring task timeout during disposal", _imei);
-                    }
-                }
-
-                if (_audioProcessingTask != null)
-                {
-                    try
-                    {
-                        await _audioProcessingTask.WaitAsync(TimeSpan.FromSeconds(5));
-                        _logger.LogInformation("Modem {IMEI} audio processing task completed", _imei);
-                    }
-                    catch (TimeoutException)
-                    {
-                        _logger.LogWarning("Modem {IMEI} audio processing task timeout during disposal", _imei);
-                    }
-                }
+                _monitoringTask?.Wait();
+                _logger.LogInformation("Modem {IMEI} monitoring task completed", _imei);
+                _processingTask?.Wait();
+                _logger.LogInformation("Modem {IMEI} processing task completed", _imei);  
+                _audioProcessingTask?.Wait();
+                _logger.LogInformation("Modem {IMEI} audio processing task completed", _imei);
 
                 _serialPort?.Dispose();
                 _audioSerialPort?.Dispose();
@@ -1364,11 +1327,6 @@ namespace IqraInfrastructure.Managers.Modem
 
                 _logger.LogInformation("Modem {IMEI} disposed", _imei);
             }
-        }
-
-        public void Dispose()
-        {
-            DisposeAsync().GetAwaiter().GetResult();
         }
     }
 }
