@@ -2,10 +2,11 @@
 {
     public enum ModemStateEnum
     {
-        Initializing,
-        Ready,
-        InCall,
-        Error,
-        Disabled
+        Unknown = 0,
+        Initializing = 1,
+        Ready = 2,
+        InCall = 3,
+        Error = 4,
+        Disabled = 5
     }
 }

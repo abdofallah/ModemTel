@@ -1,4 +1,5 @@
 using IqraInfrastructure.Managers.App;
+using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Managers.ModemPorts;
 using IqraInfrastructure.Managers.User;
 using IqraInfrastructure.Repositories.App;
@@ -132,10 +133,26 @@ namespace IqraPhysicalNumberApp
             var modemPortsManager = new ModemPortsManager(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsManager>>(),
                 modemPortsService
-            );
-            CancellationTokenSource modemPortServiceCancellation = new CancellationTokenSource();
-            modemPortsManager.StartAsync(modemPortServiceCancellation);
+            );    
             builder.Services.AddSingleton(modemPortsManager);
+
+            // Register Modem Manager
+            var modemManager = new ModemManager(modemRepository, modemPortsManager);
+            builder.Services.AddSingleton(modemManager);
+
+
+
+
+
+
+            // START MODEM SERVICE with delay
+            var delayedTask = Task.Run(async () =>
+            {
+                await Task.Delay(5000);
+
+                CancellationTokenSource modemPortServiceCancellation = new CancellationTokenSource();
+                modemPortsManager.StartAsync(modemPortServiceCancellation);
+            });
         }
     }
 }

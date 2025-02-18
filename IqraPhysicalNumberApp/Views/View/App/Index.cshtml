@@ -1,4 +1,4 @@
-﻿<html data-bs-theme="dark">
+<html data-bs-theme="dark">
 
 <head>
     <meta charset="UTF-8">
@@ -61,17 +61,50 @@
             <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-router'></i> <span>Modems</span></h3>
 
             <div class="inner-header-container mb-3 d-none fade">
+                
+                <div class="d-flex flex-row align-items-center justify-content-between mb-3">
+                    <nav aria-label="breadcrumb">
+                        <ol class="breadcrumb mb-0">
+                            <li class="breadcrumb-item">
+                                <a href="#" id="switchBackToModemsListButton">Modems</a>
+                            </li>
+                            <li class="breadcrumb-item active" aria-current="page"><span id="currentModemIdetifierName">Modem</span></li>
+                        </ol>
+                    </nav>
+                    <button class="btn btn-primary btn-sm btn-ic-span-align" id="saveModemManagerTab" disabled>
+                        <i class="fa-regular fa-floppy-disk"></i>
+                        <span>Save</span>
+                        <div class="spinner-border save-button-spinner d-none" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </button>
+                </div>
 
+                <ul class="nav nav-pill" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link me-2 active" id="modems-manager-details-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-details" type="button" role="tab" aria-controls="modems-manager-details" aria-selected="true">Details</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link me-2" id="modems-manager-configuration-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-configuration" type="button" role="tab" aria-controls="modems-manager-configuration" aria-selected="false">Configuration</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link me-2" id="modems-manager-console-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-console" type="button" role="tab" aria-controls="modems-manager-console" aria-selected="false">Console</button>
+                    </li>
+                </ul>
+                
             </div>
-
+               
             <div class="inner-container">
                 <!-- Modems List Tab -->
                 <div class="fade show w-100" id="modemsListTab">
-                    <div class="input-group w-100 mb-4">
-                        <input type="text" class="form-control" placeholder="Modem Name" aria-label="Modem Name" aria-describedby="searchModemButton" id="searchModemInput">
-                        <button class="input-group-button btn btn-primary" id="searchModemButton">
-                            <i class='fa-regular fa-magnifying-glass'></i>
-                        </button>
+                    <div class="d-flex flex-row justify-content-between align-items-center mb-4">
+                        <div class="input-group w-100">
+                            <input type="text" class="form-control" placeholder="Modem Name" aria-label="Modem Name" aria-describedby="searchModemButton" id="searchModemInput">
+                            <button class="input-group-button btn btn-primary" id="searchModemButton">
+                                <i class='fa-regular fa-magnifying-glass'></i>
+                            </button>
+                        </div>
+                        <button class="btn btn-primary ms-2 disabled" style="width: 200px" id="modemListLastUpdatedButton">Refreshed: -</button>
                     </div>
                     <table class="table mb-0">
                         <thead>
@@ -83,46 +116,65 @@
                                 <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody id="modemsList">
+                        <tbody id="modemsTableList">
+                            <tr><td colspan="5">No Modems Found</td></tr>
                             <!-- Dynamically Generated -->
                         </tbody>
                     </table>
                 </div>
                 <!-- Modems Manager Tab -->
                 <div class="fade w-100 d-none" id="modemsManagerTab">
-                    <!-- Details Tab -->
-                    <div class="tab-pane fade show active w-100" id="modems-manager-details" role="tabpanel" aria-labelledby="modems-manager-details-tab" tabindex="0">
-                        <div class="mb-3">
-                            <label for="modemPortInput" class="form-label">Port</label>
-                            <input type="text" class="form-control" id="modemPortInput" disabled>
+                    <div class="tab-content w-100" id="modemsManagerTab-inner-tabContent"> 
+                        <!-- Details Tab -->
+                        <div class="tab-pane fade show active w-100" id="modems-manager-details" role="tabpanel" aria-labelledby="modems-manager-details-tab" tabindex="0">
+                            <div class="mb-3">
+                                <label for="modemPortInput" class="form-label">Port</label>
+                                <input type="text" class="form-control" id="modemPortInput" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemIMEIInput" class="form-label">IMEI</label>
+                                <input type="text" class="form-control" id="modemIMEIInput" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemStateInput" class="form-label">Modem State</label>
+                                <input type="text" class="form-control" id="modemStateInput" disabled> 
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemSimStateInput" class="form-label">Sim State</label>
+                                <input type="text" class="form-control" id="modemSimStateInput" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemNetworkProviderInput" class="form-label">Network Provider</label>
+                                <input type="text" class="form-control" id="modemNetworkProviderInput" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemSignalStrengthInput" class="form-label">Signal Strength</label> 
+                                <input type="text" class="form-control" id="modemSignalStrengthInput" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemInCallInput" class="form-label">Is in call?</label>
+                                <input type="text" class="form-control" id="modemInCallInput" disabled>
+                            </div>
+                        </div> 
+                        <!-- Configuration Tab -->
+                        <div class="tab-pane fade w-100" id="modems-manager-configuration" role="tabpanel" aria-labelledby="modems-manager-configuration-tab" tabindex="0">
+                            <div class="mb-3">
+                                <label for="modemFriendlyNameInput" class="form-label">Friendly Name</label>
+                                <input type="text" class="form-control" id="modemFriendlyNameInput">
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemAssignedNumberInput" class="form-label">Assigned Number</label>
+                                <input type="tel" class="form-control" id="modemAssignedNumberInput">
+                            </div>
+                            <div class="mb-3">
+                                <label for="modemIsEnabledCheckInput" class="form-label">Is Enabled?</label> 
+                                <input type="checkbox" class="form-check-input" id="modemIsEnabledCheckInput">
+                            </div>
+                        </div> 
+                        <!-- Console Tab -->
+                        <div class="tab-pane fad w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
+                            // todo 
                         </div>
-                        <div class="mb-3">
-                            <label for="modemIMEIInput" class="form-label">IMEI</label>
-                            <input type="text" class="form-control" id="modemIMEIInput" disabled>
-                        </div>
-                        <div class="mb-3">
-                            <label for="modemHardwareIDInput" class="form-label">Hardware ID</label>
-                            <input type="text" class="form-control" id="modemHardwareIDInput" disabled>
-                        </div>
-                    </div>
-                    <!-- Configuration Tab -->
-                    <div class="tab-pane fade w-100" id="modems-manager-configuration" role="tabpanel" aria-labelledby="modems-manager-configuration-tab" tabindex="0">
-                        <div class="mb-3">
-                            <label for="modemFriendlyNameInput" class="form-label">Friendly Name</label>
-                            <input type="text" class="form-control" id="modemFriendlyNameInput">
-                        </div>
-                        <div class="mb-3">
-                            <label for="modemAssignedNumberInput" class="form-label">Assigned Number</label>
-                            <input type="tel" class="form-control" id="modemAssignedNumberInput">
-                        </div>
-                    </div>
-                    <!-- Console Tab -->
-                    <div class="tab-pane fade w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
-                        // todo
-                    </div>
-                    <!-- Dialer Tab -->
-                    <div class="tab-pane fade w-100" id="modems-manager-dialer" role="tabpanel" aria-labelledby="modems-manager-dialer-tab" tabindex="0">
-                        // todo
                     </div>
                 </div>
             </div>
@@ -139,6 +191,8 @@
         <!-- Libs -->
         <script src="~/js/jquery-3.7.1.min.js"></script>
         <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.js"></script>
+        <script src="~/js/moment-with-locales.js"></script>
+        <script src="~/js/moment-timezone-with-data.js"></script>
 
         <!-- Custom Scripts -->
         <script src="~/js/countries_list.js"></script>
@@ -148,12 +202,16 @@
 
         <!-- Global -->
         <script>
+            // Storage
+            var ModemsList = null;
+
+            // Libs
             var AlertManager = new BootstrapAlertManager();
 
             // API Related Calls
-            function FetchUserBusinessPermissionsFromAPI(successCallback, errorCallback) {
+            function FetchModemsFromAPI(successCallback, errorCallback) {
                 $.ajax({
-                    url: '/app/user/permissions/business',
+                    url: '/app/modems',
                     type: 'POST',
                     dataType: "json",
                     success: (response) => {
@@ -180,7 +238,7 @@
             var PageLoaderInterval = setInterval(
                 () => {
                     if (
-                        true
+                        ModemsList != null
                     ) {
                         clearInterval(PageLoaderInterval);
 
@@ -194,12 +252,27 @@
         </script>
 
         <!-- Scripts -->
-        <script src=""></script>
+        <script src="~/scripts/app/index/modems_tab.js"></script>
 
         <!-- Init -->
         <script>
             $(document).ready(() => {
-                
+                FetchModemsFromAPI(
+                    (modemsResult) => {
+                        ModemsList = modemsResult;
+
+                        initModemsTab();
+                    },
+                    (modemsResultError) => {
+                        AlertManager.createAlert({
+                            type: 'danger',
+                            message: 'Error occured while fetching modems list. Check browser console for logs.',
+                            enableDismiss: false
+                        });
+
+                        console.error('Error occured while fetching modems list: ' + modemsResultError);
+                    }
+                );
             });
         </script>
 </body>

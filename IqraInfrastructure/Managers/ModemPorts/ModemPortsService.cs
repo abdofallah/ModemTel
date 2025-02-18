@@ -14,17 +14,25 @@ namespace IqraInfrastructure.Managers.ModemPorts
         private readonly ILogger<ModemPortsService> _logger;
         private readonly ModemRepository _modemRepository;
         private readonly SerialPortInfo _portInfo;
-        private Dictionary<string, ModemPortInfo<ModemManager>> _detectedModems;
+        private Dictionary<string, ModemPortInfo<Simcom7600Manager>> _detectedModems;
 
         public ModemPortsService(ILogger<ModemPortsService> logger, ModemRepository modemRepository)
         {
             _logger = logger;
             _modemRepository = modemRepository;
             _portInfo = new SerialPortInfo();
-            _detectedModems = new Dictionary<string, ModemPortInfo<ModemManager>>();
+            _detectedModems = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
+
+            // set offline status all modems when app launch
+            var getAllDatabaseModems = _modemRepository.GetModems().GetAwaiter().GetResult();
+            foreach (var modem in getAllDatabaseModems)
+            {
+                UpdateModemReadyStatus(modem.IMEI, false).GetAwaiter().GetResult();
+                UpdateModemConnectedStatus(modem.IMEI, false).GetAwaiter().GetResult();
+            }
         }
 
-        public IReadOnlyDictionary<string, ModemPortInfo<ModemManager>> DetectedModems => _detectedModems;
+        public IReadOnlyDictionary<string, ModemPortInfo<Simcom7600Manager>> DetectedModems => _detectedModems;
 
         public async Task ScanForModems()
         {
@@ -34,7 +42,7 @@ namespace IqraInfrastructure.Managers.ModemPorts
                 var ports = _portInfo.EnumeratePorts();
                 var simcomPorts = FindSimcomPorts(ports);
 
-                var currentDetectedList = new Dictionary<string, ModemPortInfo<ModemManager>>();
+                var currentDetectedList = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
 
                 foreach (var modemPorts in simcomPorts)
                 {
@@ -162,14 +170,14 @@ namespace IqraInfrastructure.Managers.ModemPorts
             }
         }
 
-        private async Task<ModemPortInfo<ModemManager>?> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
+        private async Task<ModemPortInfo<Simcom7600Manager>?> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
         {
-            ModemManager modemManager = new ModemManager(ports.ATPort, ports.AudioPort);
+            Simcom7600Manager modemManager = new Simcom7600Manager(_logger, ports.parentPort, ports.ATPort, ports.AudioPort);
             var initResult = await modemManager.Initialize();
 
             if (initResult)
             {
-                var modemInfo = new ModemPortInfo<ModemManager>
+                var modemInfo = new ModemPortInfo<Simcom7600Manager>
                 {
                     IMEI = modemManager.IMEI,
                     ParentPort = ports.parentPort,

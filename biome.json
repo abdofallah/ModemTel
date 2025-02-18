@@ -1,0 +1,33 @@
+{
+	"$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+	"formatter": {
+		"enabled": true
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"all": false,
+			"complexity": {
+				"noForEach": "off"
+			},
+			"suspicious": {
+				"noPrototypeBuiltins": "off"
+			},
+			"style": {
+				"useNumberNamespace": "off"
+			}
+		}
+	},
+	"organizeImports": {
+		"enabled": true
+	},
+	"javascript": {
+		"formatter": {
+			"lineWidth": 200,
+			"bracketSpacing": true,
+			"bracketSameLine": false,
+			"semicolons": "always"
+		}
+	},
+	"files": {}
+}

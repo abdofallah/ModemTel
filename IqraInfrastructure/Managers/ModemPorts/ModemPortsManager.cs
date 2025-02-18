@@ -1,4 +1,5 @@
-﻿using IqraInfrastructure.Managers.Modem;
+﻿using IqraCore.Entities.ModemPorts;
+using IqraInfrastructure.Managers.Modem;
 using Microsoft.Extensions.Logging;
 
 namespace IqraInfrastructure.Managers.ModemPorts
@@ -42,7 +43,6 @@ namespace IqraInfrastructure.Managers.ModemPorts
                 return;
             }
 
-            // Check if scan is already running
             if (_isScanningModems)
             {
                 _logger.LogDebug("Modem scan already in progress, skipping this iteration");
@@ -64,18 +64,16 @@ namespace IqraInfrastructure.Managers.ModemPorts
             }
         }
 
-        public ModemManager? GetModemByIMEI(string imei)
+        public ModemPortInfo<Simcom7600Manager>? GetModemByIMEI(string imei)
         {
             if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo))
-                return modemInfo.ModemManager;
+                return modemInfo;
             return null;
         }
 
-        public IReadOnlyList<ModemManager> GetAllModems()
+        public IReadOnlyList<ModemPortInfo<Simcom7600Manager>> GetAllModems()
         {
-            return _modemPortsService.DetectedModems.Values
-                .Select(m => m.ModemManager)
-                .ToList();
+            return _modemPortsService.DetectedModems.Values.ToList();
         }
 
         public async Task StopAsync(CancellationToken cancellationToken)
