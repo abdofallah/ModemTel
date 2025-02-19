@@ -5,13 +5,19 @@
         public string Command { get; }
         public int Timeout { get; }
         public bool IsMultiLine { get; }
+        public bool DisableLogging { get; }
+        public string CommandSource { get; } // system or user
+        public bool WaitForUnsolicitedResponse { get; }
         private readonly TaskCompletionSource<(bool success, List<string>? response)> _completionSource;
 
-        public ModemATCommandData(string command, int timeout, bool isMultiLine = false)
+        public ModemATCommandData(string command, int timeout, bool isMultiLine = false, bool disableLogging = false, string commandSource = "system", bool waitForUnsolicitedResponse = false)
         {
             Command = command;
             Timeout = timeout;
             IsMultiLine = isMultiLine;
+            DisableLogging = disableLogging;
+            CommandSource = commandSource;
+            WaitForUnsolicitedResponse = waitForUnsolicitedResponse;
             _completionSource = new TaskCompletionSource<(bool success, List<string>? response)>();
         }
 

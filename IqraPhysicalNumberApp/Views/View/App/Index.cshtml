@@ -71,7 +71,7 @@
                             <li class="breadcrumb-item active" aria-current="page"><span id="currentModemIdetifierName">Modem</span></li>
                         </ol>
                     </nav>
-                    <button class="btn btn-primary btn-sm btn-ic-span-align" id="saveModemManagerTab" disabled>
+                    <button class="btn btn-primary btn-sm btn-ic-span-align" id="saveModemManagerTabButton" disabled>
                         <i class="fa-regular fa-floppy-disk"></i>
                         <span>Save</span>
                         <div class="spinner-border save-button-spinner d-none" role="status">
@@ -164,7 +164,12 @@
                             </div>
                             <div class="mb-3">
                                 <label for="modemAssignedNumberInput" class="form-label">Assigned Number</label>
-                                <input type="tel" class="form-control" id="modemAssignedNumberInput">
+                                <div class="input-group">
+                                    <select class="form-select" id="modemAssignedNumberCountrySelect" style="max-width: 250px;">
+                                        <!-- Dynamically filled -->
+                                    </select>
+                                    <input type="tel" class="form-control" id="modemAssignedNumberInput">
+                                </div>
                             </div>
                             <div class="mb-3">
                                 <label for="modemIsEnabledCheckInput" class="form-label">Is Enabled?</label> 
@@ -172,8 +177,83 @@
                             </div>
                         </div> 
                         <!-- Console Tab -->
-                        <div class="tab-pane fad w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
-                            // todo 
+                        <div class="tab-pane fade w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
+                            <div class="console-settings mb-3">
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label for="consoleMaxLogsInput" class="form-label">Max Logs</label>
+                                        <input type="number" class="form-control" id="consoleMaxLogsInput" value="100" min="1" max="1000">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="consoleInitialFromInput" class="form-label">Initial From</label>
+                                        <select class="form-select" id="consoleInitialFromSelect">
+                                            <option value="1">Last 1 hour</option>
+                                            <option value="3">Last 3 hours</option>
+                                            <option value="6">Last 6 hours</option>
+                                            <option value="12">Last 12 hours</option>
+                                            <option value="24">Last 24 hours</option>
+                                            <option value="custom">Custom Range</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8 custom-date-range d-none">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label for="consoleCustomFromInput" class="form-label">From</label>
+                                                <input type="datetime-local" class="form-control" id="consoleCustomFromInput">
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label for="consoleCustomToInput" class="form-label">To</label>
+                                                <input type="datetime-local" class="form-control" id="consoleCustomToInput">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="form-check mt-4">
+                                            <input class="form-check-input" type="checkbox" id="consoleAutoRefreshCheck" checked>
+                                            <label class="form-check-label" for="consoleAutoRefreshCheck">
+                                                Auto Refresh
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="d-block">&nbsp;</label>
+                                        <button class="btn btn-primary w-100" id="consoleRefreshButton">
+                                            <i class="fa-regular fa-rotate"></i>
+                                            <span>Refresh</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="console-container">
+                                <div class="console-output" id="modemConsoleOutput">
+                                    <!-- Logs will be displayed here -->
+                                </div>
+                                <div class="console-controls p-2 border-top">
+                                    <div class="d-flex gap-2">
+                                        <button class="btn btn-danger btn-sm" id="modemEndCallButton" disabled>
+                                            <i class="fa-regular fa-phone-hangup"></i>
+                                            <span>End Call</span>
+                                        </button>
+                                        <button class="btn btn-warning btn-sm" id="modemCancelUssdButton" disabled>
+                                            <i class="fa-regular fa-xmark"></i>
+                                            <span>Cancel USSD</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="console-input-group">
+                                    <div class="input-group">
+                                        <select class="form-select" id="commandTypeSelect" style="max-width: 150px;">
+                                            <option value="at">AT Command</option>
+                                            <option value="ussd">USSD Code</option>
+                                        </select>
+                                        <input type="text" class="form-control" id="commandInput" placeholder="Enter command...">
+                                        <button class="btn btn-primary" id="sendCommandButton">
+                                            <i class="fa-regular fa-paper-plane"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                            </div>
                         </div>
                     </div>
                 </div>

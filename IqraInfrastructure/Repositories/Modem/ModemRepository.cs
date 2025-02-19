@@ -3,13 +3,12 @@ using MongoDB.Driver;
 
 namespace IqraInfrastructure.Repositories.Modem
 {
-    // IqraInfrastructure.Repositories.Modem/ModemRepository.cs
     public class ModemRepository
     {
         private readonly string CollectionName = "Modems";
         private readonly IMongoCollection<ModemData> _modemsCollection;
 
-        public ModemRepository(string connectionString, string databaseName)
+        public ModemRepository(string connectionString, string databaseName) 
         {
             IMongoClient client = new MongoClient(connectionString);
             IMongoDatabase database = client.GetDatabase(databaseName);
@@ -20,11 +19,6 @@ namespace IqraInfrastructure.Repositories.Modem
             var indexOptions = new CreateIndexOptions { Unique = true };
             var indexModel = new CreateIndexModel<ModemData>(indexKeysDefinition, indexOptions);
             _modemsCollection.Indexes.CreateOne(indexModel);
-        }
-
-        public ModemRepository(IMongoDatabase database)
-        {
-            _modemsCollection = database.GetCollection<ModemData>(CollectionName);
         }
 
         public async Task<bool> InsertModem(ModemData modem)

@@ -9,11 +9,13 @@ namespace IqraInfrastructure.Managers.Modem
     public class ModemManager
     {
         private readonly ModemRepository _modemRepository;
+        private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ModemPortsManager _modemPortsManager;
 
-        public ModemManager(ModemRepository modemRepository, ModemPortsManager modemPortsManager)
+        public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager)
         {
             _modemRepository = modemRepository;
+            _modemLogsRepository = modemLogsRepository;
             _modemPortsManager = modemPortsManager;
         }
 
@@ -43,7 +45,11 @@ namespace IqraInfrastructure.Managers.Modem
                 ModemModel currentModemModel = new ModemModel()
                 {
                     IMEI = dbModem.IMEI,
-                    AssignedNumber = dbModem.AssignedNumber,
+                    AssignedNumber = new ModemAssignedNumberModel()
+                    {
+                        CountryCode = dbModem.AssignedNumber.CountryCode,
+                        Number = dbModem.AssignedNumber.Number
+                    },
                     FriendlyName = dbModem.FriendlyName,
                     IsEnabled = dbModem.IsEnabled,
                     LastSeenConnected = dbModem.LastSeenConnected,
@@ -68,6 +74,7 @@ namespace IqraInfrastructure.Managers.Modem
                         if (currentModemModel.SimState == ModemSimStateEnum.Ready)
                         {
                             currentModemModel.IsInCall = currentDetectedModem.ModemManager.IsInCall;
+                            currentModemModel.IsUSSDSessionActive = currentDetectedModem.ModemManager.IsUSSDSessionActive;
                         }
                     }
                 }
@@ -78,6 +85,219 @@ namespace IqraInfrastructure.Managers.Modem
             result.Success = true;
             result.Data = modemModelList;
             return result;
+        }
+
+        public async Task<FunctionReturnResult<List<ModemLogModel>?>> GetModemLogs(string imei, ModemLogsRequestModel request)
+        {
+            var result = new FunctionReturnResult<List<ModemLogModel>?>();
+
+            try
+            {
+                // Verify modem exists in database
+                var modem = await _modemRepository.GetModemByIMEI(imei);
+                if (modem == null)
+                {
+                    result.Code = "1";
+                    result.Message = "Modem not found";
+                    return result;
+                }
+
+                // Get logs from repository
+                var logs = await _modemLogsRepository.GetModemLogs(imei, request.Since, request.Until, request.MaxLogs);
+
+                // Convert to models
+                var logModels = logs.Select(log => new ModemLogModel
+                {
+                    Type = log.Type.ToString(),
+                    Message = log.Message,
+                    Timestamp = log.Timestamp,
+                    RelatedCommand = log.RelatedCommand,
+                    IsUserGenerated = log.IsUserGenerated
+                }).ToList();
+
+                result.Success = true;
+                result.Data = logModels;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "2";
+                result.Message = "Error retrieving modem logs";
+                return result;
+            }
+        }
+
+        private readonly List<string> NotAllowedATCommands = new List<string>()
+        {
+            "ATE",
+            //"AT+CUSD",
+            "ATD",
+            "ATH",
+            "ATA",
+            "AT+CMGF",
+            "AT+CMGS",
+            "AT+CMGL",
+            "AT+CMGD",
+            "AT+CSCS",
+            "AT+CPIN"
+        };
+
+        public async Task<FunctionReturnResult<List<string>?>> SendModemCommand(string imei, ModemCommandRequestModel request)
+        {
+            var result = new FunctionReturnResult<List<string>?>();
+
+            try
+            {
+                // Get modem from ModemPortsManager
+                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                if (modem == null)
+                {
+                    result.Code = "1";
+                    result.Message = "Modem not found or not connected";
+                    return result;
+                }
+
+                if (modem.ModemManager.State != ModemStateEnum.Ready)
+                {
+                    result.Code = "2";
+                    result.Message = "Modem is not in ready state";
+                    return result;
+                }
+
+                (bool success, List<string>? response) commandResult;
+
+                // Handle command based on type
+                if (request.Type == "at")
+                {
+                    if (NotAllowedATCommands.Any(x => x.ToLower() == request.Command.Trim().ToLower()))
+                    {
+                        result.Code = "3";
+                        result.Message = "Command not allowed";
+                        return result;
+                    }
+
+                    var response = await modem.ModemManager.SendCommand(request.Command, 5000, true, false, "user");
+                    commandResult = response;
+                }
+                else if (request.Type == "ussd")
+                {
+                    // Clean USSD code
+                    var ussdCode = request.Command.Trim();
+                    if (!ussdCode.StartsWith("*") && !ussdCode.StartsWith("#") || !ussdCode.EndsWith("*") && !ussdCode.EndsWith("#"))
+                    {
+                        result.Code = "4";
+                        result.Message = "Invalid USSD code format";
+                        return result;
+                    }
+
+                    commandResult = await modem.ModemManager.SendUssdCode(ussdCode, "user");
+                }
+                else
+                {
+                    result.Code = "5";
+                    result.Message = "Unsupported command type";
+                    return result;
+                }
+
+                if (!commandResult.success)
+                {
+                    result.Code = "6";
+                    result.Message = "Command execution failed";
+                    return result;
+                }
+
+                result.Success = true;
+                result.Data = commandResult.response;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "7";
+                result.Message = "Error executing command";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult<bool>> EndModemCall(string imei)
+        {
+            var result = new FunctionReturnResult<bool>();
+
+            try
+            {
+                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                if (modem == null)
+                {
+                    result.Code = "1";
+                    result.Message = "Modem not found or not connected";
+                    return result;
+                }
+
+                if (!modem.ModemManager.IsInCall)
+                {
+                    result.Code = "2";
+                    result.Message = "Modem is not in a call";
+                    return result;
+                }
+
+                var success = await modem.ModemManager.EndCall();
+                if (!success)
+                {
+                    result.Code = "3";
+                    result.Message = "Failed to end call";
+                    return result;
+                }
+
+                result.Success = true;
+                result.Data = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "4";
+                result.Message = "Error ending call";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult<bool>> CancelUssdSession(string imei)
+        {
+            var result = new FunctionReturnResult<bool>();
+
+            try
+            {
+                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                if (modem == null)
+                {
+                    result.Code = "1";
+                    result.Message = "Modem not found or not connected";
+                    return result;
+                }
+
+                if (!modem.ModemManager.IsUSSDSessionActive)
+                {
+                    result.Code = "2";
+                    result.Message = "Modem is not in a USSD session";
+                    return result;
+                }
+
+                var success = await modem.ModemManager.CancelUssdSession();
+                if (!success)
+                {
+                    result.Code = "3";
+                    result.Message = "Failed to cancel USSD session";
+                    return result;
+                }
+
+                result.Success = true;
+                result.Data = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "4";
+                result.Message = "Error canceling USSD session";
+                return result;
+            }
         }
     }
 }

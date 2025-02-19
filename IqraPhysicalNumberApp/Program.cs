@@ -17,7 +17,9 @@ namespace IqraPhysicalNumberApp
         private static readonly string AppVersion = "1.0.0";
         public static async Task Main(string[] args)
         {
+#if DEBUG
             AttachDebuggerForLinux();
+#endif
 
             var builder = WebApplication.CreateBuilder(args);
 
@@ -52,7 +54,6 @@ namespace IqraPhysicalNumberApp
 
         private static void AttachDebuggerForLinux()
         {
-#if DEBUG
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
                 if (!System.Diagnostics.Debugger.IsAttached)
@@ -67,7 +68,6 @@ namespace IqraPhysicalNumberApp
                     }
                 }
             } 
-#endif
         }
         public static async Task InitalizeApp(WebApplicationBuilder builder)
         {
@@ -121,11 +121,16 @@ namespace IqraPhysicalNumberApp
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
             );
+            var modemLogsRepository = new ModemLogsRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
 
             // Register ModemPortsService
             var modemPortsService = new ModemPortsService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
-                modemRepository
+                modemRepository,
+                modemLogsRepository
             );
             builder.Services.AddSingleton(modemPortsService);
 
@@ -137,7 +142,7 @@ namespace IqraPhysicalNumberApp
             builder.Services.AddSingleton(modemPortsManager);
 
             // Register Modem Manager
-            var modemManager = new ModemManager(modemRepository, modemPortsManager);
+            var modemManager = new ModemManager(modemRepository, modemLogsRepository, modemPortsManager);
             builder.Services.AddSingleton(modemManager);
 
 

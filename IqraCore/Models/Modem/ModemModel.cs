@@ -6,7 +6,7 @@ namespace IqraCore.Models.Modem
     {
         public string IMEI { get; set; } = string.Empty;
         public string FriendlyName { get; set; } = string.Empty;
-        public string AssignedNumber { get; set; } = string.Empty;
+        public ModemAssignedNumberModel AssignedNumber { get; set; } = new ModemAssignedNumberModel();
         public bool IsEnabled { get; set; } = false;
         public DateTime? LastSeenReady { get; set; } = null;
         public DateTime? LastSeenConnected { get; set; } = null;
@@ -18,5 +18,12 @@ namespace IqraCore.Models.Modem
         public string? OperatorName { get; set; } = null;
         public int? SignalStrength { get; set; } = null;
         public bool IsInCall { get; set; } = false;
+        public bool IsUSSDSessionActive { get; set; } = false;
+    }
+
+    public class ModemAssignedNumberModel
+    {
+        public string CountryCode { get; set; } = string.Empty;
+        public string Number { get; set; } = string.Empty;
     }
 }

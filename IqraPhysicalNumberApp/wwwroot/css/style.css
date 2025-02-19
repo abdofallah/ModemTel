@@ -1,1 +1,47 @@
-﻿
+﻿.console-container {
+	display: flex;
+	flex-direction: column;
+	height: 500px;
+	border: 1px solid #dee2e6;
+	border-radius: 4px;
+}
+
+.console-container .console-output {
+	flex: 1;
+	padding: 15px;
+	overflow-y: auto;
+	background-color: #1e1e1e;
+	color: #fff;
+	font-family: monospace;
+}
+
+.console-container .console-input-group {
+	padding: 10px;
+	background-color: #f8f9fa;
+	border-top: 1px solid #dee2e6;
+}
+
+.console-container .log-entry {
+	margin-bottom: 5px;
+	padding: 2px 0;
+}
+
+.console-container .log-timestamp {
+	color: #888;
+}
+
+.console-container .log-type-at-command {
+	color: #4caf50;
+}
+.console-container .log-type-at-response {
+	color: #2196f3;
+}
+.console-container .log-type-error {
+	color: #f44336;
+}
+.console-container .log-type-user-input {
+	color: #ff9800;
+}
+.console-container .log-type-ussd {
+	color: #9c27b0;
+}

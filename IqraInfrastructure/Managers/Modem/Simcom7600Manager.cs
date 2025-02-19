@@ -1,6 +1,9 @@
 ﻿using IqraCore.Entities.Modem;
 using IqraCore.Entities.Modem.Events;
+using IqraCore.Entities.Modem.Log;
+using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
+using MongoDB.Driver;
 using Serialib_Port;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -10,11 +13,13 @@ namespace IqraInfrastructure.Managers.Modem
 {
     public class Simcom7600Manager : IDisposable
     {
+        private readonly ModemLogsRepository _logsRepository;
         private readonly ILogger _logger;
         private readonly SerialPort _serialPort;
         private SerialPort? _audioSerialPort;
         private readonly byte[] _audioBuffer = new byte[1024];
         private string _imei;
+        private readonly string _parentPort;
         private readonly string _atPort;
         private readonly string _audioPort;
         private readonly ConcurrentQueue<ModemATCommandData> _commandQueue;
@@ -40,6 +45,7 @@ namespace IqraInfrastructure.Managers.Modem
         public bool IsInitialized { get; private set; }
         public bool IsEnabled { get; private set; }
         public bool IsInCall { get; private set; }
+        public bool IsUSSDSessionActive => _isUssdSessionActive;
         public bool IsPortOpened { get; private set; }
         public bool IsAudioPortOpened { get; private set; }
         public string NetworkOperator { get; private set; } = string.Empty;
@@ -55,11 +61,14 @@ namespace IqraInfrastructure.Managers.Modem
 
         public Simcom7600Manager(
             ILogger logger,
+            ModemLogsRepository logsRepository,
             string parentPort,
             string atPort,
             string audioPort)
         {
             _logger = logger;
+            _logsRepository = logsRepository;
+            _parentPort = parentPort;
             _atPort = atPort;
             _audioPort = audioPort;
             _serialPort = new SerialPort();
@@ -74,11 +83,11 @@ namespace IqraInfrastructure.Managers.Modem
         {
             try
             {
-                _logger.LogInformation("Initializing modem {IMEI}", _imei);
+                _logger.LogInformation($"Initializing modem {_parentPort}");
 
                 if (!_serialPort.Open(_atPort, 115200))
                 {
-                    _logger.LogError("Failed to open serial port for modem {IMEI}", _imei);
+                    _logger.LogError($"Failed to open serial port for modem {_parentPort}");
                     return false;
                 }
 
@@ -89,13 +98,13 @@ namespace IqraInfrastructure.Managers.Modem
                 // Initial AT Commands sequence
                 if (!(await SendCommand("AT")).success) // Basic AT test
                 {
-                    _logger.LogError("Basic AT test failed for modem {IMEI}", _imei);
+                    _logger.LogError($"Basic AT test failed for modem {_parentPort}");
                     return false;
                 }
 
                 if (!(await SendCommand("ATE1")).success) // Enable echo
                 {
-                    _logger.LogError("Failed to enable echo for modem {IMEI}", _imei);
+                    _logger.LogError($"Failed to enable echo for modem {_parentPort}");
                     return false;
                 }
 
@@ -105,18 +114,18 @@ namespace IqraInfrastructure.Managers.Modem
                 // Initialize audio after basic modem initialization
                 if (!await InitializeAudio())
                 {
-                    _logger.LogError("Failed to initialize audio for modem {IMEI}", _imei);
+                    _logger.LogError($"Failed to initialize audio for modem {_parentPort}");
                     return false;
                 }
 
                 IsInitialized = true;
                 UpdateState(ModemStateEnum.Ready);
-                _logger.LogInformation("Modem {IMEI} initialized successfully", _imei);
+                _logger.LogInformation($"Modem {_parentPort} initialized successfully");
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error initializing modem {IMEI}", _imei);
+                _logger.LogError(ex, $"Error initializing modem {_parentPort}: {ex.Message}");
                 UpdateState(ModemStateEnum.Error);
                 return false;
             }
@@ -129,14 +138,14 @@ namespace IqraInfrastructure.Managers.Modem
             {
                 if (_audioSerialPort != null)
                 {
-                    _logger.LogWarning("Audio already initialized for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Warning, "Audio already initialized for modem");
                     return true;
                 }
 
                 _audioSerialPort = new SerialPort();
                 if (!_audioSerialPort.Open(_audioPort, 115200))
                 {
-                    _logger.LogError("Failed to open audio port for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to open audio port for modem");
                     return false;
                 }
 
@@ -145,18 +154,18 @@ namespace IqraInfrastructure.Managers.Modem
                 // Configure audio parameters
                 if (!await ConfigureAudioParameters())
                 {
-                    _logger.LogError("Failed to configure audio parameters for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to configure audio parameters for modem");
                     return false;
                 }
 
                 _isAudioEnabled = true;
                 StartAudioProcessing();
-                _logger.LogInformation("Audio initialized for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Information, "Audio initialized for modem");
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error initializing audio for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, ("Failed to initialize audio for modem:" + ex.Message));
                 return false;
             }
         }
@@ -177,7 +186,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error configuring audio parameters for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, ("Error configuring audio parameters for modem: " + ex.Message));
                 return false;
             }
         }
@@ -213,7 +222,7 @@ namespace IqraInfrastructure.Managers.Modem
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error processing audio stream for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Error, ("Error processing audio stream for modem: " + ex.Message));
                     await Task.Delay(1000, _cts.Token); // Delay before retry
                 }
             }
@@ -223,7 +232,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (!_isAudioEnabled || _audioSerialPort == null || !IsInCall)
             {
-                _logger.LogWarning("Cannot send audio data: Audio not enabled or not in call");
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send audio data: Audio not enabled or not in call");
                 return false;
             }
 
@@ -234,7 +243,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending audio data for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, ("Error sending audio data for modem: " + ex.Message));
                 return false;
             }
         }
@@ -243,19 +252,18 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (volume < 0 || volume > 100)
             {
-                _logger.LogWarning("Invalid volume level: {Volume}", volume);
+                await LogEvent(ModemLogTypeEnum.Warning, ("Invalid volume level: " + volume));
                 return false;
             }
 
             try
             {
-                // Convert 0-100 range to modem's volume range (usually 0-5)
-                int modemVolume = (volume * 5) / 100;
+                int modemVolume = (volume * 5) / 100; // Convert 0-100 range to modem's volume range (usually 0-5)
                 return (await SendCommand($"AT+CLVL={modemVolume}")).success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error setting audio volume for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, ("Error setting audio volume for modem: " + ex.Message));
                 return false;
             }
         }
@@ -276,6 +284,11 @@ namespace IqraInfrastructure.Managers.Modem
                     if (_commandQueue.TryDequeue(out var command))
                     {
                         await ExecuteCommand(command);
+
+                        if (command.WaitForUnsolicitedResponse)
+                        {
+                            await WaitForUnsolicitedResponse();
+                        }
                     }
                     await Task.Delay(100, _cts.Token);
                 }
@@ -285,13 +298,15 @@ namespace IqraInfrastructure.Managers.Modem
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error processing command queue for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Error, ("Error processing command queue for modem: " + ex.Message));
                 }
             }
         }
 
         private async Task ExecuteCommand(ModemATCommandData command)
         {
+            await LogEvent(ModemLogTypeEnum.ATCommand, $"Executing AT Command: {command.Command}", command);
+
             try
             {
                 _serialPort.FlushReceiver();
@@ -301,16 +316,17 @@ namespace IqraInfrastructure.Managers.Modem
 
                 if (command.IsMultiLine)
                 {
-                    var firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                    string? firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
 
                     // Check for unsolicited responses
                     if (!string.IsNullOrEmpty(firstLine))
                     {
-                        CheckForUnsolicitedResponse(firstLine);
+                        await CheckForUnsolicitedResponse(firstLine);
                     }
 
                     if (firstLine.Contains("NATIVERROR"))
                     {
+                        await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                         command.SetResult(false, responseLines);
                         return;
                     }
@@ -322,11 +338,12 @@ namespace IqraInfrastructure.Managers.Modem
                         firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
                         if (!string.IsNullOrEmpty(firstLine))
                         {
-                            CheckForUnsolicitedResponse(firstLine);
+                            await CheckForUnsolicitedResponse(firstLine);
                         }
 
                         if (firstLine.Contains("NATIVERROR"))
                         {
+                            await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                             command.SetResult(false, responseLines);
                             return;
                         }
@@ -338,8 +355,15 @@ namespace IqraInfrastructure.Managers.Modem
                         responseLines.Add(firstLine.Trim());
                     }
 
-                    if (firstLine.Contains("+CME ERROR:"))
+                    if (firstLine.Contains("OK") || firstLine.Contains("READY"))
                     {
+                        await LogEvent(ModemLogTypeEnum.ATResponse, string.Join("\n", responseLines), command);
+                        command.SetResult(true, responseLines);
+                        return;
+                    }
+                    if (firstLine.Contains("ERROR"))
+                    {
+                        await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                         command.SetResult(false, responseLines);
                         return;
                     }
@@ -353,21 +377,24 @@ namespace IqraInfrastructure.Managers.Modem
 
                         if (line.Contains("NATIVERROR"))
                         {
+                            await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                             command.SetResult(false, responseLines);
                             return;
                         }
 
                         // Check for unsolicited responses
-                        CheckForUnsolicitedResponse(line);
+                        await CheckForUnsolicitedResponse(line);
 
                         line = line.Trim();
                         if (line.Contains("OK") || line.Contains("READY"))
                         {
+                            await LogEvent(ModemLogTypeEnum.ATResponse, string.Join("\n", responseLines), command);
                             command.SetResult(true, responseLines);
                             return;
                         }
                         else if (line.Contains("ERROR"))
                         {
+                            await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                             command.SetResult(false, responseLines);
                             return;
                         }
@@ -386,11 +413,12 @@ namespace IqraInfrastructure.Managers.Modem
                     // Check for unsolicited responses
                     if (!string.IsNullOrEmpty(response))
                     {
-                        CheckForUnsolicitedResponse(response);
+                        await CheckForUnsolicitedResponse(response);
                     }
 
                     if (response.Contains("NATIVERROR"))
                     {
+                        await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                         command.SetResult(false, responseLines);
                         return;
                     }
@@ -402,10 +430,11 @@ namespace IqraInfrastructure.Managers.Modem
                         response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
                         if (!string.IsNullOrEmpty(response))
                         {
-                            CheckForUnsolicitedResponse(response);
+                            await CheckForUnsolicitedResponse(response);
                         }
                         if (response.Contains("NATIVERROR"))
                         {
+                            await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
                             command.SetResult(false, responseLines);
                             return;
                         }
@@ -420,17 +449,46 @@ namespace IqraInfrastructure.Managers.Modem
 
                     if (!success)
                     {
-                        _logger.LogWarning("Command {Command} failed for modem {IMEI}. Response: {Response}",
-                            command.Command, _imei, response);
+                        await LogEvent(ModemLogTypeEnum.Error, "Command failed: " + string.Join("\n", responseLines), command);
+                    }
+                    else
+                    {
+                        await LogEvent(ModemLogTypeEnum.ATResponse, string.Join("\n", responseLines), command);
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error executing command {Command} for modem {IMEI}",
-                    command.Command, _imei);
+                await LogEvent(ModemLogTypeEnum.Error, ("Command failed: " + ex.Message), command);
                 command.SetResult(false);
             }
+        }
+
+        private async Task WaitForUnsolicitedResponse()
+        {
+            int tries = 0;
+            while (tries < 20 && !_cts.IsCancellationRequested)
+            {
+                tries += 1;
+
+                string? tryReadLineForResponse = _serialPort.ReadString('\n', 1024, 300);
+                if (string.IsNullOrEmpty(tryReadLineForResponse))
+                {
+                    continue;
+                }
+
+                if (tryReadLineForResponse.Contains("NATIVERROR"))
+                {
+                    continue;
+                }
+
+                bool hasUnsolicitedResponse = await CheckForUnsolicitedResponse(tryReadLineForResponse);
+                if (hasUnsolicitedResponse)
+                {
+                    return;
+                }
+            }
+            
         }
 
         // Call Management
@@ -438,7 +496,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (IsInCall)
             {
-                _logger.LogWarning("Cannot answer call: Already in call");
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot answer call: Already in call");
                 return false;
             }
 
@@ -449,13 +507,13 @@ namespace IqraInfrastructure.Managers.Modem
                 {
                     IsInCall = true;
                     UpdateState(ModemStateEnum.InCall);
-                    _logger.LogInformation("Call answered");
+                    await LogEvent(ModemLogTypeEnum.Information, "Call answered");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error answering call");
+                await LogEvent(ModemLogTypeEnum.Error, ("Error answering call: " + ex.Message));
                 return false;
             }
         }
@@ -469,13 +527,13 @@ namespace IqraInfrastructure.Managers.Modem
                 {
                     IsInCall = false;
                     UpdateState(ModemStateEnum.Ready);
-                    _logger.LogInformation("Call ended");
+                    await LogEvent(ModemLogTypeEnum.Information, "Call ended");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error ending call");
+                await LogEvent(ModemLogTypeEnum.Error, ("Error ending call: " + ex.Message));
                 return false;
             }
         }
@@ -484,13 +542,13 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (IsInCall)
             {
-                _logger.LogWarning("Cannot make call to {PhoneNumber}: Already in call", phoneNumber);
+                await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}. Already in call");
                 return false;
             }
 
             if (_currentState != ModemStateEnum.Ready)
             {
-                _logger.LogWarning("Cannot make call to {PhoneNumber}: Modem not ready", phoneNumber);
+                await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}. Modem not ready");
                 return false;
             }
 
@@ -502,13 +560,13 @@ namespace IqraInfrastructure.Managers.Modem
                 {
                     IsInCall = true;
                     UpdateState(ModemStateEnum.InCall);
-                    _logger.LogInformation("Call initiated to {PhoneNumber}", phoneNumber);
+                    await LogEvent(ModemLogTypeEnum.Information, $"Call initiated to {phoneNumber}");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error making call to {PhoneNumber}", phoneNumber);
+                await LogEvent(ModemLogTypeEnum.Error, ("Error making call to " + phoneNumber + ": " + ex.Message));
                 return false;
             }
         }
@@ -518,7 +576,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (_currentState != ModemStateEnum.Ready)
             {
-                _logger.LogWarning("Cannot send SMS: Modem not ready");
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send SMS: Modem not ready");
                 return false;
             }
 
@@ -527,14 +585,14 @@ namespace IqraInfrastructure.Managers.Modem
                 // Set SMS text mode
                 if (!(await SendCommand("AT+CMGF=1")).success)
                 {
-                    _logger.LogError("Failed to set SMS text mode");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to set SMS text mode");
                     return false;
                 }
 
                 // Send message command
                 if (!(await SendCommand($"AT+CMGS=\"{phoneNumber}\"", 5000)).success)
                 {
-                    _logger.LogError("Failed to initiate SMS sending");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to initiate SMS sending");
                     return false;
                 }
 
@@ -547,18 +605,18 @@ namespace IqraInfrastructure.Managers.Modem
 
                 if (success)
                 {
-                    _logger.LogInformation("SMS sent to {PhoneNumber}", phoneNumber);
+                    await LogEvent(ModemLogTypeEnum.Information, $"SMS sent to {phoneNumber}");
                 }
                 else
                 {
-                    _logger.LogError("Failed to send SMS to {PhoneNumber}", phoneNumber);
+                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to send SMS to {phoneNumber}");
                 }
 
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending SMS to {PhoneNumber}", phoneNumber);
+                await LogEvent(ModemLogTypeEnum.Error, $"Failed to send SMS to {phoneNumber}: {ex.Message}");
                 return false;
             }
         }
@@ -572,7 +630,7 @@ namespace IqraInfrastructure.Managers.Modem
                 // Set SMS text mode
                 if (!(await SendCommand("AT+CMGF=1")).success)
                 {
-                    _logger.LogError("Failed to set SMS text mode");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to set SMS text mode");
                     return messages;
                 }
 
@@ -586,7 +644,7 @@ namespace IqraInfrastructure.Managers.Modem
                 {
                     var response = result.response[0];
 
-                    messages.AddRange(ParseSmsResponse(response));
+                    messages.AddRange(await ParseSmsResponse(response));
                     return messages;
                 }
 
@@ -594,7 +652,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error reading SMS messages");
+                await LogEvent(ModemLogTypeEnum.Error, "Error reading SMS messages: " + ex.Message);
                 return messages;
             }
         }
@@ -606,13 +664,13 @@ namespace IqraInfrastructure.Managers.Modem
                 var success = (await SendCommand($"AT+CMGD={index}")).success;
                 if (success)
                 {
-                    _logger.LogInformation("Deleted SMS at index {Index}", index);
+                    await LogEvent(ModemLogTypeEnum.Information, $"Deleted SMS at index {index}");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error deleting SMS at index {Index}", index);
+                await LogEvent(ModemLogTypeEnum.Error, $"Error deleting SMS at index {index}: {ex.Message}");
                 return false;
             }
         }
@@ -625,13 +683,13 @@ namespace IqraInfrastructure.Managers.Modem
                 var success = (await SendCommand("AT+CMGD=1,4")).success;
                 if (success)
                 {
-                    _logger.LogInformation("Deleted all SMS messages");
+                    await LogEvent(ModemLogTypeEnum.Information, "Deleted all SMS messages");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error deleting all SMS messages");
+                await LogEvent(ModemLogTypeEnum.Error, "Error deleting all SMS messages: " + ex.Message);
                 return false;
             }
         }
@@ -646,13 +704,13 @@ namespace IqraInfrastructure.Managers.Modem
                 if (success)
                 {
                     IsDtmfEnabled = true;
-                    _logger.LogInformation("DTMF detection enabled for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Information, "DTMF detection enabled");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error enabling DTMF detection for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error enabling DTMF detection for modem: " + ex.Message);
                 return false;
             }
         }
@@ -665,13 +723,13 @@ namespace IqraInfrastructure.Managers.Modem
                 if (success)
                 {
                     IsDtmfEnabled = false;
-                    _logger.LogInformation("DTMF detection disabled for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Information, "DTMF detection disabled");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error disabling DTMF detection for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error disabling DTMF detection for modem: " + ex.Message);
                 return false;
             }
         }
@@ -680,7 +738,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             if (!IsInCall)
             {
-                _logger.LogWarning("Cannot send DTMF: Not in call");
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send DTMF: Not in call");
                 return false;
             }
 
@@ -690,44 +748,44 @@ namespace IqraInfrastructure.Managers.Modem
                 var success = (await SendCommand($"AT+VTS=\"{digits}\"")).success;
                 if (success)
                 {
-                    _logger.LogInformation("DTMF tones sent: {Digits}", digits);
+                    await LogEvent(ModemLogTypeEnum.Information, $"DTMF tones sent: {digits}");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending DTMF tones: {Digits}", digits);
+                await LogEvent(ModemLogTypeEnum.Error, $"Error sending DTMF tones: {digits}: " + ex.Message);
                 return false;
             }
         }
 
         // USSD Methods
-        public async Task<bool> SendUssdCode(string code)
+        public async Task<(bool success, List<string>? response)> SendUssdCode(string code, string commandSource = "system")
         {
             if (_isUssdSessionActive)
             {
-                _logger.LogWarning("Cannot send USSD code: Session already active");
-                return false;
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send USSD code: Session already active");
+                return (false, null);
             }
 
             try
             {
                 // Set GSM character set
-                await SendCommand("AT+CSCS=\"GSM\"");
+                await SendCommand("AT+CSCS=\"GSM\"", commandSource: commandSource);
 
                 // Send USSD code
-                var success = (await SendCommand($"AT+CUSD=1,\"{code}\"", 30000)).success;
-                if (success)
+                var response = await SendCommand($"AT+CUSD=1,\"{code}\",15", 30000, isMultiLine: true, commandSource: commandSource, waitForUnsolicitedResponse: true);
+                if (response.success)
                 {
                     _isUssdSessionActive = true;
-                    _logger.LogInformation("USSD code sent: {Code}", code);
+                    await LogEvent(ModemLogTypeEnum.Information, $"USSD code sent: {code}");
                 }
-                return success;
+                return response;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending USSD code: {Code}", code);
-                return false;
+                await LogEvent(ModemLogTypeEnum.Error, $"Error sending USSD code: {code}: " + ex.Message);
+                return (false, null);
             }
         }
 
@@ -742,13 +800,13 @@ namespace IqraInfrastructure.Managers.Modem
                 if (success)
                 {
                     _isUssdSessionActive = false;
-                    _logger.LogInformation("USSD session cancelled for modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Information, "USSD session cancelled");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error cancelling USSD session for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error cancelling USSD session: " + ex.Message);
                 return false;
             }
         }
@@ -764,7 +822,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             try
             {
-                var (success, response) = await SendCommand("ATI", 5000, true);
+                var (success, response) = await SendCommand("ATI", 5000, true, true);
                 if (!success || response == null)
                     return false;
 
@@ -808,7 +866,7 @@ namespace IqraInfrastructure.Managers.Modem
 
                 if (string.IsNullOrEmpty(_imei))
                 {
-                    _logger.LogError("Failed to get IMEI from modem response");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to get IMEI from modem response");
                     return false;
                 }
 
@@ -816,7 +874,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error updating modem information");
+                await LogEvent(ModemLogTypeEnum.Error, "Error updating modem information: " + ex.Message);
                 return false;
             }
         }
@@ -828,19 +886,21 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
+                await LogEvent(ModemLogTypeEnum.Information, "Enabling modem");
+
                 // Enable radio functionality
                 var success = (await SendCommand("AT+CFUN=1")).success;
                 if (success)
                 {
                     IsEnabled = true;
                     UpdateState(ModemStateEnum.Ready);
-                    _logger.LogInformation("Modem {IMEI} enabled", _imei);
+                    await LogEvent(ModemLogTypeEnum.Information, "Modem enabled");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error enabling modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error enabling modem: " + ex.Message);
                 return false;
             }
         }
@@ -852,19 +912,21 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
+                await LogEvent(ModemLogTypeEnum.Information, "Disabling modem");
+
                 // Disable radio functionality
                 var success = (await SendCommand("AT+CFUN=0")).success;
                 if (success)
                 {
                     IsEnabled = false;
                     UpdateState(ModemStateEnum.Disabled);
-                    _logger.LogInformation("Modem {IMEI} disabled", _imei);
+                    await LogEvent(ModemLogTypeEnum.Information, "Modem disabled");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error disabling modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error disabling modem: " + ex.Message);
                 return false;
             }
         }
@@ -873,7 +935,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             try
             {
-                _logger.LogInformation("Restarting modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Information, "Restarting modem");
 
                 // Reset the modem
                 var success = (await SendCommand("AT+CFUN=1,1", 10000)).success;
@@ -889,7 +951,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error restarting modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error restarting modem: " + ex.Message);
                 return false;
             }
         } 
@@ -900,13 +962,13 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
-                _logger.LogInformation("Closing serial port for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Information, "Closing serial port for modem");
                 _serialPort.Close();
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error closing serial port for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error closing serial port for modem: " + ex.Message);
                 return false;
             }
         }
@@ -917,21 +979,21 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
-                _logger.LogInformation("Closing serial audio port for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Information, "Closing serial audio port for modem");
                 _audioSerialPort.Close();
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error closing serial audio port for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error closing serial audio port for modem: " + ex.Message);
                 return false;
             }
         }
 
         // Helper Methods
-        private async Task<(bool success, List<string>? response)> SendCommand(string command, int timeout = 1000, bool isMultiLine = false)
+        public async Task<(bool success, List<string>? response)> SendCommand(string command, int timeout = 1000, bool isMultiLine = false, bool disableLogging = false, string commandSource = "system", bool waitForUnsolicitedResponse = false)
         {
-            var atCommand = new ModemATCommandData(command, timeout, isMultiLine);
+            var atCommand = new ModemATCommandData(command, timeout, isMultiLine, disableLogging, commandSource, waitForUnsolicitedResponse);
             _commandQueue.Enqueue(atCommand);
             return await atCommand.WaitForResponse();
         }
@@ -940,27 +1002,31 @@ namespace IqraInfrastructure.Managers.Modem
         {
             return line.Contains("RING") ||
                    line.Contains("NO CARRIER") ||
-                   line.Contains("+CMT:") ||
-                   line.Contains("+DTMF:") ||
-                   line.Contains("+CUSD:");
+                   line.Contains("CMT:") ||
+                   line.Contains("DTMF:") ||
+                   line.Contains("CUSD:");
         }
 
-        private void CheckForUnsolicitedResponse(string line)
+        private async Task<bool> CheckForUnsolicitedResponse(string line)
         {
-            if (IsUnsolicitedResponse(line))
+            bool isUnsolicited = IsUnsolicitedResponse(line);
+
+            if (isUnsolicited)
             {
-                HandleUnsolicitedResponse(line);
+                await HandleUnsolicitedResponse(line);
             }
+
+            return isUnsolicited;
         }
 
-        private void HandleUnsolicitedResponse(string response)
+        private async Task HandleUnsolicitedResponse(string response)
         {
             // Handle incoming call notification: RING
             if (response.Contains("RING"))
             {
                 var phoneNumber = ExtractPhoneNumber(response);
                 OnIncomingCall?.Invoke(this, new CallEventArgs(phoneNumber));
-                _logger.LogInformation("Incoming call from {PhoneNumber}", phoneNumber);
+                await LogEvent(ModemLogTypeEnum.Information, $"Incoming call from {phoneNumber}");
             }
 
             // Handle call end: NO CARRIER
@@ -968,11 +1034,11 @@ namespace IqraInfrastructure.Managers.Modem
             {
                 IsInCall = false;
                 UpdateState(ModemStateEnum.Ready);
-                _logger.LogInformation("Call ended (carrier dropped)");
+                await LogEvent(ModemLogTypeEnum.Information, "Call ended (carrier dropped)");
             }
 
             // Handle new SMS notification: +CMT
-            if (response.Contains("+CMT:"))
+            if (response.Contains("CMT:"))
             {
                 try
                 {
@@ -981,36 +1047,36 @@ namespace IqraInfrastructure.Managers.Modem
                     {
                         var header = lines[0];
                         var message = lines[1];
-                        var phoneNumber = ExtractPhoneNumberFromSmsHeader(header);
+                        var phoneNumber = await ExtractPhoneNumberFromSmsHeader(header);
 
                         OnIncomingMessage?.Invoke(this, new MessageEventArgs(phoneNumber, message));
-                        _logger.LogInformation("New SMS from {PhoneNumber}", phoneNumber);
+                        await LogEvent(ModemLogTypeEnum.Information, $"New SMS from {phoneNumber}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error handling incoming SMS notification");
+                    await LogEvent(ModemLogTypeEnum.Error, "Error handling incoming SMS notification: " + ex.Message);
                 }
             }
 
             // Handle DTMF detection
-            if (response.Contains("+DTMF:"))
+            if (response.Contains("DTMF:"))
             {
                 try
                 {
                     // Format: +DTMF: X where X is the digit
                     var digit = response.Split(':')[1].Trim();
                     OnDtmfReceived?.Invoke(this, new DtmfEventArgs(digit));
-                    _logger.LogDebug("DTMF digit received: {Digit}", digit);
+                    await LogEvent(ModemLogTypeEnum.Information, $"DTMF digit received: {digit}");
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error handling DTMF response");
+                    await LogEvent(ModemLogTypeEnum.Error, "Error handling DTMF response: " + ex.Message);
                 }
             }
 
             // Handle USSD response
-            if (response.Contains("+CUSD:"))
+            if (response.Contains("CUSD:"))
             {
                 try
                 {
@@ -1021,12 +1087,12 @@ namespace IqraInfrastructure.Managers.Modem
                         var message = match.Groups[1].Value;
                         _isUssdSessionActive = false;
                         OnUssdResponse?.Invoke(this, new UssdEventArgs(message));
-                        _logger.LogInformation("USSD response received: {Message}", message);
+                        await LogEvent(ModemLogTypeEnum.Information, $"USSD response received: {message}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error handling USSD response");
+                    await LogEvent(ModemLogTypeEnum.Error, "Error handling USSD response: " + ex.Message);
                 }
             }
         }
@@ -1082,12 +1148,12 @@ namespace IqraInfrastructure.Managers.Modem
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error monitoring modem {IMEI}", _imei);
+                    await LogEvent(ModemLogTypeEnum.Error, "Error monitoring modem: " + ex.Message);
                 }
             }
         }
 
-        private List<ModemSmsData> ParseSmsResponse(string response)
+        private async Task<List<ModemSmsData>> ParseSmsResponse(string response)
         {
             var messages = new List<ModemSmsData>();
             var lines = response.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1099,7 +1165,7 @@ namespace IqraInfrastructure.Managers.Modem
                 if (line.StartsWith("+CMGL:"))
                 {
                     // New message header
-                    currentMessage = ParseSmsHeader(line);
+                    currentMessage = await ParseSmsHeader(line);
                     if (currentMessage != null)
                     {
                         messages.Add(currentMessage);
@@ -1115,7 +1181,7 @@ namespace IqraInfrastructure.Managers.Modem
             return messages;
         }
 
-        private ModemSmsData? ParseSmsHeader(string header)
+        private async Task<ModemSmsData?> ParseSmsHeader(string header)
         {
             try
             {
@@ -1138,7 +1204,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error parsing SMS header: {Header}", header);
+                await LogEvent(ModemLogTypeEnum.Error, "Error parsing SMS header: " + ex.Message);
             }
             return null;
         }
@@ -1163,7 +1229,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
         }
 
-        private string ExtractPhoneNumberFromSmsHeader(string header)
+        private async Task<string> ExtractPhoneNumberFromSmsHeader(string header)
         {
             // Example format: +CMT: "+1234567890",,
             try
@@ -1176,7 +1242,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error extracting phone number from SMS header");
+                await LogEvent(ModemLogTypeEnum.Error, "Error extracting phone number from SMS header: " + ex.Message);
             }
             return "unknown";
         }
@@ -1190,7 +1256,7 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
-                var atCommand = new ModemATCommandData("AT+COPS?", 5000, true);
+                var atCommand = new ModemATCommandData("AT+COPS?", 5000, true, true);
                 _commandQueue.Enqueue(atCommand);
                 var result = await atCommand.WaitForResponse();
 
@@ -1208,6 +1274,7 @@ namespace IqraInfrastructure.Managers.Modem
                             {
                                 NetworkOperator = newOperator;
                                 OnNetworkStateChanged?.Invoke(this, new NetworkEventArgs(NetworkOperator, SignalStrength));
+                                await LogEvent(ModemLogTypeEnum.Information, "Network operator changed to: " + NetworkOperator);
                             }
                         }
                     }
@@ -1216,7 +1283,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error updating network operator for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error updating network operator for modem: " + ex.Message);
             }
         }
 
@@ -1229,7 +1296,7 @@ namespace IqraInfrastructure.Managers.Modem
 
             try
             {
-                var atCommand = new ModemATCommandData("AT+CSQ", 1000, true);
+                var atCommand = new ModemATCommandData("AT+CSQ", 1000, true, true);
                 _commandQueue.Enqueue(atCommand);
                 var result = await atCommand.WaitForResponse();
 
@@ -1248,6 +1315,7 @@ namespace IqraInfrastructure.Managers.Modem
                             {
                                 SignalStrength = newSignalStrength;
                                 OnNetworkStateChanged?.Invoke(this, new NetworkEventArgs(NetworkOperator, SignalStrength));
+                                await LogEvent(ModemLogTypeEnum.Information, "Signal strength changed to: " + SignalStrength);
                             }
                         }
                     }
@@ -1255,7 +1323,7 @@ namespace IqraInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error updating signal strength for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error updating signal strength for modem: " + ex.Message);
             }
         }
 
@@ -1270,7 +1338,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             try
             {
-                var atCommand = new ModemATCommandData("AT+CPIN?", 1000, true);
+                var atCommand = new ModemATCommandData("AT+CPIN?", 1000, true, true);
                 _commandQueue.Enqueue(atCommand);
                 var result = await atCommand.WaitForResponse();
 
@@ -1283,12 +1351,13 @@ namespace IqraInfrastructure.Managers.Modem
                     {
                         SimState = newStatus;
                         // Could add a specific event for SIM state changes if needed
+                        await LogEvent(ModemLogTypeEnum.Information, "SIM status changed to: " + Enum.GetName(SimState)?.ToString());
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error updating SIM status for modem {IMEI}", _imei);
+                await LogEvent(ModemLogTypeEnum.Error, "Error updating SIM status for modem: " + ex.Message);
                 SimState = ModemSimStateEnum.Error;
             }
         }
@@ -1304,6 +1373,37 @@ namespace IqraInfrastructure.Managers.Modem
             if (response.Contains("SIM not inserted"))
                 return ModemSimStateEnum.NotInserted;
             return ModemSimStateEnum.Error;
+        }
+
+        public async Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null)
+        {
+            if (string.IsNullOrWhiteSpace(_imei)) return;
+
+            if (relatedCommand != null)
+            {
+                if (relatedCommand.DisableLogging) return;
+            }
+
+            var log = new ModemLogData
+            {
+                Id = Guid.NewGuid().ToString() + DateTime.UtcNow.Ticks.ToString(),
+                ModemIMEI = _imei,
+                Type = type,
+                Message = message,
+                Timestamp = DateTime.UtcNow,
+            };
+
+            if (relatedCommand != null)
+            {
+                log.RelatedCommand = relatedCommand.Command;
+
+                if (relatedCommand.CommandSource == "user")
+                {
+                    log.IsUserGenerated = true;
+                }
+            }
+
+            await _logsRepository.InsertLog(log);
         }
 
         public void Dispose()

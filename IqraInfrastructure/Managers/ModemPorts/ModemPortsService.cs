@@ -1,10 +1,12 @@
 ﻿using IqraCore.Entities.Modem;
+using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.ModemPorts;
 using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Linq;
 using Serialib_Port;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace IqraInfrastructure.Managers.ModemPorts
@@ -13,13 +15,16 @@ namespace IqraInfrastructure.Managers.ModemPorts
     {
         private readonly ILogger<ModemPortsService> _logger;
         private readonly ModemRepository _modemRepository;
+        private readonly ModemLogsRepository _modemLogsRepository;
         private readonly SerialPortInfo _portInfo;
         private Dictionary<string, ModemPortInfo<Simcom7600Manager>> _detectedModems;
 
-        public ModemPortsService(ILogger<ModemPortsService> logger, ModemRepository modemRepository)
+        public ModemPortsService(ILogger<ModemPortsService> logger, ModemRepository modemRepository, ModemLogsRepository modemLogsRepository)
         {
             _logger = logger;
             _modemRepository = modemRepository;
+            _modemLogsRepository = modemLogsRepository;
+
             _portInfo = new SerialPortInfo();
             _detectedModems = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
 
@@ -54,43 +59,52 @@ namespace IqraInfrastructure.Managers.ModemPorts
                         _logger.LogInformation("Modem detected at port {Port}", modemPorts.parentPort);
 
                         var modemInfo = await InitializeModem(modemPorts);
-                        if (modemInfo != null)
-                        {
-                            currentDetectedList.Add(modemInfo.IMEI, modemInfo); 
-                        }
-                        else
+                        if (modemInfo == null)
                         {
                             _logger.LogInformation("Modem initialization failed at port {Port}", modemPorts.parentPort);
                             continue;
                         }
 
+                        Stopwatch stopwatch = Stopwatch.StartNew();
+                        bool hasTimedOutForIMEI = false;
                         while (true)
                         {
                             await Task.Delay(100);
 
-                            if (string.IsNullOrWhiteSpace(modemInfo.ModemManager.IMEI))
+                            if (stopwatch.ElapsedMilliseconds > 5000)
                             {
-                                continue;
+                                hasTimedOutForIMEI = true;
                             }
 
-                            var modemWithImeiInDatabase = await _modemRepository.GetModemByIMEI(modemInfo.IMEI);
-                            if (modemWithImeiInDatabase == null)
+                            if (!string.IsNullOrWhiteSpace(modemInfo.ModemManager.IMEI))
                             {
-                                await _modemRepository.InsertModem(new ModemData()
-                                {
-                                    Id = Guid.NewGuid().ToString(),
-                                    IMEI = modemInfo.IMEI,
-                                    AssignedNumber = "",
-                                    FriendlyName = "",
-                                    IsEnabled = false,
-                                    IsReady = false,
-                                    LastSeenReady = DateTime.UtcNow
-                                });
+                                break;
                             }
-
-                            break;
                         }
-                        
+
+                        if (hasTimedOutForIMEI)
+                        {
+                            _logger.LogInformation("Modem initialized but IMEI detection timeout at port {Port}", modemPorts.parentPort);
+                            continue;
+                        }
+
+                        var modemWithImeiInDatabase = await _modemRepository.GetModemByIMEI(modemInfo.IMEI);
+                        if (modemWithImeiInDatabase == null)
+                        {
+                            await _modemRepository.InsertModem(new ModemData()
+                            {
+                                Id = Guid.NewGuid().ToString(),
+                                IMEI = modemInfo.IMEI,
+                                FriendlyName = "",
+                                IsEnabled = false,
+                                IsReady = false,
+                                LastSeenReady = DateTime.UtcNow
+                            });
+                        }
+
+                        currentDetectedList.Add(modemInfo.IMEI, modemInfo);
+
+                        await modemInfo.ModemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initalized and ready!");
                     }
                     else
                     {
@@ -101,10 +115,9 @@ namespace IqraInfrastructure.Managers.ModemPorts
 
                             if (existingModem.ModemManager.IMEI != previousImei)
                             {
-                                _logger.LogWarning("IMEI changed for modem at port {Port}. Reinitializing...",
-                                    modemPorts.parentPort);
+                                _logger.LogWarning("IMEI changed for modem at port {Port}. Reinitializing...", modemPorts.parentPort);
                                 await existingModem.ModemManager.Restart();
-                                continue;
+                                continue; // skip this detected modem
                             }
 
                             currentDetectedList.Add(existingModem.IMEI, existingModem);
@@ -117,7 +130,7 @@ namespace IqraInfrastructure.Managers.ModemPorts
                 {
                     if (!currentDetectedList.ContainsKey(kvp.Key))
                     {
-                        _logger.LogInformation("Modem disconnected at port {Port}", kvp.Value.ParentPort);
+                        await kvp.Value.ModemManager.LogEvent(ModemLogTypeEnum.Information, $"Modem disconnected at port {kvp.Value.ParentPort}");
                         kvp.Value.ModemManager.Dispose();
                     }
                 }
@@ -172,7 +185,7 @@ namespace IqraInfrastructure.Managers.ModemPorts
 
         private async Task<ModemPortInfo<Simcom7600Manager>?> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
         {
-            Simcom7600Manager modemManager = new Simcom7600Manager(_logger, ports.parentPort, ports.ATPort, ports.AudioPort);
+            Simcom7600Manager modemManager = new Simcom7600Manager(_logger, _modemLogsRepository, ports.parentPort, ports.ATPort, ports.AudioPort);
             var initResult = await modemManager.Initialize();
 
             if (initResult)
