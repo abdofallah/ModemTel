@@ -5,11 +5,6 @@ using IqraCore.Entities.Modem.Manager;
 using IqraInfrastructure.Managers.Modem.Simcom7600;
 using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
-using MongoDB.Driver;
-using Serialib_Port;
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace IqraInfrastructure.Managers.Modem
 {

@@ -34,11 +34,11 @@
                     <img class="nav_logo-icon" src="~/img/logo/logo-colored-light.png">
                 </a>
                 <div class="nav_list">
-                    <a class="nav_link active" for="modems-tab">
+                    <a class="nav_link" for="modems-tab">
                         <i class='fa-regular fa-router nav_icon'></i>
                         <span class="nav_name">Modems</span>
                     </a>
-                    <a class="nav_link disabled" for="settings-tab">
+                    <a class="nav_link active" for="settings-tab">
                         <i class='fa-regular fa-gear nav_icon'></i>
                         <span class="nav_name">Settings</span>
                     </a>
@@ -57,7 +57,7 @@
     <div class="w-100 main-container-wrapper" id="tabs-list">
 
         <!-- Modems Container -->
-        <div class="main-container fade show w-100" id="modems-tab">
+        <div class="main-container fade w-100 d-none" id="modems-tab">
             <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-router'></i> <span>Modems</span></h3>
 
             <div class="inner-header-container mb-3 d-none fade">
@@ -261,10 +261,31 @@
         </div>
 
         <!-- Settings Container -->
-        <div class="main-container fade w-100 d-none" id="settings-tab">
+        <div class="main-container fade w-100 show" id="settings-tab">
             <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-gear nav_icon'></i> <span>Settings</span></h3>
+
+            <div class="inner-header-container mb-3">
+                <ul class="nav" id="conversations-tab" role="tablist">
+                    <li class="nav-item me-2" role="presentation">
+                        <button class="nav-link active" id="settings-api-tab" data-bs-toggle="pill" data-bs-target="#settings-api" type="button" role="tab" aria-controls="settings-api" aria-selected="true">API</button>
+                    </li>
+                    <li class="nav-item me-2" role="presentation">
+                        <button class="nav-link disabled" id="settings-users-tab" data-bs-toggle="pill" data-bs-target="#settings-users" type="button" role="tab" aria-controls="settings-users" aria-selected="true">Users</button>
+                    </li>
+                </ul>
+            </div>
+
             <div class="inner-container">
-                <h6>Ah! This page is currently under development.</h6>
+                <div class="tab-content w-100" id="settings-tabContent">
+                    <!-- API Tab -->
+                    <div class="tab-pane fade show active w-100" id="settings-api" role="tabpanel" aria-labelledby="settings-api-tab" tabindex="0">
+                        // api
+                    </div>
+                    <!-- Users Tab -->
+                    <div class="tab-pane fade show w-100" id="settings-users" role="tabpanel" aria-labelledby="settings-users-tab" tabindex="0">
+                        // users
+                    </div>
+                </div>
             </div>
         </div>
 

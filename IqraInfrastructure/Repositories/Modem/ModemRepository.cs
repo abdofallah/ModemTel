@@ -46,6 +46,12 @@ namespace IqraInfrastructure.Repositories.Modem
             return await _modemsCollection.Find(filter).FirstOrDefaultAsync();
         }
 
+        public async Task<ModemData?> GetModemByNumber(string countryCode, string number)
+        {
+            var filter = Builders<ModemData>.Filter.Eq(b => b.AssignedNumber.CountryCode, countryCode) & Builders<ModemData>.Filter.Eq(b => b.AssignedNumber.Number, number);
+            return await _modemsCollection.Find(filter).FirstOrDefaultAsync();
+        }
+
         public async Task<bool> UpdateModemStatusOnline(string imei)
         {
             var filter = Builders<ModemData>.Filter.Eq(b => b.IMEI, imei);
@@ -84,7 +90,7 @@ namespace IqraInfrastructure.Repositories.Modem
             return result.IsAcknowledged;
         }
 
-        internal async Task<bool> UpdateModemStatusDisconnected(string imei)
+        public async Task<bool> UpdateModemStatusDisconnected(string imei)
         {
             var filter = Builders<ModemData>.Filter.Eq(b => b.IMEI, imei);
             var update = Builders<ModemData>.Update
@@ -92,6 +98,6 @@ namespace IqraInfrastructure.Repositories.Modem
 
             var result = await _modemsCollection.UpdateOneAsync(filter, update);
             return result.IsAcknowledged;
-        }
+        }  
     }
 }
