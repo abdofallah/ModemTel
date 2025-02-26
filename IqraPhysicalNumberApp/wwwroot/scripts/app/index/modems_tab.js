@@ -113,9 +113,7 @@ function SaveModemConfigurationToAPI(formData, successCallback, errorCallback) {
 		url: `/app/modems/${CurrentEditModemIMEI}/configuration/save`,
 		type: "POST",
 		data: formData,
-		dataType: "json",
-		processData: false,
-		contentType: false,
+		contentType: "application/json",
 		success: (response) => {
 			if (!response.success) {
 				errorCallback(response);
@@ -789,16 +787,13 @@ function initModemsTab() {
 				return;
 			}
 
-			const formData = new FormData();
-			formData.append("data", JSON.stringify(changes.changes));
-
 			saveModemManagerTabButton.prop("disabled", true);
 			saveModemManagerTabButtonSpinner.removeClass("d-none");
 
 			IsSavingModemConfiguration = true;
 
 			SaveModemConfigurationToAPI(
-				formData,
+				JSON.stringify(changes.changes),
 				(response) => {
 					let identifierNameNav = CurrentEditModemIMEI;
 					if (changes.changes.friendlyName && changes.changes.friendlyName != null && changes.changes.friendlyName.trim() !== "") {

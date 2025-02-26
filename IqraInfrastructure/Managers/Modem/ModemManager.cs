@@ -3,6 +3,7 @@ using IqraCore.Entities.Modem;
 using IqraCore.Models.Modem;
 using IqraInfrastructure.Managers.ModemPorts;
 using IqraInfrastructure.Repositories.Modem;
+using MongoDB.Driver;
 
 namespace IqraInfrastructure.Managers.Modem
 {
@@ -17,6 +18,32 @@ namespace IqraInfrastructure.Managers.Modem
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
             _modemPortsManager = modemPortsManager;
+        }
+
+        public async Task<FunctionReturnResult<List<ModemData>?>> GetModemDataFromDatabase(string imei)
+        {
+            var result = new FunctionReturnResult<List<ModemData>?>();
+
+            try
+            {
+                var modem = await _modemRepository.GetModemByIMEI(imei);
+                if (modem == null)
+                {
+                    result.Code = "GetModemDataFromDatabase:1";
+                    result.Message = "Modem not found in database";
+                    return result;
+                }
+
+                result.Data = new List<ModemData> { modem };
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "GetModemDataFromDatabase:2";
+                result.Message = ex.Message;
+                return result;
+            }
         }
 
         public async Task<FunctionReturnResult<List<ModemModel>?>> GetModemListAsModel()
@@ -132,7 +159,7 @@ namespace IqraInfrastructure.Managers.Modem
             "ATE",
             //"AT+CUSD",
             "ATD",
-            "ATH",
+            //"ATH",
             "ATA",
             "AT+CMGF",
             "AT+CMGS",
@@ -298,6 +325,46 @@ namespace IqraInfrastructure.Managers.Modem
                 result.Message = "Error canceling USSD session";
                 return result;
             }
+        }
+
+        public async Task<FunctionReturnResult> SaveModemConfiguration(string imei, ModemConfigurationSaveModel model)
+        {
+            var result = new FunctionReturnResult();
+
+            if (
+                (!string.IsNullOrWhiteSpace(model.AssignedNumber.Number) && string.IsNullOrWhiteSpace(model.AssignedNumber.CountryCode))
+                ||
+                (string.IsNullOrWhiteSpace(model.AssignedNumber.Number) && !string.IsNullOrWhiteSpace(model.AssignedNumber.CountryCode))
+                )
+            {
+                result.Code = "SaveModemConfiguration:1";
+                result.Message = "Please provide a complete and valid assigned number";
+                return result;
+            }
+
+            if (string.IsNullOrWhiteSpace(model.FriendlyName))
+            {
+                result.Code = "SaveModemConfiguration:2";
+                result.Message = "Please provide a friendly name";
+                return result;
+            }
+
+            var updateDefinition = Builders<ModemData>.Update
+                .Set(d => d.AssignedNumber.CountryCode, model.AssignedNumber.CountryCode)
+                .Set(d => d.AssignedNumber.Number, model.AssignedNumber.Number)
+                .Set(d => d.IsEnabled, model.IsEnabled)
+                .Set(d => d.FriendlyName, model.FriendlyName);
+
+            var updateResult = await _modemRepository.UpdateModemByDefinition(imei, updateDefinition);
+            if (!updateResult)
+            {
+                result.Code = "SaveModemConfiguration:3";
+                result.Message = "Failed to update modem configuration";
+                return result;
+            }
+
+            result.Success = true;
+            return result;
         }
     }
 }

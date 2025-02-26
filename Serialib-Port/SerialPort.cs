@@ -14,7 +14,7 @@ namespace Serialib_Port
 
         public bool Open(string device, uint baudRate)
         {
-            if (!device.StartsWith("\\\\.\\COM"))
+            if (device.StartsWith("COM"))
             {
                 device = $"\\\\.\\{device}";
             }

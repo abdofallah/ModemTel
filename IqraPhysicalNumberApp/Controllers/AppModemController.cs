@@ -72,6 +72,70 @@ namespace IqraPhysicalNumberApp.Controllers
             return result;
         }
 
+        [HttpPost("/app/modems/{imei}/configuration/save")]
+        public async Task<FunctionReturnResult> SaveModemConfiguration(string imei, [FromBody] ModemConfigurationSaveModel model)
+        {
+            var result = new FunctionReturnResult();
+
+            string? sessionId = Request.Cookies["sessionId"];
+            string? authKey = Request.Cookies["authKey"];
+            string? userEmail = Request.Cookies["userEmail"];
+
+            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
+            {
+                result.Code = "SaveModemConfiguration:1";
+                result.Message = "Invalid session data";
+                return result;
+            }
+
+            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            {
+                result.Code = "SaveModemConfiguration:2";
+                result.Message = "Session validation failed";
+                return result;
+            }
+
+            UserData? user = await _userManager.GetUserByEmail(userEmail);
+            if (user == null)
+            {
+                result.Code = "SaveModemConfiguration:3";
+                result.Message = "User not found";
+                return result;
+            }
+
+            if (!user.Permissions.IsAdmin)
+            {
+                result.Code = "SaveModemConfiguration:4";
+                result.Message = "User is not an admin";
+                return result;
+            }
+
+            var modemData = await _modemManager.GetModemDataFromDatabase(imei);
+            if (!modemData.Success)
+            {
+                result.Code = "SaveModemConfiguration:" + modemData.Code;
+                result.Message = modemData.Message;
+                return result;
+            }
+            if (modemData.Data == null)
+            {
+                result.Code = "SaveModemConfiguration:5";
+                result.Message = "Modem not found";
+                return result;
+            }
+
+            var saveModemConfigurationResult = await _modemManager.SaveModemConfiguration(imei, model);
+            if (!saveModemConfigurationResult.Success)
+            {
+                result.Code = "SaveModemConfiguration:" + saveModemConfigurationResult.Code;
+                result.Message = saveModemConfigurationResult.Message;
+                return result;
+            }
+
+            result.Success = true;
+            return result;
+        }
+
         [HttpPost("/app/modems/{imei}/logs")]
         public async Task<FunctionReturnResult<List<ModemLogModel>?>> GetModemLogs(string imei, [FromBody] ModemLogsRequestModel request)
         {
@@ -138,7 +202,6 @@ namespace IqraPhysicalNumberApp.Controllers
 
             return result;
         }
-
 
         [HttpPost("/app/modems/{imei}/command/send")]
         public async Task<FunctionReturnResult<bool>> SendModemCommand(string imei, [FromBody] ModemCommandRequestModel request)

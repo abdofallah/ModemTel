@@ -205,11 +205,11 @@ namespace IqraInfrastructure.Managers.ModemPorts
             {
                 if (modemManager.IsPortOpened)
                 {
-                    await modemManager.ClosePort();
+                    modemManager.ClosePort();
                 }
                 if (modemManager.IsAudioPortOpened)
                 {
-                    await modemManager.CloseAudioPort();
+                    modemManager.CloseAudioPort();
                 }
                 return null;
             }
