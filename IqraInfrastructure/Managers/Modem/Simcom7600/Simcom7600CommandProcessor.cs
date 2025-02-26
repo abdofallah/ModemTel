@@ -168,8 +168,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                     {
                         await ExecuteCommand(command);
 
-                        // Check for unsolicited responses
-                        await CheckForPendingUnsolicitedResponses();
+                        await CheckForPendingUnsolicitedResponses(command);
                     }
 
                     await Task.Delay(100, _cts.Token);
@@ -270,6 +269,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                             $"Command failed: {string.Join("\n", responseLines)}",
                             command);
 
+                        this.ClosePort();
+                        await Task.Delay(1000);
+                        this.OpenPort();
+
                         return (success, responseLines);
                     }
 
@@ -290,6 +293,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                 ModemLogTypeEnum.Error,
                                 $"Command failed: {string.Join("\n", responseLines)}",
                                 command);
+
+                            this.ClosePort();
+                            await Task.Delay(1000);
+                            this.OpenPort();
 
                             return (success, responseLines);
                         }
@@ -336,6 +343,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                 ModemLogTypeEnum.Error,
                                 $"Command failed: {string.Join("\n", responseLines)}",
                                 command);
+
+                            this.ClosePort();
+                            await Task.Delay(1000);
+                            this.OpenPort();
 
                             return (success, responseLines);
                         }
@@ -388,6 +399,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                             $"Command failed: {string.Join("\n", responseLines)}",
                             command);
 
+                        this.ClosePort();
+                        await Task.Delay(1000);
+                        this.OpenPort();
+
                         return (success, responseLines);
                     }
 
@@ -406,6 +421,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                 ModemLogTypeEnum.Error,
                                 $"Command failed: {string.Join("\n", responseLines)}",
                                 command);
+
+                            this.ClosePort();
+                            await Task.Delay(1000);
+                            this.OpenPort();
 
                             return (success, responseLines);
                         }
@@ -445,29 +464,48 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             return (success, responseLines);
         }
 
-        private async Task CheckForPendingUnsolicitedResponses()
+        private async Task CheckForPendingUnsolicitedResponses(ModemATCommandData command)
         {
+            if (!command.WaitForUnsolicitedResponse) return;
+
             int tries = 0;
-            const int maxTries = 5;
+            int maxTries = 50;
 
             while (tries < maxTries && !_cts.IsCancellationRequested)
             {
                 tries++;
 
-                _serialPort.WriteString("AT\r\n");
-                string? response = _serialPort.ReadString('\n', 1024, 500);
-
+                string? response = _serialPort.ReadString('\n', 1024, 100);
                 if (string.IsNullOrWhiteSpace(response))
-                    continue;
-
-                if (response.Contains("NATIVERROR"))
-                    continue;
-
-                if (response.Contains("AT"))
+                {
+                    _serialPort.WriteString("AT\r\n");
                     response = _serialPort.ReadString('\n', 1024, 500);
 
-                if (string.IsNullOrWhiteSpace(response) || response.Contains("NATIVERROR"))
-                    continue;
+                    if (string.IsNullOrWhiteSpace(response))
+                        continue;
+
+                    if (response.Contains("NATIVERROR"))
+                    {
+                        this.ClosePort();
+                        await Task.Delay(1000);
+                        this.OpenPort();
+                        continue;
+                    }
+
+                    if (response.Contains("AT"))
+                        response = _serialPort.ReadString('\n', 1024, 500);
+
+                    if (string.IsNullOrWhiteSpace(response))
+                        continue;
+
+                    if (response.Contains("NATIVERROR"))
+                    {
+                        this.ClosePort();
+                        await Task.Delay(1000);
+                        this.OpenPort();
+                        continue;
+                    }
+                }
 
                 await CheckForUnsolicitedResponse(response);
             }
@@ -499,9 +537,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             // Handle incoming call notification: RING
             if (response.Contains("RING"))
             {
-                var phoneNumber = ExtractPhoneNumber(response);
-                OnIncomingCall?.Invoke(this, new CallEventArgs(phoneNumber));
-                await LogEvent(ModemLogTypeEnum.Information, $"Incoming call from {phoneNumber}");
+                await LogEvent(ModemLogTypeEnum.Information, $"Incoming call: RING");
             }
 
             // Handle call end: NO CARRIER

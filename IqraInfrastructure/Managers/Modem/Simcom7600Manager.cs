@@ -39,6 +39,9 @@ namespace IqraInfrastructure.Managers.Modem
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
         public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
+        public event EventHandler<CallEventArgs>? OnCallAnswered;
+        public event EventHandler<CallEventArgs>? OnCallMissed;
+        public event EventHandler<CallEventArgs>? OnCallEnded;
 
         // Properties
         public bool IsInitialized { get; private set; }
@@ -57,6 +60,7 @@ namespace IqraInfrastructure.Managers.Modem
         public int AudioSampleRate => _audioProcessor?.AudioSampleRate ?? 8000;
         public int AudioBitsPerSample => _audioProcessor?.AudioBitsPerSample ?? 16;
         public int AudioChannels => _audioProcessor?.AudioChannels ?? 1;
+        public bool IsIncomingCall => _callManager?.IsIncomingCall ?? false;
 
         public Simcom7600Manager(
             ILogger logger,
@@ -187,6 +191,9 @@ namespace IqraInfrastructure.Managers.Modem
             if (_callManager != null)
             {
                 _callManager.OnIncomingCall += (sender, args) => OnIncomingCall?.Invoke(this, args);
+                _callManager.OnCallAnswered += (sender, args) => OnCallAnswered?.Invoke(this, args);
+                _callManager.OnCallMissed += (sender, args) => OnCallMissed?.Invoke(this, args);
+                _callManager.OnCallEnded += (sender, args) => OnCallEnded?.Invoke(this, args);
             }
 
             if (_smsManager != null)
@@ -532,6 +539,7 @@ namespace IqraInfrastructure.Managers.Modem
                 // Dispose components in reverse order of creation
                 _dtmfManager?.Dispose();
                 _audioProcessor?.Dispose();
+                _callManager?.Dispose();
                 _stateManager?.Dispose();
                 _commandProcessor?.Dispose();
 

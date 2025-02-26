@@ -189,7 +189,12 @@ function createModemTableListElement(modemModelData) {
 	const friendlyName = !modemModelData.friendlyName || modemModelData.friendlyName == null || modemModelData.friendlyName.trim() === "" ? "-" : modemModelData.friendlyName;
 
 	let assignedNumber = "-";
-	if (!modemModelData.assignedNumber.number || modemModelData.assignedNumber.number == null || modemModelData.assignedNumber.number.trim() === "") {
+	if (
+		modemModelData.assignedNumber.number || modemModelData.assignedNumber.number != null || modemModelData.assignedNumber.number.trim() !== ""
+		&&
+		modemModelData.assignedNumber.countryCode || modemModelData.assignedNumber.countryCode != null || modemModelData.assignedNumber.countryCode.trim() !== ""
+	)
+	{
 		const countryData = CountriesList[modemModelData.assignedNumber.countryCode];
 
 		assignedNumber = countryData ? `(${modemModelData.assignedNumber.countryCode}) ${countryData.phone_code} ${modemModelData.assignedNumber.number}` : "-";
@@ -809,7 +814,7 @@ function initModemsTab() {
 						enableDismiss: false,
 					});
 
-					saveModemManagerTabButton.prop("disabled", false);
+					saveModemManagerTabButton.prop("disabled", true);
 					saveModemManagerTabButtonSpinner.addClass("d-none");
 
 					IsSavingModemConfiguration = false;
