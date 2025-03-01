@@ -1,11 +1,11 @@
 ﻿using IqraCore.Entities.Helpers;
 using IqraCore.Entities.Modem;
+using IqraCore.Entities.PhoneNumber;
 using IqraCore.Models.Modem;
 using IqraInfrastructure.Managers.ModemPorts;
+using IqraInfrastructure.Managers.Phone;
 using IqraInfrastructure.Repositories.Modem;
 using MongoDB.Driver;
-using PhoneNumbers;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace IqraInfrastructure.Managers.Modem
 {
@@ -14,12 +14,14 @@ namespace IqraInfrastructure.Managers.Modem
         private readonly ModemRepository _modemRepository;
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ModemPortsManager _modemPortsManager;
+        private readonly PhoneNumberManager _phoneNumberManager;
 
-        public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager)
+        public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager, PhoneNumberManager phoneNumberManager)
         {
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
             _modemPortsManager = modemPortsManager;
+            _phoneNumberManager = phoneNumberManager;
         }
 
         public async Task<FunctionReturnResult<ModemData?>> GetModemDataFromDatabase(string imei)
@@ -41,13 +43,13 @@ namespace IqraInfrastructure.Managers.Modem
             }
         }
 
-        public async Task<FunctionReturnResult<ModemData?>> GetModemDataFromDatabaseByNumber(string CountryCode, string Number)
+        public async Task<FunctionReturnResult<ModemData?>> GetModemDataFromDatabaseByNumberId(string phoneNumberId)
         {
             var result = new FunctionReturnResult<ModemData?>();
 
             try
             {
-                var modem = await _modemRepository.GetModemByNumber(CountryCode, Number);
+                var modem = await _modemRepository.GetModemByNumberId(phoneNumberId);
                 result.Data = modem;
                 result.Success = true;
                 return result;
@@ -86,11 +88,7 @@ namespace IqraInfrastructure.Managers.Modem
                 ModemModel currentModemModel = new ModemModel()
                 {
                     IMEI = dbModem.IMEI,
-                    AssignedNumber = new ModemAssignedNumberModel()
-                    {
-                        CountryCode = dbModem.AssignedNumber.CountryCode,
-                        Number = dbModem.AssignedNumber.Number
-                    },
+                    AssignedPhoneNumberId = dbModem.AssignedPhoneNumberId,
                     FriendlyName = dbModem.FriendlyName,
                     IsEnabled = dbModem.IsEnabled,
                     LastSeenConnected = dbModem.LastSeenConnected,
@@ -259,9 +257,9 @@ namespace IqraInfrastructure.Managers.Modem
             }
         }
 
-        public async Task<FunctionReturnResult<bool>> EndModemCall(string imei)
+        public async Task<FunctionReturnResult> EndModemCall(string imei)
         {
-            var result = new FunctionReturnResult<bool>();
+            var result = new FunctionReturnResult();
 
             try
             {
@@ -289,7 +287,6 @@ namespace IqraInfrastructure.Managers.Modem
                 }
 
                 result.Success = true;
-                result.Data = true;
                 return result;
             }
             catch (Exception ex)
@@ -300,9 +297,9 @@ namespace IqraInfrastructure.Managers.Modem
             }
         }
 
-        public async Task<FunctionReturnResult<bool>> CancelUssdSession(string imei)
+        public async Task<FunctionReturnResult> CancelUssdSession(string imei)
         {
-            var result = new FunctionReturnResult<bool>();
+            var result = new FunctionReturnResult();
 
             try
             {
@@ -330,7 +327,6 @@ namespace IqraInfrastructure.Managers.Modem
                 }
 
                 result.Success = true;
-                result.Data = true;
                 return result;
             }
             catch (Exception ex)
@@ -341,60 +337,46 @@ namespace IqraInfrastructure.Managers.Modem
             }
         }
 
-        public async Task<FunctionReturnResult> SaveModemConfiguration(string imei, ModemConfigurationSaveModel model)
+        public async Task<FunctionReturnResult> SaveModemConfiguration(ModemData modemData, ModemConfigurationSaveModel model)
         {
             var result = new FunctionReturnResult();
 
-            if (
-                (!string.IsNullOrWhiteSpace(model.AssignedNumber.Number) && string.IsNullOrWhiteSpace(model.AssignedNumber.CountryCode))
-                ||
-                (string.IsNullOrWhiteSpace(model.AssignedNumber.Number) && !string.IsNullOrWhiteSpace(model.AssignedNumber.CountryCode))
-                )
-            {
-                result.Code = "SaveModemConfiguration:1";
-                result.Message = "Please provide a complete and valid assigned number";
-                return result;
-            }
-            else
-            {
-                PhoneNumber parsedPhoneNumber = PhoneNumberUtil.GetInstance().Parse(model.AssignedNumber.Number, model.AssignedNumber.CountryCode);
-                if (!PhoneNumberUtil.GetInstance().IsValidNumber(parsedPhoneNumber))
-                {
-                    result.Code = "SaveModemConfiguration:2";
-                    result.Message = "Number validation failed for specified country";
-                    return result;
-                }
-
-                var modemExists = await GetModemDataFromDatabaseByNumber(model.AssignedNumber.CountryCode, model.AssignedNumber.Number);
-                if (!modemExists.Success)
-                {
-                    result.Code = "SaveModemConfiguration:3";
-                    result.Message = "Failed to check if modem with number exists already";
-                    return result;
-                }
-
-                if (modemExists.Data != null && modemExists.Data.IMEI != imei)
-                {
-                    result.Code = "SaveModemConfiguration:4";
-                    result.Message = $"Number already assigned to model with imei {modemExists.Data.IMEI}";
-                    return result;
-                }
-            }
-
             if (string.IsNullOrWhiteSpace(model.FriendlyName))
             {
-                result.Code = "SaveModemConfiguration:5";
+                result.Code = "SaveModemConfiguration:1";
                 result.Message = "Please provide a friendly name";
                 return result;
             }
 
+            if (!string.IsNullOrWhiteSpace(model.AssignedPhoneNumberId)) // set number
+            {
+                if (modemData.AssignedPhoneNumberId != model.AssignedPhoneNumberId)
+                {
+                    PhoneNumberData phoneNumberData = await _phoneNumberManager.GetPhoneNumberData(model.AssignedPhoneNumberId);
+                    if (phoneNumberData == null)
+                    {
+                        result.Code = "SaveModemConfiguration:2";
+                        result.Message = "Phone number not found with id";
+                        return result;
+                    }
+
+                    await _phoneNumberManager.UpdatePhoneNumberModem(model.AssignedPhoneNumberId, modemData.IMEI);
+                }
+            }
+            else // removed number
+            {
+                if (!string.IsNullOrWhiteSpace(modemData.AssignedPhoneNumberId))
+                {
+                    await _phoneNumberManager.UpdatePhoneNumberModem(modemData.AssignedPhoneNumberId, null);
+                }
+            }
+
             var updateDefinition = Builders<ModemData>.Update
-                .Set(d => d.AssignedNumber.CountryCode, model.AssignedNumber.CountryCode)
-                .Set(d => d.AssignedNumber.Number, model.AssignedNumber.Number)
+                .Set(d => d.AssignedPhoneNumberId, model.AssignedPhoneNumberId)
                 .Set(d => d.IsEnabled, model.IsEnabled)
                 .Set(d => d.FriendlyName, model.FriendlyName);
 
-            var updateResult = await _modemRepository.UpdateModemByDefinition(imei, updateDefinition);
+            var updateResult = await _modemRepository.UpdateModemByDefinition(modemData.IMEI, updateDefinition);
             if (!updateResult)
             {
                 result.Code = "SaveModemConfiguration:6";

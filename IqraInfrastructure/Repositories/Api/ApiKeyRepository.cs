@@ -21,9 +21,16 @@ namespace IqraInfrastructure.Repositories.Api
             _apiKeysCollection.Indexes.CreateOne(indexModel);
         }
 
-        public async Task<List<ApiKeyData>> GetApiKeys(string userId)
+        public async Task<List<ApiKeyData>> GetApiKeys(string? userId = null)
         {
-            return await _apiKeysCollection.Find(k => k.UserId == userId).ToListAsync();
+            if (string.IsNullOrEmpty(userId))
+            {
+                return await _apiKeysCollection.Find(_ => true).ToListAsync();
+            }
+            else
+            {
+                return await _apiKeysCollection.Find(k => k.UserId == userId).ToListAsync();
+            }
         }
 
         public async Task<ApiKeyData> GetApiKeyById(string id)

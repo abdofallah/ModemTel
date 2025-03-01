@@ -18,7 +18,7 @@ namespace IqraInfrastructure.Managers.Api
             _logger = logger;
         }
 
-        public async Task<FunctionReturnResult<List<ApiKeyResponseModel>>> GetApiKeys(string userId)
+        public async Task<FunctionReturnResult<List<ApiKeyResponseModel>>> GetApiKeys(string? userId = null)
         {
             var result = new FunctionReturnResult<List<ApiKeyResponseModel>>();
 
@@ -39,7 +39,7 @@ namespace IqraInfrastructure.Managers.Api
                         CanMakeCalls = key.CanMakeCalls,
                         CanSendSms = key.CanSendSms,
                         CreatedAt = key.CreatedAt.ToString("o"),
-                        LastUsed = key.LastUsed.ToString("o")
+                        LastUsed = key.LastUsed == null ? null : key.LastUsed.Value.ToString("o")
                     });
                 }
 
@@ -79,7 +79,7 @@ namespace IqraInfrastructure.Managers.Api
                     CanMakeCalls = model.CanMakeCalls,
                     CanSendSms = model.CanSendSms,
                     CreatedAt = DateTime.UtcNow,
-                    LastUsed = DateTime.UtcNow
+                    LastUsed = null
                 };
 
                 var success = await _apiKeyRepository.InsertApiKey(key);
@@ -101,7 +101,7 @@ namespace IqraInfrastructure.Managers.Api
                     CanMakeCalls = key.CanMakeCalls,
                     CanSendSms = key.CanSendSms,
                     CreatedAt = key.CreatedAt.ToString("o"),
-                    LastUsed = key.LastUsed.ToString("o")
+                    LastUsed = null
                 };
                 return result;
             }

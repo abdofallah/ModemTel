@@ -1,12 +1,11 @@
 ﻿using IqraCore.Entities.Helpers;
-using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.User;
 using IqraCore.Models.Modem;
 using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
-namespace IqraPhysicalNumberApp.Controllers
+namespace IqraPhysicalNumberApp.Controllers.App.User
 {
     public class AppModemController : Controller
     {
@@ -36,7 +35,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "GetModems:2";
                 result.Message = "Session validation failed";
@@ -58,18 +57,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var modemModelListResult = await _modemManager.GetModemListAsModel();
-            if (!modemModelListResult.Success)
-            {
-                result.Code = "GetModems:" + modemModelListResult.Code;
-                result.Message = modemModelListResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            result.Data = modemModelListResult.Data;
-
-            return result;
+            return await _modemManager.GetModemListAsModel();
         }
 
         [HttpPost("/app/modems/{imei}/configuration/save")]
@@ -88,7 +76,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "SaveModemConfiguration:2";
                 result.Message = "Session validation failed";
@@ -124,16 +112,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var saveModemConfigurationResult = await _modemManager.SaveModemConfiguration(imei, model);
-            if (!saveModemConfigurationResult.Success)
-            {
-                result.Code = "SaveModemConfiguration:" + saveModemConfigurationResult.Code;
-                result.Message = saveModemConfigurationResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            return result;
+            return await _modemManager.SaveModemConfiguration(modemData.Data, model);
         }
 
         [HttpPost("/app/modems/{imei}/logs")]
@@ -152,7 +131,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "GetModemLogs:2";
                 result.Message = "Session validation failed";
@@ -189,24 +168,13 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var logsResult = await _modemManager.GetModemLogs(imei, request);
-            if (!logsResult.Success)
-            {
-                result.Code = "GetModemLogs:" + logsResult.Code;
-                result.Message = logsResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            result.Data = logsResult.Data;
-
-            return result;
+            return await _modemManager.GetModemLogs(imei, request);
         }
 
         [HttpPost("/app/modems/{imei}/command/send")]
-        public async Task<FunctionReturnResult<bool>> SendModemCommand(string imei, [FromBody] ModemCommandRequestModel request)
+        public async Task<FunctionReturnResult<List<string>?>> SendModemCommand(string imei, [FromBody] ModemCommandRequestModel request)
         {
-            var result = new FunctionReturnResult<bool>();
+            var result = new FunctionReturnResult<List<string>?>();
 
             string? sessionId = Request.Cookies["sessionId"];
             string? authKey = Request.Cookies["authKey"];
@@ -219,7 +187,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "SendModemCommand:2";
                 result.Message = "Session validation failed";
@@ -256,24 +224,13 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var commandResult = await _modemManager.SendModemCommand(imei, request);
-            if (!commandResult.Success)
-            {
-                result.Code = "SendModemCommand:" + commandResult.Code;
-                result.Message = commandResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            result.Data = true;
-
-            return result;
+            return await _modemManager.SendModemCommand(imei, request);
         }
 
         [HttpPost("/app/modems/{imei}/command/endcall")]
-        public async Task<FunctionReturnResult<bool>> EndModemCall(string imei)
+        public async Task<FunctionReturnResult> EndModemCall(string imei)
         {
-            var result = new FunctionReturnResult<bool>();
+            var result = new FunctionReturnResult();
 
             string? sessionId = Request.Cookies["sessionId"];
             string? authKey = Request.Cookies["authKey"];
@@ -286,7 +243,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "EndModemCall:2";
                 result.Message = "Session validation failed";
@@ -308,23 +265,13 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var endCallResult = await _modemManager.EndModemCall(imei);
-            if (!endCallResult.Success)
-            {
-                result.Code = "EndModemCall:" + endCallResult.Code;
-                result.Message = endCallResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            result.Data = true;
-            return result;
+            return await _modemManager.EndModemCall(imei);
         }
 
         [HttpPost("/app/modems/{imei}/command/cancelussd")]
-        public async Task<FunctionReturnResult<bool>> CancelUssdSession(string imei)
+        public async Task<FunctionReturnResult> CancelUssdSession(string imei)
         {
-            var result = new FunctionReturnResult<bool>();
+            var result = new FunctionReturnResult();
 
             string? sessionId = Request.Cookies["sessionId"];
             string? authKey = Request.Cookies["authKey"];
@@ -337,7 +284,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            if (!(await _userManager.ValidateSession(userEmail, sessionId, authKey)))
+            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
             {
                 result.Code = "CancelUssdSession:2";
                 result.Message = "Session validation failed";
@@ -359,17 +306,7 @@ namespace IqraPhysicalNumberApp.Controllers
                 return result;
             }
 
-            var cancelUssdResult = await _modemManager.CancelUssdSession(imei);
-            if (!cancelUssdResult.Success)
-            {
-                result.Code = "CancelUssdSession:" + cancelUssdResult.Code;
-                result.Message = cancelUssdResult.Message;
-                return result;
-            }
-
-            result.Success = true;
-            result.Data = true;
-            return result;
+            return await _modemManager.CancelUssdSession(imei);
         }
     }
 }

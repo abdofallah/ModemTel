@@ -195,8 +195,7 @@ namespace IqraInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<MessageResponseModel>>> GetMessages(
-            string phoneNumberId = null, string direction = null, int limit = 100)
+        public async Task<FunctionReturnResult<List<MessageResponseModel>>> GetMessages(string phoneNumberId = null, string direction = null, int limit = 100)
         {
             var result = new FunctionReturnResult<List<MessageResponseModel>>();
 

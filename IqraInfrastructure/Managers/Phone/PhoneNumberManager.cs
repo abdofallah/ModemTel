@@ -2,33 +2,30 @@
 using IqraCore.Entities.PhoneNumber;
 using IqraCore.Models.Phone.PhoneNumber;
 using IqraInfrastructure.Managers.ModemPorts;
-using IqraInfrastructure.Repositories.Modem;
 using IqraInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
+using PhoneNumbers;
 
 namespace IqraInfrastructure.Managers.Phone
 {
     public class PhoneNumberManager
     {
         private readonly PhoneNumberRepository _phoneNumberRepository;
-        private readonly ModemRepository _modemRepository;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly ILogger<PhoneNumberManager> _logger;
 
         public PhoneNumberManager(
             PhoneNumberRepository phoneNumberRepository,
-            ModemRepository modemRepository,
             ModemPortsManager modemPortsManager,
             ILogger<PhoneNumberManager> logger)
         {
             _phoneNumberRepository = phoneNumberRepository;
-            _modemRepository = modemRepository;
             _modemPortsManager = modemPortsManager;
             _logger = logger;
         }
 
-        public async Task<FunctionReturnResult<List<PhoneNumberResponseModel>>> GetPhoneNumbers(string userId = null)
+        public async Task<FunctionReturnResult<List<PhoneNumberResponseModel>>> GetPhoneNumbers(string? userId = null)
         {
             var result = new FunctionReturnResult<List<PhoneNumberResponseModel>>();
 
@@ -42,10 +39,13 @@ namespace IqraInfrastructure.Managers.Phone
                     var model = MapPhoneNumberToResponseModel(number);
 
                     // Check if modem is online and in use
-                    var modem = _modemPortsManager.GetModemByIMEI(number.ModemIMEI);
-                    if (modem != null)
+                    if (!string.IsNullOrWhiteSpace(number.ModemIMEI))
                     {
-                        model.IsInUse = modem.ModemManager.IsInCall;
+                        var modem = _modemPortsManager.GetModemByIMEI(number.ModemIMEI);
+                        if (modem != null)
+                        {
+                            model.IsInUse = modem.ModemManager.IsInCall;
+                        }
                     }
 
                     response.Add(model);
@@ -58,7 +58,7 @@ namespace IqraInfrastructure.Managers.Phone
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving phone numbers");
-                result.Code = "GetPhoneNumbers:1";
+                result.Code = "GetPhoneNumbers:-1";
                 result.Message = "Error retrieving phone numbers";
                 return result;
             }
@@ -81,10 +81,13 @@ namespace IqraInfrastructure.Managers.Phone
                 var model = MapPhoneNumberToResponseModel(phoneNumber);
 
                 // Check if modem is online and in use
-                var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
-                if (modem != null)
+                if (!string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
                 {
-                    model.IsInUse = modem.ModemManager.IsInCall;
+                    var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                    if (modem != null)
+                    {
+                        model.IsInUse = modem.ModemManager.IsInCall;
+                    }
                 }
 
                 result.Success = true;
@@ -94,7 +97,7 @@ namespace IqraInfrastructure.Managers.Phone
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving phone number");
-                result.Code = "GetPhoneNumberById:2";
+                result.Code = "GetPhoneNumberById:-1";
                 result.Message = "Error retrieving phone number";
                 return result;
             }
@@ -106,6 +109,7 @@ namespace IqraInfrastructure.Managers.Phone
 
             try
             {
+                // Validate model
                 if (string.IsNullOrWhiteSpace(model.FriendlyName))
                 {
                     result.Code = "CreatePhoneNumber:1";
@@ -113,38 +117,54 @@ namespace IqraInfrastructure.Managers.Phone
                     return result;
                 }
 
-                if (string.IsNullOrWhiteSpace(model.ModemIMEI))
+                if (string.IsNullOrWhiteSpace(model.PhoneNumber))
                 {
                     result.Code = "CreatePhoneNumber:2";
-                    result.Message = "Modem IMEI is required";
+                    result.Message = "Phone number is required";
                     return result;
                 }
 
-                // Verify modem exists
-                var modem = await _modemRepository.GetModemByIMEI(model.ModemIMEI);
-                if (modem == null)
+                if (string.IsNullOrWhiteSpace(model.CountryCode))
                 {
                     result.Code = "CreatePhoneNumber:3";
-                    result.Message = "Modem not found";
+                    result.Message = "Country code is required";
                     return result;
                 }
 
-                // Check if modem already has a phone number assigned
-                var existingNumber = await _phoneNumberRepository.GetPhoneNumberByModemIMEI(model.ModemIMEI);
-                if (existingNumber != null)
+                // Validate Number
+                PhoneNumber number = PhoneNumberUtil.GetInstance().Parse(model.PhoneNumber, model.CountryCode);
+                if (!PhoneNumberUtil.GetInstance().IsValidNumber(number))
                 {
                     result.Code = "CreatePhoneNumber:4";
-                    result.Message = "Modem already has a phone number assigned";
+                    result.Message = "Invalid phone number";
                     return result;
+                }
+
+                var existsNumber = await _phoneNumberRepository.GetPhoneNumberByNumber(model.CountryCode, model.PhoneNumber);
+                if (existsNumber != null)
+                {
+                    result.Code = "CreatePhoneNumber:5";
+                    result.Message = "Phone number already exists";
+                    return result;
+                }
+
+                if (!string.IsNullOrWhiteSpace(model.WebhookUrl))
+                {
+                    if (!Uri.IsWellFormedUriString(model.WebhookUrl, UriKind.Absolute))
+                    {
+                        result.Code = "CreatePhoneNumber:6";
+                        result.Message = "Invalid webhook URL";
+                        return result;
+                    }
                 }
 
                 // Create new phone number
                 var phoneNumber = new PhoneNumberData
                 {
-                    CountryCode = modem.AssignedNumber.CountryCode,
-                    Number = modem.AssignedNumber.Number,
+                    CountryCode = model.CountryCode,
+                    Number = model.PhoneNumber,
                     FriendlyName = model.FriendlyName,
-                    ModemIMEI = model.ModemIMEI,
+                    ModemIMEI = null,
                     UserId = userId,
                     IsActive = true,
                     WebhookUrl = model.WebhookUrl,
@@ -171,7 +191,7 @@ namespace IqraInfrastructure.Managers.Phone
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating phone number");
-                result.Code = "CreatePhoneNumber:6";
+                result.Code = "CreatePhoneNumber:-1";
                 result.Message = "Error creating phone number";
                 return result;
             }
@@ -183,12 +203,29 @@ namespace IqraInfrastructure.Managers.Phone
 
             try
             {
+                if (string.IsNullOrWhiteSpace(model.FriendlyName))
+                {
+                    result.Code = "UpdatePhoneNumber:1";
+                    result.Message = "Friendly name is required";
+                    return result;
+                }
+
                 var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(id);
                 if (phoneNumber == null)
                 {
-                    result.Code = "UpdatePhoneNumber:1";
+                    result.Code = "UpdatePhoneNumber:2";
                     result.Message = "Phone number not found";
                     return result;
+                }
+
+                if (!string.IsNullOrWhiteSpace(model.WebhookUrl))
+                {
+                    if (!Uri.IsWellFormedUriString(model.WebhookUrl, UriKind.Absolute))
+                    {
+                        result.Code = "UpdatePhoneNumber:3";
+                        result.Message = "Invalid webhook URL";
+                        return result;
+                    }
                 }
 
                 var update = Builders<PhoneNumberData>.Update
@@ -200,7 +237,7 @@ namespace IqraInfrastructure.Managers.Phone
                 var success = await _phoneNumberRepository.UpdatePhoneNumber(id, update);
                 if (!success)
                 {
-                    result.Code = "UpdatePhoneNumber:2";
+                    result.Code = "UpdatePhoneNumber:4";
                     result.Message = "Failed to update phone number";
                     return result;
                 }
@@ -215,7 +252,7 @@ namespace IqraInfrastructure.Managers.Phone
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating phone number");
-                result.Code = "UpdatePhoneNumber:3";
+                result.Code = "UpdatePhoneNumber:-1";
                 result.Message = "Error updating phone number";
                 return result;
             }
@@ -231,72 +268,10 @@ namespace IqraInfrastructure.Managers.Phone
             return await _phoneNumberRepository.GetPhoneNumberById(id);
         }
 
-        public async Task SyncPhoneNumbersWithModems()
+        public async Task UpdatePhoneNumberModem(string phoneNumberId, string? modemIMEI)
         {
-            try
-            {
-                var modems = await _modemRepository.GetModems();
-                foreach (var modem in modems)
-                {
-                    // Skip modems without assigned numbers
-                    if (string.IsNullOrWhiteSpace(modem.AssignedNumber.CountryCode) ||
-                        string.IsNullOrWhiteSpace(modem.AssignedNumber.Number))
-                    {
-                        continue;
-                    }
-
-                    // Check if phone number exists for this modem
-                    var existingNumber = await _phoneNumberRepository.GetPhoneNumberByModemIMEI(modem.IMEI);
-                    if (existingNumber == null)
-                    {
-                        // Create new phone number entry
-                        var phoneNumber = new PhoneNumberData
-                        {
-                            CountryCode = modem.AssignedNumber.CountryCode,
-                            Number = modem.AssignedNumber.Number,
-                            FriendlyName = modem.FriendlyName,
-                            ModemIMEI = modem.IMEI,
-                            IsActive = modem.IsEnabled,
-                            CreatedAt = DateTime.UtcNow,
-                            UpdatedAt = DateTime.UtcNow
-                        };
-
-                        await _phoneNumberRepository.InsertPhoneNumber(phoneNumber);
-                        _logger.LogInformation($"Created phone number for modem {modem.IMEI}");
-                    }
-                    else
-                    {
-                        // Update existing phone number if necessary
-                        bool needsUpdate = false;
-                        var update = Builders<PhoneNumberData>.Update.Set(p => p.UpdatedAt, DateTime.UtcNow);
-
-                        if (existingNumber.CountryCode != modem.AssignedNumber.CountryCode ||
-                            existingNumber.Number != modem.AssignedNumber.Number)
-                        {
-                            update = update
-                                .Set(p => p.CountryCode, modem.AssignedNumber.CountryCode)
-                                .Set(p => p.Number, modem.AssignedNumber.Number);
-                            needsUpdate = true;
-                        }
-
-                        if (existingNumber.IsActive != modem.IsEnabled)
-                        {
-                            update = update.Set(p => p.IsActive, modem.IsEnabled);
-                            needsUpdate = true;
-                        }
-
-                        if (needsUpdate)
-                        {
-                            await _phoneNumberRepository.UpdatePhoneNumber(existingNumber.Id, update);
-                            _logger.LogInformation($"Updated phone number for modem {modem.IMEI}");
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error synchronizing phone numbers with modems");
-            }
+            var update = Builders<PhoneNumberData>.Update.Set(p => p.ModemIMEI, modemIMEI);
+            await _phoneNumberRepository.UpdatePhoneNumber(phoneNumberId, update);
         }
 
         private PhoneNumberResponseModel MapPhoneNumberToResponseModel(PhoneNumberData phoneNumber)

@@ -13,8 +13,4 @@
     <ProjectReference Include="..\Serialib-Port\SerialibPort.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="wwwroot\scripts\app\index\" />
-  </ItemGroup>
-
 </Project>

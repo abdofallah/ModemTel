@@ -38,6 +38,10 @@
                         <i class='fa-regular fa-router nav_icon'></i>
                         <span class="nav_name">Modems</span>
                     </a>
+                    <a class="nav_link" for="phone-numbers-tab">
+                        <i class="fa-regular fa-hashtag nav_icon"></i>
+                        <span class="nav_name">Phone Numbers</span>
+                    </a>
                     <a class="nav_link active" for="settings-tab">
                         <i class='fa-regular fa-gear nav_icon'></i>
                         <span class="nav_name">Settings</span>
@@ -61,7 +65,7 @@
             <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-router'></i> <span>Modems</span></h3>
 
             <div class="inner-header-container mb-3 d-none fade">
-                
+
                 <div class="d-flex flex-row align-items-center justify-content-between mb-3">
                     <nav aria-label="breadcrumb">
                         <ol class="breadcrumb mb-0">
@@ -91,9 +95,9 @@
                         <button class="nav-link me-2" id="modems-manager-console-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-console" type="button" role="tab" aria-controls="modems-manager-console" aria-selected="false">Console</button>
                     </li>
                 </ul>
-                
+
             </div>
-               
+
             <div class="inner-container">
                 <!-- Modems List Tab -->
                 <div class="fade show w-100" id="modemsListTab">
@@ -124,7 +128,7 @@
                 </div>
                 <!-- Modems Manager Tab -->
                 <div class="fade w-100 d-none" id="modemsManagerTab">
-                    <div class="tab-content w-100" id="modemsManagerTab-inner-tabContent"> 
+                    <div class="tab-content w-100" id="modemsManagerTab-inner-tabContent">
                         <!-- Details Tab -->
                         <div class="tab-pane fade show active w-100" id="modems-manager-details" role="tabpanel" aria-labelledby="modems-manager-details-tab" tabindex="0">
                             <div class="mb-3">
@@ -137,7 +141,7 @@
                             </div>
                             <div class="mb-3">
                                 <label for="modemStateInput" class="form-label">Modem State</label>
-                                <input type="text" class="form-control" id="modemStateInput" disabled> 
+                                <input type="text" class="form-control" id="modemStateInput" disabled>
                             </div>
                             <div class="mb-3">
                                 <label for="modemSimStateInput" class="form-label">Sim State</label>
@@ -148,14 +152,14 @@
                                 <input type="text" class="form-control" id="modemNetworkProviderInput" disabled>
                             </div>
                             <div class="mb-3">
-                                <label for="modemSignalStrengthInput" class="form-label">Signal Strength</label> 
+                                <label for="modemSignalStrengthInput" class="form-label">Signal Strength</label>
                                 <input type="text" class="form-control" id="modemSignalStrengthInput" disabled>
                             </div>
                             <div class="mb-3">
                                 <label for="modemInCallInput" class="form-label">Is in call?</label>
                                 <input type="text" class="form-control" id="modemInCallInput" disabled>
                             </div>
-                        </div> 
+                        </div>
                         <!-- Configuration Tab -->
                         <div class="tab-pane fade w-100" id="modems-manager-configuration" role="tabpanel" aria-labelledby="modems-manager-configuration-tab" tabindex="0">
                             <div class="mb-3">
@@ -163,19 +167,16 @@
                                 <input type="text" class="form-control" id="modemFriendlyNameInput">
                             </div>
                             <div class="mb-3">
-                                <label for="modemAssignedNumberInput" class="form-label">Assigned Number</label>
-                                <div class="input-group">
-                                    <select class="form-select" id="modemAssignedNumberCountrySelect" style="max-width: 250px;">
-                                        <!-- Dynamically filled -->
-                                    </select>
-                                    <input type="tel" class="form-control" id="modemAssignedNumberInput">
-                                </div>
+                                <label for="modemAssignedNumberSelect" class="form-label">Assigned Number</label>
+                                <select class="form-select w-100" id="modemAssignedNumberSelect">
+                                    <!-- Dynamically filled -->
+                                </select>
                             </div>
                             <div class="mb-3">
-                                <label for="modemIsEnabledCheckInput" class="form-label">Is Enabled?</label> 
+                                <label for="modemIsEnabledCheckInput" class="form-label">Is Enabled?</label>
                                 <input type="checkbox" class="form-check-input" id="modemIsEnabledCheckInput">
                             </div>
-                        </div> 
+                        </div>
                         <!-- Console Tab -->
                         <div class="tab-pane fade w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
                             <div class="console-settings mb-3">
@@ -260,6 +261,45 @@
             </div>
         </div>
 
+        <!-- Phone Numbers Container -->
+        <div class="main-container fade w-100 d-none" id="phone-numbers-tab">
+            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-hashtag nav_icon'></i> <span>Phone Numbers</span></h3>
+            <div class="inner-container">
+                <div class="d-flex flex-row justify-content-between align-items-center mb-4">
+                    <div class="input-group w-100">
+                        <input type="text" class="form-control" placeholder="Phone Number" aria-label="Phone Number" aria-describedby="searchPhoneNumberButton" id="searchPhoneNumberButton">
+                        <button class="input-group-button btn btn-primary" id="searchPhoneNumberButton">
+                            <i class='fa-regular fa-magnifying-glass'></i>
+                        </button>
+                    </div>
+                    <button class="btn btn-primary ms-2" id="createPhoneNumberButton" style="min-width: 200px">
+                        <i class="fa-regular fa-plus"></i>
+                        <span>Add Number</span>
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Number</th>
+                                <th>Friendly Name</th>
+                                <th>Status</th>
+                                <th>Modem</th>
+                                <th>Webhook URL</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="phoneNumbersTableBody">
+                            <!-- Phone numbers will be populated here -->
+                            <tr>
+                                <td colspan="6" class="text-center">No phone numbers found</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <!-- Settings Container -->
         <div class="main-container fade w-100 show" id="settings-tab">
             <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-gear nav_icon'></i> <span>Settings</span></h3>
@@ -279,7 +319,38 @@
                 <div class="tab-content w-100" id="settings-tabContent">
                     <!-- API Tab -->
                     <div class="tab-pane fade show active w-100" id="settings-api" role="tabpanel" aria-labelledby="settings-api-tab" tabindex="0">
-                        // api
+                        <div class="d-flex flex-row justify-content-between align-items-center mb-4">
+                            <div class="input-group w-100">
+                                <input type="text" class="form-control" placeholder="API Key Name" aria-label="API Key Name" aria-describedby="searchAPIKeyButton" id="searchAPIKeyInput">
+                                <button class="input-group-button btn btn-primary" id="searchAPIKeyButton">
+                                    <i class='fa-regular fa-magnifying-glass'></i>
+                                </button>
+                            </div>
+                            <button class="btn btn-primary ms-2" id="createApiKeyButton" style="min-width: 200px">
+                                <i class="fa-regular fa-key"></i>
+                                <span>Create API Key</span>
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Key</th>
+                                        <th>Permissions</th>
+                                        <th>Created</th>
+                                        <th>Last Used</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="apiKeysTableBody">
+                                    <!-- API keys will be populated here -->
+                                    <tr>
+                                        <td colspan="6" class="text-center">No API keys found</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                     <!-- Users Tab -->
                     <div class="tab-pane fade show w-100" id="settings-users" role="tabpanel" aria-labelledby="settings-users-tab" tabindex="0">
@@ -289,93 +360,304 @@
             </div>
         </div>
 
-        <!-- Libs -->
-        <script src="~/js/jquery-3.7.1.min.js"></script>
-        <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.js"></script>
-        <script src="~/js/moment-with-locales.js"></script>
-        <script src="~/js/moment-timezone-with-data.js"></script>
+        <!-- API Key Creation Modal -->
+        <div class="modal fade" id="createApiKeyModal" tabindex="-1" aria-labelledby="createApiKeyModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="createApiKeyModalLabel">Create API Key</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="createApiKeyForm">
+                            <div class="mb-3">
+                                <label for="apiKeyName" class="form-label">Name</label>
+                                <input type="text" class="form-control" id="apiKeyName" required>
+                                <div class="form-text">Give this API key a descriptive name to help you identify it later.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Permissions</label>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="canManagePhoneNumbersCheck">
+                                    <label class="form-check-label" for="canManagePhoneNumbersCheck">
+                                        Manage Phone Numbers
+                                    </label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="canMakeCallsCheck" checked>
+                                    <label class="form-check-label" for="canMakeCallsCheck">
+                                        Make Calls
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="canSendSmsCheck" checked>
+                                    <label class="form-check-label" for="canSendSmsCheck">
+                                        Send SMS
+                                    </label>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="saveApiKeyButton">
+                            <span>Create</span>
+                            <div class="spinner-border spinner-border-sm d-none" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-        <!-- Custom Scripts -->
-        <script src="~/js/countries_list.js"></script>
-        <script src="~/js/alert_manager.js"></script>
-        <script src="~/js/confirm_dialog.js"></script>
-        <script src="~/js/script.js"></script>
+        <!-- API Key Created Modal -->
+        <div class="modal fade" id="apiKeyCreatedModal" tabindex="-1" aria-labelledby="apiKeyCreatedModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="apiKeyCreatedModalLabel">API Key Created</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-warning mb-3">
+                            <i class="fa-regular fa-triangle-exclamation"></i>
+                            <strong>Important:</strong> This is the only time your API key will be shown in full. Make sure to copy it now.
+                        </div>
+                        <div class="mb-3">
+                            <label for="newApiKeyValue" class="form-label">API Key</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="newApiKeyValue" readonly>
+                                <button class="btn btn-outline-secondary" type="button" id="copyApiKeyButton">
+                                    <i class="fa-regular fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-        <!-- Global -->
-        <script>
-            // Storage
-            var ModemsList = null;
+        <!-- Phone Number Creation Modal -->
+        <div class="modal fade" id="phoneNumberModal" tabindex="-1" aria-labelledby="phoneNumberModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="phoneNumberModalLabel">Add Phone Number</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="phoneNumberForm">
+                            <input type="hidden" id="phoneNumberId">
+                            <div class="mb-3">
+                                <label for="phoneNumberFriendlyName" class="form-label">Friendly Name</label>
+                                <input type="text" class="form-control" id="phoneNumberFriendlyName" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="phoneNumberContryCodeSelect" class="form-label">Country Code</label>
+                                <select class="form-select" id="phoneNumberContryCodeSelect" required>
+                                    <option value="" disabled selected>Select country</option>
+                                    <!-- country data will be populated here -->
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="phoneNumberNumberInput" class="form-label">Phone Number</label>
+                                <input type="tel" class="form-control" id="phoneNumberNumberInput" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="phoneNumberWebhookUrl" class="form-label">Webhook URL</label>
+                                <input type="url" class="form-control" id="phoneNumberWebhookUrl">
+                                <div class="form-text">URL where call and message events will be sent.</div>
+                            </div>
+                            <div class="mb-3">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="phoneNumberActiveCheck" checked>
+                                    <label class="form-check-label" for="phoneNumberActiveCheck">Active</label>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="savePhoneNumberButton">
+                            <span>Save</span>
+                            <div class="spinner-border spinner-border-sm d-none" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-            // Libs
-            var AlertManager = new BootstrapAlertManager();
+    </div>
 
-            // API Related Calls
-            function FetchModemsFromAPI(successCallback, errorCallback) {
-                $.ajax({
-                    url: '/app/modems',
-                    type: 'POST',
-                    dataType: "json",
-                    success: (response) => {
-                        if (!response.success) {
-                            errorCallback(response);
-                            return;
-                        }
+    <!-- Libs -->
+    <script src="~/js/jquery-3.7.1.min.js"></script>
+    <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.js"></script>
+    <script src="~/js/moment-with-locales.js"></script>
+    <script src="~/js/moment-timezone-with-data.js"></script>
 
-                        successCallback(response.data);
-                    },
-                    error: (error) => {
-                        errorCallback(error);
+    <!-- Custom Scripts -->
+    <script src="~/js/countries_list.js"></script>
+    <script src="~/js/alert_manager.js"></script>
+    <script src="~/js/confirm_dialog.js"></script>
+    <script src="~/js/script.js"></script>
+
+    <!-- Global -->
+    <script>
+        // Storage
+        var ModemsList = null;
+        var PhoneNumbersList = null;
+        var ApiKeysList = null;
+
+        // Libs
+        var AlertManager = new BootstrapAlertManager();
+
+        // API Related Calls
+        function FetchModemsFromAPI(successCallback, errorCallback) {
+            $.ajax({
+                url: '/app/modems',
+                type: 'POST',
+                dataType: "json",
+                success: (response) => {
+                    if (!response.success) {
+                        errorCallback(response);
+                        return;
                     }
-                });
-            }
 
-            
-        </script>
-
-        <!-- PageLoader -->
-        <script>
-            const pageLoader = $("#page-loader");
-
-            var PageLoaderInterval = setInterval(
-                () => {
-                    if (
-                        ModemsList != null
-                    ) {
-                        clearInterval(PageLoaderInterval);
-
-                        pageLoader.css("opacity", "0");
-                        setTimeout(() => {
-                            pageLoader.addClass("d-none");
-                        }, 300);
-                    }
+                    successCallback(response.data);
+                },
+                error: (error) => {
+                    errorCallback(error);
                 }
-            , 100);
-        </script>
-
-        <!-- Scripts -->
-        <script src="~/scripts/app/index/modems_tab.js"></script>
-
-        <!-- Init -->
-        <script>
-            $(document).ready(() => {
-                FetchModemsFromAPI(
-                    (modemsResult) => {
-                        ModemsList = modemsResult;
-
-                        initModemsTab();
-                    },
-                    (modemsResultError) => {
-                        AlertManager.createAlert({
-                            type: 'danger',
-                            message: 'Error occured while fetching modems list. Check browser console for logs.',
-                            enableDismiss: false
-                        });
-
-                        console.error('Error occured while fetching modems list: ' + modemsResultError);
-                    }
-                );
             });
-        </script>
+        }
+
+        function FetchPhoneNumbersFromAPI(successCallback, errorCallback) {
+            $.ajax({
+                url: '/app/phone-numbers',
+                type: 'GET',
+                dataType: "json",
+                success: (response) => {
+                    if (!response.success) {
+                        errorCallback(response);
+                        return;
+                    }
+                    successCallback(response.data);
+                },
+                error: (error) => {
+                    errorCallback(error);
+                }
+            });
+        }
+
+        function FetchApiKeysFromAPI(successCallback, errorCallback) {
+            $.ajax({
+                url: '/app/api-keys',
+                type: 'GET',
+                dataType: "json",
+                success: (response) => {
+                    if (!response.success) {
+                        errorCallback(response);
+                        return;
+                    }
+                    successCallback(response.data);
+                },
+                error: (error) => {
+                    errorCallback(error);
+                }
+            });
+        }
+    </script>
+
+    <!-- PageLoader -->
+    <script>
+        const pageLoader = $("#page-loader");
+
+        var PageLoaderInterval = setInterval(
+            () => {
+                if (
+                    ModemsList != null
+                    &&
+                    PhoneNumbersList != null
+                    &&
+                    ApiKeysList != null
+                ) {
+                    clearInterval(PageLoaderInterval);
+
+                    pageLoader.css("opacity", "0");
+                    setTimeout(() => {
+                        pageLoader.addClass("d-none");
+                    }, 300);
+                }
+            }
+        , 100);
+    </script>
+
+    <!-- Scripts -->
+    <script src="~/scripts/app/index/modems_tab.js"></script>
+    <script src="~/scripts/app/index/phone_numbers_tab.js"></script>
+    <script src="~/scripts/app/index/settings_api_tab.js"></script>
+
+    <!-- Init -->
+    <script>
+        $(document).ready(() => {
+            // Load Modems
+            FetchModemsFromAPI(
+                (modemsResult) => {
+                    ModemsList = modemsResult;
+
+                    // Load API keys
+                    FetchApiKeysFromAPI(
+                        (apiKeys) => {
+                            ApiKeysList = apiKeys;
+
+                            FetchPhoneNumbersFromAPI(
+                                (phoneNumbersResult) => {
+                                    PhoneNumbersList = phoneNumbersResult;
+
+                                    initModemsTab();
+                                    initPhoneNumbersTab();
+                                    initApiKeysTab();
+                                },
+                                (error) => {
+                                    AlertManager.createAlert({
+                                        type: 'danger',
+                                        message: 'Error occured while fetching phone numbers. Check browser console for logs.',
+                                        enableDismiss: false
+                                    });
+                                    console.error('Error occured while fetching phone numbers:', error);
+                                }
+                            )
+                        },
+                        (error) => {
+                            AlertManager.createAlert({
+                                type: 'danger',
+                                message: 'Error occured while fetching API keys. Check browser console for logs.',
+                                enableDismiss: false
+                            });
+                            console.error('Error occured while fetching API keys:', error);
+                        }
+                    );
+
+                    
+                },
+                (modemsResultError) => {
+                    AlertManager.createAlert({
+                        type: 'danger',
+                        message: 'Error occured while fetching modems list. Check browser console for logs.',
+                        enableDismiss: false
+                    });
+
+                    console.error('Error occured while fetching modems list: ' + modemsResultError);
+                }
+            );
+        });
+    </script>
 </body>
 
 </html>

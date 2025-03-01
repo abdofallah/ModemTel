@@ -93,7 +93,6 @@ namespace IqraInfrastructure.Managers.ModemPorts
                         {
                             await _modemRepository.InsertModem(new ModemData()
                             {
-                                Id = Guid.NewGuid().ToString(),
                                 IMEI = modemInfo.IMEI,
                                 FriendlyName = "",
                                 IsEnabled = false,

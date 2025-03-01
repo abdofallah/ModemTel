@@ -20,6 +20,6 @@ namespace IqraCore.Entities.Api
         public bool CanSendSms { get; set; } = true;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-        public DateTime LastUsed { get; set; } = DateTime.UtcNow;
+        public DateTime? LastUsed { get; set; } = null;
     }
 }

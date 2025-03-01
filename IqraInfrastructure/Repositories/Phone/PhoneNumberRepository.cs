@@ -23,7 +23,7 @@ namespace IqraInfrastructure.Repositories.Phone
             _phoneNumbersCollection.Indexes.CreateOne(indexModel);
         }
 
-        public async Task<List<PhoneNumberData>> GetPhoneNumbers(string userId = null)
+        public async Task<List<PhoneNumberData>> GetPhoneNumbers(string? userId = null)
         {
             if (string.IsNullOrEmpty(userId))
             {
@@ -42,8 +42,10 @@ namespace IqraInfrastructure.Repositories.Phone
 
         public async Task<PhoneNumberData> GetPhoneNumberByNumber(string countryCode, string number)
         {
-            var filter = Builders<PhoneNumberData>.Filter.Eq(p => p.CountryCode, countryCode) &
-                        Builders<PhoneNumberData>.Filter.Eq(p => p.Number, number);
+            var filter = Builders<PhoneNumberData>.Filter.And(
+                Builders<PhoneNumberData>.Filter.Eq(p => p.CountryCode, countryCode),
+                Builders<PhoneNumberData>.Filter.Eq(p => p.Number, number)
+            );
             return await _phoneNumbersCollection.Find(filter).FirstOrDefaultAsync();
         }
 

@@ -6,7 +6,7 @@ namespace IqraCore.Models.Modem
     {
         public string IMEI { get; set; } = string.Empty;
         public string FriendlyName { get; set; } = string.Empty;
-        public ModemAssignedNumberModel AssignedNumber { get; set; } = new ModemAssignedNumberModel();
+        public string? AssignedPhoneNumberId { get; set; } = null;
         public bool IsEnabled { get; set; } = false;
         public DateTime? LastSeenReady { get; set; } = null;
         public DateTime? LastSeenConnected { get; set; } = null;

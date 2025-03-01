@@ -18,6 +18,9 @@ namespace IqraInfrastructure.Managers.ModemPorts
         {
             _logger = logger;
             _modemPortsService = modemPortsService;
+
+            // TODO move cancellation token out of here
+            StartAsync(new CancellationTokenSource());
         }
 
         public void StartAsync(CancellationTokenSource cancellationTokenSource)

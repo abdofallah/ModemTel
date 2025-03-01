@@ -1,10 +1,16 @@
+using IqraInfrastructure.Managers.Api;
 using IqraInfrastructure.Managers.App;
 using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Managers.ModemPorts;
+using IqraInfrastructure.Managers.Phone;
 using IqraInfrastructure.Managers.User;
+using IqraInfrastructure.Managers.Webhook;
+using IqraInfrastructure.Repositories.Api;
 using IqraInfrastructure.Repositories.App;
 using IqraInfrastructure.Repositories.Modem;
+using IqraInfrastructure.Repositories.Phone;
 using IqraInfrastructure.Repositories.User;
+using IqraPhysicalNumberApp.Middlewares;
 using Serialib_Port;
 using System.Diagnostics;
 using System.Reflection;
@@ -23,26 +29,17 @@ namespace IqraPhysicalNumberApp
 
             var builder = WebApplication.CreateBuilder(args);
 
-            await InitalizeApp(builder);
+            await InitalizeBuilder(builder);
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();
 
             var app = builder.Build();
 
-            // Configure the HTTP request pipeline.
-            if (!app.Environment.IsDevelopment())
-            {
-                app.UseExceptionHandler("/Home/Error");
-                // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-                app.UseHsts();
-            }
+            await InitalizeApp(app);
 
-            app.UseHttpsRedirection();
             app.UseStaticFiles();
-
             app.UseRouting();
-
             app.UseAuthorization();
 
             app.MapControllerRoute(
@@ -51,7 +48,7 @@ namespace IqraPhysicalNumberApp
 
             app.Run();
         }
-
+ 
         private static void AttachDebuggerForLinux()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
@@ -69,7 +66,7 @@ namespace IqraPhysicalNumberApp
                 }
             } 
         }
-        public static async Task InitalizeApp(WebApplicationBuilder builder)
+        public static async Task InitalizeBuilder(WebApplicationBuilder builder)
         {
             // Native Libraries
             SerialNativeLibrary.Initialize();
@@ -106,58 +103,65 @@ namespace IqraPhysicalNumberApp
             builder.Services.AddSingleton(appManager);
 
             // Init User Repo And Manager
-            var userRepository = new UserRepository(
+            builder.Services.AddSingleton(new UserRepository(
                  MongoDatabaseConnectionString,
                  MongoDatabaseName
-            );
-            var userSessionRepository = new UserSessionRepository(
+            ));
+            builder.Services.AddSingleton(new UserSessionRepository(
                 RedisDatabaseConnectionString
-            );
-            var userManager = new UserManager(userSessionRepository, userRepository);
-            builder.Services.AddSingleton(userManager);
+            ));
 
-            // Init Modem Repo And Managers
-            var modemRepository = new ModemRepository(
+            // Init Modem Repo
+            builder.Services.AddSingleton(new ModemRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            );
-            var modemLogsRepository = new ModemLogsRepository(
+            ));
+            builder.Services.AddSingleton(new ModemLogsRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            );
+            ));
 
-            // Register ModemPortsService
-            var modemPortsService = new ModemPortsService(
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
-                modemRepository,
-                modemLogsRepository
-            );
-            builder.Services.AddSingleton(modemPortsService);
+            // Init Phone numbers repo
+            builder.Services.AddSingleton(new PhoneNumberRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            ));
 
-            // Register ModemPortsManager
-            var modemPortsManager = new ModemPortsManager(
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsManager>>(),
-                modemPortsService
-            );    
-            builder.Services.AddSingleton(modemPortsManager);
+            // Init Api key repo
+            builder.Services.AddSingleton(new ApiKeyRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            ));
 
-            // Register Modem Manager
-            var modemManager = new ModemManager(modemRepository, modemLogsRepository, modemPortsManager);
-            builder.Services.AddSingleton(modemManager);
+            // Init Call Session Repo
+            builder.Services.AddSingleton(new CallSessionRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            ));
 
+            // Init Message Repo
+            builder.Services.AddSingleton(new MessageRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            ));
 
-
-
-
-
-            // START MODEM SERVICE with delay
-            var delayedTask = Task.Run(async () =>
-            {
-                await Task.Delay(5000);
-
-                CancellationTokenSource modemPortServiceCancellation = new CancellationTokenSource();
-                modemPortsManager.StartAsync(modemPortServiceCancellation);
-            });
+            // INIT Managers
+            builder.Services.AddSingleton<UserManager>();
+            builder.Services.AddSingleton<ModemPortsService>();
+            builder.Services.AddSingleton<ModemPortsManager>();
+            builder.Services.AddSingleton<ModemManager>();
+            builder.Services.AddSingleton<ApiKeyManager>();
+            builder.Services.AddSingleton<PhoneNumberManager>();
+            builder.Services.AddSingleton<WebhookManager>();
+            builder.Services.AddSingleton<CallManager>();
+            builder.Services.AddSingleton<MessageManager>();
         }
+
+        private static async Task InitalizeApp(WebApplication app)
+        {
+            // Init API Middleware
+            app.UseMiddleware<ApiKeyAuthMiddleware>();
+        }
+
     }
 }

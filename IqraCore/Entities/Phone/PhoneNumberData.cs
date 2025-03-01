@@ -15,7 +15,7 @@ namespace IqraCore.Entities.PhoneNumber
         public string FriendlyName { get; set; } = string.Empty;
 
         // Associated modem
-        public string ModemIMEI { get; set; } = string.Empty;
+        public string? ModemIMEI { get; set; } = null;
 
         // User ownership
         public string UserId { get; set; } = string.Empty;

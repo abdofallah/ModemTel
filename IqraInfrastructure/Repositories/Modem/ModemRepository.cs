@@ -13,12 +13,6 @@ namespace IqraInfrastructure.Repositories.Modem
             IMongoClient client = new MongoClient(connectionString);
             IMongoDatabase database = client.GetDatabase(databaseName);
             _modemsCollection = database.GetCollection<ModemData>(CollectionName);
-
-            // Create unique index on IMEI
-            var indexKeysDefinition = Builders<ModemData>.IndexKeys.Ascending(x => x.IMEI);
-            var indexOptions = new CreateIndexOptions { Unique = true };
-            var indexModel = new CreateIndexModel<ModemData>(indexKeysDefinition, indexOptions);
-            _modemsCollection.Indexes.CreateOne(indexModel);
         }
 
         public async Task<bool> InsertModem(ModemData modem)
@@ -46,9 +40,9 @@ namespace IqraInfrastructure.Repositories.Modem
             return await _modemsCollection.Find(filter).FirstOrDefaultAsync();
         }
 
-        public async Task<ModemData?> GetModemByNumber(string countryCode, string number)
+        public async Task<ModemData?> GetModemByNumberId(string phoneNumberId)
         {
-            var filter = Builders<ModemData>.Filter.Eq(b => b.AssignedNumber.CountryCode, countryCode) & Builders<ModemData>.Filter.Eq(b => b.AssignedNumber.Number, number);
+            var filter = Builders<ModemData>.Filter.Eq(b => b.AssignedPhoneNumberId, phoneNumberId);
             return await _modemsCollection.Find(filter).FirstOrDefaultAsync();
         }
 
@@ -77,6 +71,14 @@ namespace IqraInfrastructure.Repositories.Modem
             var filter = Builders<ModemData>.Filter.Eq(b => b.IMEI, imei);
             var result = await _modemsCollection.UpdateOneAsync(filter, updateDefinition);
             return result.IsAcknowledged;
+        }
+
+        public async Task UpdateModemPhoneNumberId(string imei, string? phoneNumberId = null)
+        {
+            var filter = Builders<ModemData>.Filter.Eq(b => b.IMEI, imei);
+            var update = Builders<ModemData>.Update
+                .Set(b => b.AssignedPhoneNumberId, phoneNumberId);
+            await _modemsCollection.UpdateOneAsync(filter, update);
         }
 
         public async Task<bool> UpdateModemStatusConnected(string imei)

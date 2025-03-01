@@ -90,8 +90,7 @@ namespace IqraInfrastructure.Managers.Webhook
             });
         }
 
-        public async Task SendMessageReceivedEvent(
-            string phoneNumberId, string messageId, string from, string to, string body)
+        public async Task SendMessageReceivedEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
             await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageReceived, new
             {
@@ -108,8 +107,7 @@ namespace IqraInfrastructure.Managers.Webhook
             });
         }
 
-        public async Task SendMessageSentEvent(
-            string phoneNumberId, string messageId, string from, string to, string body)
+        public async Task SendMessageSentEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
             await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageSent, new
             {
@@ -126,8 +124,7 @@ namespace IqraInfrastructure.Managers.Webhook
             });
         }
 
-        public async Task SendMessageFailedEvent(
-            string phoneNumberId, string messageId, string from, string to, string body)
+        public async Task SendMessageFailedEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
             await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageFailed, new
             {

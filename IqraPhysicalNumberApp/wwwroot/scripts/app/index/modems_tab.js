@@ -81,8 +81,7 @@ const modemInCallInput = modemsManagerTab.find("#modemInCallInput");
 
 // > Configuration Tab
 const modemFriendlyNameInput = modemsManagerTab.find("#modemFriendlyNameInput");
-const modemAssignedNumberCountrySelect = modemsManagerTab.find("#modemAssignedNumberCountrySelect");
-const modemAssignedNumberInput = modemsManagerTab.find("#modemAssignedNumberInput");
+const modemAssignedNumberSelect = modemsManagerTab.find("#modemAssignedNumberSelect");
 const modemIsEnabledCheckInput = modemsManagerTab.find("#modemIsEnabledCheckInput");
 
 // > Console Tab
@@ -189,15 +188,16 @@ function createModemTableListElement(modemModelData) {
 	const friendlyName = !modemModelData.friendlyName || modemModelData.friendlyName == null || modemModelData.friendlyName.trim() === "" ? "-" : modemModelData.friendlyName;
 
 	let assignedNumber = "-";
-	if (
-		modemModelData.assignedNumber.number || modemModelData.assignedNumber.number != null || modemModelData.assignedNumber.number.trim() !== ""
-		&&
-		modemModelData.assignedNumber.countryCode || modemModelData.assignedNumber.countryCode != null || modemModelData.assignedNumber.countryCode.trim() !== ""
-	)
+	if (modemModelData.assignedPhoneNumberId !== null)
 	{
-		const countryData = CountriesList[modemModelData.assignedNumber.countryCode];
+		const phoneNumberData = PhoneNumbersList.find((phoneNumber) => phoneNumber.id === modemModelData.assignedPhoneNumberId);
+		if (phoneNumberData && phoneNumberData !== null) {
+			const countryData = CountriesList[phoneNumberData.countryCode];
 
-		assignedNumber = countryData ? `(${modemModelData.assignedNumber.countryCode}) ${countryData.phone_code} ${modemModelData.assignedNumber.number}` : "-";
+			if (countryData && countryData !== null) {
+				assignedNumber = `(${phoneNumberData.countryCode}) ${countryData.phone_code} ${phoneNumberData.number}`;
+			}
+		}	
 	}
 
 	return `
@@ -251,14 +251,6 @@ function showModemsListTab() {
 	}, 300);
 }
 
-function fillInitialModemsManagerTab() {
-	modemAssignedNumberCountrySelect.append($(`<option value="" disabled selected>Select Country Code</option>`));
-	Object.keys(CountriesList).forEach((countryCode) => {
-		const countryData = CountriesList[countryCode];
-		modemAssignedNumberCountrySelect.append($(`<option value="${countryCode}">${countryData.phone_code} - ${countryData.Country}</option>`));
-	});
-}
-
 function fillModemManagerTab(modemData) {
 	let identifierNameNav = modemData.imei;
 	if (modemData.friendlyName && modemData.friendlyName != null && modemData.friendlyName.trim() !== "") {
@@ -270,6 +262,7 @@ function fillModemManagerTab(modemData) {
 	fillModemManagerDetailsTab(modemData);
 	fillModemManagerConfigurationTab(modemData);
 }
+
 function fillModemManagerDetailsTab(modemData) {
 	if (!modemData.portId || modemData.portId == null || modemData.portId.trim() === "") {
 		modemPortInput.val("NOT CONNECTED");
@@ -321,10 +314,10 @@ function fillModemManagerDetailsTab(modemData) {
 		modemInCallInput.val("YES");
 	}
 }
+
 function fillModemManagerConfigurationTab(modemData) {
 	modemFriendlyNameInput.val(modemData.friendlyName);
-	modemAssignedNumberCountrySelect.val(modemData.assignedNumber.countryCode).change();
-	modemAssignedNumberInput.val(modemData.assignedNumber.number);
+	modemAssignedNumberSelect.val(modemData.assignedPhoneNumberId == null ? "" : modemData.assignedPhoneNumberId).change();	
 	modemIsEnabledCheckInput.prop("checked", modemData.isEnabled);
 }
 
@@ -334,20 +327,17 @@ function checkModemManagerConfigurationTabHasChanges(enableDisableButton = true)
 	let hasChanges = false;
 	const changes = {
 		friendlyName: modemFriendlyNameInput.val(),
-		assignedNumber: {
-			countryCode: modemAssignedNumberCountrySelect.find("option:selected").val(),
-			number: modemAssignedNumberInput.val(),
-		},
+		assignedPhoneNumberId: null,
 		isEnabled: modemIsEnabledCheckInput.prop("checked"),
 	};
+
+	let phoneNumberId = modemAssignedNumberSelect.find("option:selected").val();
+	changes.assignedPhoneNumberId = phoneNumberId === "" ? null : phoneNumberId;
 
 	if (changes.friendlyName !== CurrentEditModemConfigurationData.friendlyName) {
 		hasChanges = true;
 	}
-	if (changes.assignedNumber.countryCode !== CurrentEditModemConfigurationData.assignedNumber.countryCode) {
-		hasChanges = true;
-	}
-	if (changes.assignedNumber.number !== CurrentEditModemConfigurationData.assignedNumber.number) {
+	if (changes.assignedPhoneNumberId !== CurrentEditModemConfigurationData.assignedPhoneNumberId) {
 		hasChanges = true;
 	}
 	if (changes.isEnabled !== CurrentEditModemConfigurationData.isEnabled) {
@@ -376,33 +366,6 @@ function validateModemManagerConfigurationTab(onlyRemove = true) {
 		modemFriendlyNameInput.removeClass("is-invalid");
 	}
 
-	const assignedNumberCountryCode = modemAssignedNumberCountrySelect.find("option:selected").val();
-	const isCountryCodeSelected = assignedNumberCountryCode && assignedNumberCountryCode != null && assignedNumberCountryCode.trim() !== "";
-
-	const assignedNumber = modemAssignedNumberInput.val();
-	const isNumberAssigned = assignedNumber && assignedNumber != null && assignedNumber.trim() !== "";
-
-	if (isCountryCodeSelected || isNumberAssigned) {
-		if (!isCountryCodeSelected) {
-			validated = false;
-			errors.push("Country code is required.");
-			if (!onlyRemove) {
-				modemAssignedNumberCountrySelect.addClass("is-invalid");
-			}
-		}
-
-		if (!isNumberAssigned) {
-			validated = false;
-			errors.push("Number is required.");
-			if (!onlyRemove) {
-				modemAssignedNumberInput.addClass("is-invalid");
-			}
-		}
-	} else {
-		modemAssignedNumberCountrySelect.removeClass("is-invalid");
-		modemAssignedNumberInput.removeClass("is-invalid");
-	}
-
 	return {
 		validated: validated,
 		errors: errors,
@@ -411,8 +374,13 @@ function validateModemManagerConfigurationTab(onlyRemove = true) {
 
 function resetAndClearModemManagerTab() {
 	modemFriendlyNameInput.val("");
-	modemAssignedNumberCountrySelect.val("").change();
-	modemAssignedNumberInput.val("");
+
+	modemAssignedNumberSelect.empty();
+	modemAssignedNumberSelect.append(`<option value="" selected>None</option>`);
+	PhoneNumbersList.forEach((phoneNumberData) => {
+		const countryCodeData = CountriesList[phoneNumberData.countryCode];
+		modemAssignedNumberSelect.append(`<option value="${phoneNumberData.id}">${phoneNumberData.friendlyName} - ${countryCodeData.phone_code} ${phoneNumberData.number}</option >`);
+	});
 	modemIsEnabledCheckInput.prop("checked", false);
 
 	saveModemManagerTabButton.prop("disabled", true);
@@ -584,11 +552,7 @@ function initModemsTab() {
 				checkModemManagerConfigurationTabHasChanges();
 			});
 
-			modemAssignedNumberCountrySelect.on("change", (event) => {
-				checkModemManagerConfigurationTabHasChanges();
-			});
-
-			modemAssignedNumberInput.on("input", (event) => {
+			modemAssignedNumberSelect.on("change", (event) => {
 				checkModemManagerConfigurationTabHasChanges();
 			});
 
@@ -806,7 +770,15 @@ function initModemsTab() {
 					}
 					currentModemIdetifierName.text(identifierNameNav);
 
+					if (CurrentEditModemConfigurationData.assignedPhoneNumberId) {
+						updatePhoneNumberModem(CurrentEditModemConfigurationData.assignedPhoneNumberId, null);
+					}
+
 					CurrentEditModemConfigurationData = changes.changes;
+
+					if (CurrentEditModemConfigurationData.assignedPhoneNumberId) {
+						updatePhoneNumberModem(CurrentEditModemConfigurationData.assignedPhoneNumberId, CurrentEditModemIMEI);
+					}
 
 					AlertManager.createAlert({
 						type: "success",
@@ -837,7 +809,7 @@ function initModemsTab() {
 
 		// Init
 		fillModemsListTab();
-		fillInitialModemsManagerTab();
+
 		setTimeout(() => {
 			RefreshModemTask = setInterval(() => {
 				FetchModemsFromAPI(
