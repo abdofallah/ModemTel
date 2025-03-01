@@ -11,8 +11,10 @@ using IqraInfrastructure.Repositories.Modem;
 using IqraInfrastructure.Repositories.Phone;
 using IqraInfrastructure.Repositories.User;
 using IqraPhysicalNumberApp.Middlewares;
+using IqraPhysicalNumberApp.WebSockets;
 using Serialib_Port;
 using System.Diagnostics;
+using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -161,6 +163,47 @@ namespace IqraPhysicalNumberApp
         {
             // Init API Middleware
             app.UseMiddleware<ApiKeyAuthMiddleware>();
+
+            // Implement Websockets
+            app.UseWebSockets(new WebSocketOptions
+            {
+                KeepAliveInterval = TimeSpan.FromSeconds(30)
+            });
+
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path.StartsWithSegments("/ws/calls"))
+                {
+                    if (context.WebSockets.IsWebSocketRequest)
+                    {
+                        // Extract call ID and token from path/query
+                        var path = context.Request.Path.Value;
+                        var callId = path.Split('/').Last();
+                        var token = context.Request.Query["token"];
+
+                        if (string.IsNullOrEmpty(callId) || string.IsNullOrEmpty(token))
+                        {
+                            context.Response.StatusCode = 400;
+                            await context.Response.WriteAsync("Missing call ID or token");
+                            return;
+                        }
+
+                        // Handle the WebSocket connection
+                        WebSocket webSocket = await context.WebSockets.AcceptWebSocketAsync();
+                        var handler = context.RequestServices.GetRequiredService<CallMediaWebSocketHandler>();
+                        await handler.HandleWebSocket(context, webSocket, callId, token);
+                    }
+                    else
+                    {
+                        context.Response.StatusCode = 400;
+                        await context.Response.WriteAsync("WebSocket connection expected");
+                    }
+                }
+                else
+                {
+                    await next();
+                }
+            });
         }
 
     }
