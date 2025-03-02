@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace IqraPhysicalNumberApp.Controllers.Api.v1
 {
+    /// <summary>
+    /// Endpoints for managing phone numbers
+    /// </summary>
     [ApiController]
     [Route("api/v1/numbers")]
     public class ApiV1PhoneNumbersController : ControllerBase
@@ -15,7 +18,33 @@ namespace IqraPhysicalNumberApp.Controllers.Api.v1
             _phoneNumberManager = phoneNumberManager;
         }
 
+        /// <summary>
+        /// List all phone numbers associated with your account
+        /// </summary>
+        /// <remarks>
+        /// Returns a list of all phone numbers that are active and available to use with your API key.
+        /// 
+        /// Sample response:
+        /// 
+        ///     {
+        ///       "data": [
+        ///         {
+        ///           "id": "5f7b9c1c8e9f3e2b1a0d8c7b",
+        ///           "countryCode": "1",
+        ///           "number": "2025550198",
+        ///           "friendlyName": "Office Line",
+        ///           "canMakeCalls": true,
+        ///           "canSendSms": true
+        ///         }
+        ///       ]
+        ///     }
+        /// </remarks>
+        /// <returns>A list of phone numbers</returns>
+        /// <response code="200">Returns the list of phone numbers</response>
+        /// <response code="401">If the API key is invalid</response>
         [HttpGet]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> GetPhoneNumbers()
         {
             try
@@ -45,7 +74,37 @@ namespace IqraPhysicalNumberApp.Controllers.Api.v1
             }
         }
 
+        /// <summary>
+        /// Get details of a specific phone number
+        /// </summary>
+        /// <remarks>
+        /// Returns detailed information about a specific phone number by its ID.
+        /// 
+        /// Sample response:
+        /// 
+        ///     {
+        ///       "data": {
+        ///         "id": "5f7b9c1c8e9f3e2b1a0d8c7b",
+        ///         "countryCode": "1",
+        ///         "number": "2025550198",
+        ///         "friendlyName": "Office Line",
+        ///         "canMakeCalls": true,
+        ///         "canSendSms": true,
+        ///         "webhookUrl": "https://example.com/webhooks",
+        ///         "isActive": true,
+        ///         "isInUse": false
+        ///       }
+        ///     }
+        /// </remarks>
+        /// <param name="id">The ID of the phone number</param>
+        /// <returns>Details of the phone number</returns>
+        /// <response code="200">Returns the phone number details</response>
+        /// <response code="401">If the API key is invalid</response>
+        /// <response code="404">If the phone number is not found</response>
         [HttpGet("{id}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetPhoneNumberById(string id)
         {
             try

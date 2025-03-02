@@ -19,6 +19,7 @@
         Ringing,
         Active,
         Ended,
-        Missed
+        Missed,
+        Failed
     }
 }

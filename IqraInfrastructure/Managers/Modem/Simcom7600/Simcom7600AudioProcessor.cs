@@ -23,6 +23,8 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         private bool _isAudioEnabled;
         private bool _disposed;
 
+        private CancellationTokenSource _callAudioCTS;
+
         // Events
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
 
@@ -32,6 +34,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         public int AudioSampleRate { get; private set; }
         public int AudioBitsPerSample { get; private set; }
         public int AudioChannels { get; private set; }
+        public bool IsAudioProcessing => _audioProcessingTask != null && !_audioProcessingTask.IsCompleted;
 
         public Simcom7600AudioProcessor(
             ModemLogger logger,
@@ -84,7 +87,6 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                 }
 
                 _isAudioEnabled = true;
-                StartAudioProcessing();
                 await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio initialized successfully");
                 return true;
             }
@@ -128,7 +130,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             try
             {
                 // Enable PCM audio
-                if (!(await _commandProcessor.SendCommand("AT+CPCMREG=1,1")).success)
+                if (!(await _commandProcessor.SendCommand("AT+CPCMREG=1")).success)
                     return false;
 
                 _isAudioEnabled = true;
@@ -161,18 +163,41 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        private void StartAudioProcessing()
+        public bool StartAudioProcessing(CancellationTokenSource cancellationTokenSource)
         {
-            if (_audioProcessingTask == null || _audioProcessingTask.IsCompleted)
+            if (_audioProcessingTask != null)
             {
-                _audioProcessingTask = Task.Run(ProcessAudioStream);
+                return false;
             }
+
+            _callAudioCTS = cancellationTokenSource;
+
+            _audioProcessingTask = Task.Run(ProcessAudioStream, _callAudioCTS.Token);
+            return true;
+        }
+
+        public void StopAudioProcessing()
+        {
+            if (_audioProcessingTask == null)
+            {
+                return;
+            }
+
+            _callAudioCTS.Cancel();
+
+            try
+            {
+                _audioProcessingTask.Wait(1000);
+            }
+            catch { }
         }
 
         private async Task ProcessAudioStream()
         {
-            while (!_cts.Token.IsCancellationRequested && _isAudioEnabled)
+            while (true)
             {
+                if (_callAudioCTS.IsCancellationRequested || _cts.Token.IsCancellationRequested) break;
+
                 try
                 {
                     if (!IsAudioPortOpen)

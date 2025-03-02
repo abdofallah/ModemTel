@@ -319,7 +319,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         return (success, responseLines);
                     }
 
-                    if (firstLine.Contains("ERROR"))
+                    if (firstLine.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
                     {
                         await LogEvent(
                             ModemLogTypeEnum.Error,
@@ -365,7 +365,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                             success = true;
                             return (success, responseLines);
                         }
-                        else if (line.Contains("ERROR"))
+                        else if (line.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
                         {
                             await LogEvent(
                                 ModemLogTypeEnum.Error,
@@ -515,6 +515,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             return line.Contains("RING") ||
                    line.Contains("NO CARRIER") ||
+                   line.Contains("VOICE") ||
                    line.Contains("CMT:") ||
                    line.Contains("DTMF:") ||
                    line.Contains("CUSD:");

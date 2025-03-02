@@ -1,4 +1,5 @@
 ﻿using IqraCore.Entities.Helpers;
+using IqraCore.Entities.Modem.Events;
 using IqraCore.Entities.Phone.Call;
 using IqraCore.Models.Phone.Call;
 using IqraInfrastructure.Managers.ModemPorts;
@@ -7,6 +8,7 @@ using IqraInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
+using System.Reactive.Subjects;
 using System.Security.Cryptography;
 
 namespace IqraInfrastructure.Managers.Phone
@@ -20,6 +22,7 @@ namespace IqraInfrastructure.Managers.Phone
         private readonly ILogger<CallManager> _logger;
         private readonly string _mediaServerUrl;
         private readonly int _mediaTokenExpiryMinutes;
+        private readonly Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>> _audioSubscriptions;
 
         public CallManager(
             CallSessionRepository callSessionRepository,
@@ -36,6 +39,8 @@ namespace IqraInfrastructure.Managers.Phone
             _logger = logger;
             _mediaServerUrl = configuration["MediaServer:BaseUrl"] ?? "wss://media.example.com";
             _mediaTokenExpiryMinutes = int.Parse(configuration["MediaServer:TokenExpiryMinutes"] ?? "60");
+
+            _audioSubscriptions = new Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>>();
         }
 
         public async Task<FunctionReturnResult<CallResponseModel>> InitiateCall(string apiKeyId, CallInitiateModel model)
@@ -85,11 +90,18 @@ namespace IqraInfrastructure.Managers.Phone
                     return result;
                 }
 
+                if (string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
+                {
+                    result.Code = "InitiateCall:6";
+                    result.Message = "Phone number is not assigned to a modem";
+                    return result;
+                }
+
                 // Get the modem for this phone number
                 var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
                 if (modem == null)
                 {
-                    result.Code = "InitiateCall:6";
+                    result.Code = "InitiateCall:7";
                     result.Message = "Modem not found or not connected";
                     return result;
                 }
@@ -97,7 +109,7 @@ namespace IqraInfrastructure.Managers.Phone
                 // Check if modem is ready
                 if (modem.ModemManager.State != IqraCore.Entities.Modem.ModemStateEnum.Ready)
                 {
-                    result.Code = "InitiateCall:7";
+                    result.Code = "InitiateCall:8";
                     result.Message = "Modem is not in ready state";
                     return result;
                 }
@@ -105,7 +117,7 @@ namespace IqraInfrastructure.Managers.Phone
                 // Check if modem is already in a call
                 if (modem.ModemManager.IsInCall)
                 {
-                    result.Code = "InitiateCall:8";
+                    result.Code = "InitiateCall:9";
                     result.Message = "Modem is already in a call";
                     return result;
                 }
@@ -131,7 +143,7 @@ namespace IqraInfrastructure.Managers.Phone
                 var inserted = await _callSessionRepository.InsertCallSession(callSession);
                 if (!inserted)
                 {
-                    result.Code = "InitiateCall:9";
+                    result.Code = "InitiateCall:10";
                     result.Message = "Failed to create call session";
                     return result;
                 }
@@ -147,7 +159,7 @@ namespace IqraInfrastructure.Managers.Phone
 
                     await _callSessionRepository.UpdateCallSession(callSession.Id, updateDef);
 
-                    result.Code = "InitiateCall:10";
+                    result.Code = "InitiateCall:11";
                     result.Message = "Failed to initiate call via modem";
                     return result;
                 }
@@ -183,7 +195,7 @@ namespace IqraInfrastructure.Managers.Phone
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error initiating call");
-                result.Code = "InitiateCall:11";
+                result.Code = "InitiateCall:-1";
                 result.Message = "Error initiating call";
                 return result;
             }
@@ -247,6 +259,227 @@ namespace IqraInfrastructure.Managers.Phone
                 _logger.LogError(ex, "Error retrieving call");
                 result.Code = "GetCallById:2";
                 result.Message = "Error retrieving call";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult> ValidateMediaToken(string callId, string token)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                // Get call details
+                var call = await _callSessionRepository.GetCallSessionById(callId);
+                if (call == null)
+                {
+                    result.Code = "ValidateMediaToken:1";
+                    result.Message = "Call not found";
+                    return result;
+                }
+
+                // Check if call is active
+                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.Ringing)
+                {
+                    result.Code = "ValidateMediaToken:2";
+                    result.Message = "Call is not active";
+                    return result;
+                }
+
+                // Verify token
+                if (call.MediaAuthToken != token)
+                {
+                    result.Code = "ValidateMediaToken:3";
+                    result.Message = "Invalid token";
+                    return result;
+                }
+
+                // Check if token is expired
+                if (call.MediaTokenExpiry.HasValue && call.MediaTokenExpiry.Value < DateTime.UtcNow)
+                {
+                    result.Code = "ValidateMediaToken:4";
+                    result.Message = "Token has expired";
+                    return result;
+                }
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error validating media token");
+                result.Code = "ValidateMediaToken:5";
+                result.Message = "Error validating media token";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult<IObservable<byte[]>>> SubscribeToCallAudio(string callId)
+        {
+            var result = new FunctionReturnResult<IObservable<byte[]>>();
+
+            try
+            {
+                // Get call details
+                var call = await _callSessionRepository.GetCallSessionById(callId);
+                if (call == null)
+                {
+                    result.Code = "SubscribeToCallAudio:1";
+                    result.Message = "Call not found";
+                    return result;
+                }
+
+                // Check if call is active
+                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.Ringing)
+                {
+                    result.Code = "SubscribeToCallAudio:2";
+                    result.Message = "Call is not active";
+                    return result;
+                }
+
+                // Get the modem
+                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                if (modem == null)
+                {
+                    result.Code = "SubscribeToCallAudio:3";
+                    result.Message = "Modem not found";
+                    return result;
+                }
+
+                // Create observable wrapper for audio events
+                var audioStream = new System.Reactive.Subjects.Subject<byte[]>();
+
+                // Store the subscription in a dictionary to be able to unsubscribe later
+                if (!_audioSubscriptions.TryGetValue(callId, out var subscriptions))
+                {
+                    subscriptions = new List<(System.Reactive.Subjects.Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>();
+                    _audioSubscriptions[callId] = subscriptions;
+                }
+
+                // Create the handler
+                EventHandler<AudioDataEventArgs> audioHandler = (sender, args) =>
+                {
+                    audioStream.OnNext(args.Data);
+                };
+
+                // Subscribe to the modem's audio events
+                modem.ModemManager.OnAudioDataReceived += audioHandler;
+
+                // Store the subscription
+                subscriptions.Add((audioStream, audioHandler));
+
+                // Enable audio for the call if not already enabled
+                await modem.ModemManager.SetAudioVolume(90); // Set to 90% volume
+
+                result.Success = true;
+                result.Data = audioStream;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error subscribing to call audio");
+                result.Code = "SubscribeToCallAudio:4";
+                result.Message = "Error subscribing to call audio";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult> UnsubscribeFromCallAudio(string callId)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                // Check if we have subscriptions for this call
+                if (!_audioSubscriptions.TryGetValue(callId, out var subscriptions))
+                {
+                    result.Success = true;
+                    return result;
+                }
+
+                // Get call details
+                var call = await _callSessionRepository.GetCallSessionById(callId);
+                if (call != null)
+                {
+                    // Get the modem
+                    var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                    if (modem != null)
+                    {
+                        // Unsubscribe all handlers
+                        foreach (var sub in subscriptions)
+                        {
+                            modem.ModemManager.OnAudioDataReceived -= sub.Handler;
+                            sub.Subject.OnCompleted();
+                        }
+                    }
+                }
+
+                // Remove from dictionary
+                _audioSubscriptions.Remove(callId);
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error unsubscribing from call audio");
+                result.Code = "UnsubscribeFromCallAudio:1";
+                result.Message = "Error unsubscribing from call audio";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult> SendAudioToCall(string callId, byte[] audioData)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                // Get call details
+                var call = await _callSessionRepository.GetCallSessionById(callId);
+                if (call == null)
+                {
+                    result.Code = "SendAudioToCall:1";
+                    result.Message = "Call not found";
+                    return result;
+                }
+
+                // Check if call is active
+                if (call.Status != CallStatusEnum.InProgress)
+                {
+                    result.Code = "SendAudioToCall:2";
+                    result.Message = "Call is not active";
+                    return result;
+                }
+
+                // Get the modem
+                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                if (modem == null)
+                {
+                    result.Code = "SendAudioToCall:3";
+                    result.Message = "Modem not found";
+                    return result;
+                }
+
+                // Validate Audio Data and Convert
+
+                // Send audio data to modem
+                var sent = await modem.ModemManager.SendAudioData(audioData);
+                if (!sent)
+                {
+                    result.Code = "SendAudioToCall:4";
+                    result.Message = "Failed to send audio data";
+                    return result;
+                }
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error sending audio to call");
+                result.Code = "SendAudioToCall:5";
+                result.Message = "Error sending audio to call";
                 return result;
             }
         }
@@ -435,6 +668,60 @@ namespace IqraInfrastructure.Managers.Phone
                 _logger.LogError(ex, "Error sending DTMF");
                 result.Code = "SendDtmf:5";
                 result.Message = "Error sending DTMF";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult> MuteCall(string callId, bool mute)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                // Get call details
+                var call = await _callSessionRepository.GetCallSessionById(callId);
+                if (call == null)
+                {
+                    result.Code = "MuteCall:1";
+                    result.Message = "Call not found";
+                    return result;
+                }
+
+                // Check if call is active
+                if (call.Status != CallStatusEnum.InProgress)
+                {
+                    result.Code = "MuteCall:2";
+                    result.Message = "Call is not active";
+                    return result;
+                }
+
+                // Get the modem
+                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                if (modem == null)
+                {
+                    result.Code = "MuteCall:3";
+                    result.Message = "Modem not found";
+                    return result;
+                }
+
+                // Set audio volume to 0 (mute) or 90 (unmute)
+                int volume = mute ? 0 : 90;
+                var success = await modem.ModemManager.SetAudioVolume(volume);
+                if (!success)
+                {
+                    result.Code = "MuteCall:4";
+                    result.Message = "Failed to mute/unmute call";
+                    return result;
+                }
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error muting/unmuting call");
+                result.Code = "MuteCall:5";
+                result.Message = "Error muting/unmuting call";
                 return result;
             }
         }

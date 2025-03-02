@@ -13,8 +13,11 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         private readonly CancellationTokenSource _cts;
         private Task? _callMonitorTask;
         private bool _disposed;
+        private CancellationTokenSource _currentCallCts;
 
         private string? _currentIncomingNumber;
+        private string? _currentOutgoingNumber;
+
         private DateTime? _ringStartTime;
         private bool _callAnswered;
 
@@ -25,8 +28,8 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         public event EventHandler<CallEventArgs>? OnCallEnded;
 
         // Properties
-        public bool IsInCall => _stateManager.IsInCall;
         public bool IsIncomingCall => _currentIncomingNumber != null && !_callAnswered;
+        public bool IsDialingCall => _currentOutgoingNumber != null && !_callAnswered;
 
         public Simcom7600CallManager(
             ModemLogger logger,
@@ -65,6 +68,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                     {
                         bool foundActiveCall = false;
                         bool foundIncomingCall = false;
+                        bool foundDialingCall = false;
                         string? incomingNumber = null;
 
                         foreach (var line in result.response)
@@ -81,10 +85,55 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                         int.TryParse(parts[2].Trim(), out int status))
                                     {
                                         // Extract phone number if present and not empty
-                                        string phoneNumber = "unknown";
+                                        string? phoneNumber = null;
                                         if (parts.Length >= 6 && parts[5].Contains("\""))
                                         {
                                             phoneNumber = parts[5].Trim('"', ' ');
+                                        }
+
+                                        if (string.IsNullOrWhiteSpace(phoneNumber)) continue;
+
+                                        // Outgoing call processing
+                                        if (direction == 0) // MO = Mobile Originated (outgoing)
+                                        {
+                                            if (status == 2) // dialing
+                                            {
+                                                foundDialingCall = true;
+                                                if (_currentOutgoingNumber == null)
+                                                {
+                                                    // Detected a new outgoing call
+                                                    _currentOutgoingNumber = phoneNumber;
+                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                        $"Detected outgoing call to {phoneNumber}");
+                                                }
+                                            }
+                                            else if (status == 3) // alerting/ringing
+                                            {
+                                                foundDialingCall = true; // Still consider it "dialing" from our perspective
+                                                if (_currentOutgoingNumber != null)
+                                                {
+                                                    // Call is now ringing on recipient's end
+                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                        $"Call to {_currentOutgoingNumber} is ringing");
+                                                }
+                                            }
+                                            else if (status == 0) // active
+                                            {
+                                                foundActiveCall = true;
+                                                if (_currentOutgoingNumber != null && !_callAnswered)
+                                                {
+                                                    // Outgoing call was answered
+                                                    _callAnswered = true;
+                                                    OnCallAnswered?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Active));
+                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                        $"Call to {_currentOutgoingNumber} was answered");
+
+                                                    // Enable audio for the call
+                                                    _currentCallCts = new CancellationTokenSource();
+                                                    await _audioProcessor.EnableAudio();
+                                                    _audioProcessor.StartAudioProcessing(_currentCallCts);
+                                                }
+                                            }
                                         }
 
                                         // Check for incoming call (MT + incoming or waiting)
@@ -94,15 +143,15 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                             incomingNumber = phoneNumber;
                                         }
 
-                                        // Check for active call (any active state including dialing, alerting)
-                                        if (status == 0 || status == 1 || status == 2 || status == 3)
+                                        // Already active call detection
+                                        if (status == 0 || status == 1)
                                         {
                                             foundActiveCall = true;
                                             // If this was our incoming call, mark it as answered
                                             if (_currentIncomingNumber != null && !_callAnswered)
                                             {
                                                 _callAnswered = true;
-                                                OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber));
+                                                OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Active));
                                                 await _logger.LogEvent(ModemLogTypeEnum.Information,
                                                     $"Call from {_currentIncomingNumber} was answered");
                                             }
@@ -115,7 +164,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                                             if (_stateManager.IsInCall)
                                             {
                                                 string number = _currentIncomingNumber ?? phoneNumber;
-                                                OnCallEnded?.Invoke(this, new CallEventArgs(number));
+                                                OnCallEnded?.Invoke(this, new CallEventArgs(number, ModemCallStateEnum.Ended));
                                                 await _logger.LogEvent(ModemLogTypeEnum.Information,
                                                     $"Call with {number} ended");
 
@@ -131,15 +180,16 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         // Update the state manager
                         if (foundActiveCall && !_stateManager.IsInCall)
                         {
-                            _stateManager.SetCallState(true);
+                            _stateManager.SetInCallState(true);
                         }
-                        else if (!foundActiveCall && _stateManager.IsInCall)
+
+                        if (!foundActiveCall && !foundDialingCall && !foundIncomingCall && _stateManager.IsInCall)
                         {
                             await ResetCallState();
                         }
 
                         // Process new incoming call
-                        if (foundIncomingCall && incomingNumber != null)
+                        if (foundIncomingCall && incomingNumber != null && _currentIncomingNumber != incomingNumber)
                         {
                             await ProcessIncomingCall(incomingNumber);
                         }
@@ -148,7 +198,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         if (!foundIncomingCall && _currentIncomingNumber != null && !_callAnswered)
                         {
                             // Call is no longer ringing and wasn't answered
-                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber));
+                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed));
                             await _logger.LogEvent(ModemLogTypeEnum.Information,
                                 $"Missed call from {_currentIncomingNumber}");
 
@@ -156,16 +206,31 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                             _currentIncomingNumber = null;
                             _ringStartTime = null;
                         }
+
+                        // Check if outgoing call was unsuccessful
+                        if (!foundDialingCall && !foundActiveCall && _currentOutgoingNumber != null && !_callAnswered)
+                        {
+                            // Call is no longer dialing and wasn't answered - it failed or was canceled
+                            OnCallEnded?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Failed));
+                            await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                $"Call to {_currentOutgoingNumber} was unsuccessful");
+
+                            // Reset outgoing call state
+                            _currentOutgoingNumber = null;
+                            _ringStartTime = null;
+                        }
                     }
 
-                    // Check for ring timeout (optional)
-                    if (_ringStartTime.HasValue && !_callAnswered)
+                    // Check for ring/dialing timeout
+                    if (_ringStartTime.HasValue)
                     {
                         TimeSpan ringDuration = DateTime.Now - _ringStartTime.Value;
-                        if (ringDuration.TotalSeconds > 60) // Assuming 1 minute ring timeout
+
+                        // Check for incoming call timeout
+                        if (_currentIncomingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 60)
                         {
-                            // Call likely missed
-                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber ?? "unknown"));
+                            // Incoming call timed out
+                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed));
                             await _logger.LogEvent(ModemLogTypeEnum.Information,
                                 $"Call from {_currentIncomingNumber} timed out");
 
@@ -173,10 +238,27 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                             _currentIncomingNumber = null;
                             _ringStartTime = null;
                         }
+
+                        // Check for outgoing call timeout
+                        if (_currentOutgoingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 90)
+                        {
+                            // Outgoing call timed out
+                            OnCallEnded?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Failed));
+                            await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                $"Call to {_currentOutgoingNumber} timed out after 90 seconds");
+
+                            // Try to explicitly hang up the call
+                            await _commandProcessor.SendCommand("ATH");
+
+                            // Reset call state
+                            _currentOutgoingNumber = null;
+                            _ringStartTime = null;
+                            _stateManager.SetInCallState(false);
+                        }
                     }
 
                     // Use different intervals based on call state
-                    int delay = (_currentIncomingNumber != null || _stateManager.IsInCall) ? 1000 : 3000;
+                    int delay = (_currentIncomingNumber != null || _currentOutgoingNumber != null || _stateManager.IsInCall) ? 1000 : 3000;
                     await Task.Delay(delay, _cts.Token);
                 }
                 catch (OperationCanceledException)
@@ -201,7 +283,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                 _callAnswered = false;
 
                 // Notify about incoming call
-                OnIncomingCall?.Invoke(this, new CallEventArgs(phoneNumber));
+                OnIncomingCall?.Invoke(this, new CallEventArgs(phoneNumber, ModemCallStateEnum.Ringing));
                 await _logger.LogEvent(ModemLogTypeEnum.Information, $"Incoming call from {phoneNumber}");
             }
         }
@@ -210,17 +292,28 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             if (_stateManager.IsInCall)
             {
-                _stateManager.SetCallState(false);
+                string phoneNumber = _currentOutgoingNumber ?? _currentIncomingNumber;
+                OnCallEnded?.Invoke(this, new CallEventArgs(phoneNumber, ModemCallStateEnum.Ended));
+                _stateManager.SetInCallState(false);
+
                 await _audioProcessor.DisableAudio();
+                _audioProcessor.StopAudioProcessing();
             }
 
             _currentIncomingNumber = null;
+            _currentOutgoingNumber = null;
             _ringStartTime = null;
             _callAnswered = false;
         }
 
         public async Task<bool> MakeCall(string phoneNumber)
         {
+            if (this.IsDialingCall)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Already dialing");
+                return false;
+            }
+
             if (_stateManager.IsInCall)
             {
                 await _logger.LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Already in call");
@@ -236,13 +329,13 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             try
             {
                 // ATD command for voice call (semicolon at end for voice call)
-                var success = (await _commandProcessor.SendCommand($"ATD{phoneNumber};")).success;
+                var (success, response) = (await _commandProcessor.SendCommand($"ATD{phoneNumber};"));
                 if (success)
                 {
-                    // Enable audio for the call
-                    await _audioProcessor.EnableAudio();
+                    _currentOutgoingNumber = phoneNumber;
+                    _ringStartTime = DateTime.Now;
 
-                    _stateManager.SetCallState(true);
+                    _stateManager.SetInCallState(true);
                     await _logger.LogEvent(ModemLogTypeEnum.Information, $"Call initiated to {phoneNumber}");
                 }
                 return success;
@@ -267,13 +360,16 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                 var success = (await _commandProcessor.SendCommand("ATA")).success;
                 if (success)
                 {
+                    _currentCallCts = new CancellationTokenSource();
+
                     // Enable audio for the call
                     await _audioProcessor.EnableAudio();
+                    _audioProcessor.StartAudioProcessing(_currentCallCts);
 
                     _callAnswered = true;
-                    _stateManager.SetCallState(true);
+                    _stateManager.SetInCallState(true);
 
-                    OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber ?? "unknown"));
+                    OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Active));
                     await _logger.LogEvent(ModemLogTypeEnum.Information, "Call answered");
                 }
                 return success;
@@ -289,6 +385,11 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             try
             {
+                // Disable audio for the call
+                await _audioProcessor.DisableAudio();
+                _audioProcessor.StopAudioProcessing();
+
+                // End Call
                 var success = (await _commandProcessor.SendCommand("ATH")).success;
                 if (success)
                 {

@@ -58,10 +58,9 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        public void SetCallState(bool isInCall)
+        public void SetInCallState(bool isInCall)
         {
             IsInCall = isInCall;
-            UpdateState(isInCall ? ModemStateEnum.InCall : ModemStateEnum.Ready);
         }
 
         public void SetInitialized(bool initialized)

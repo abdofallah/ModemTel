@@ -25,6 +25,13 @@ namespace IqraPhysicalNumberApp.Middlewares
                 return;
             }
 
+            // Skip OPTIONS requests
+            if (context.Request.Method == "OPTIONS")
+            {
+                await _next(context);
+                return;
+            }
+
             // Check for API key in header
             if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKeyHeader))
             {

@@ -126,8 +126,7 @@ namespace IqraInfrastructure.Managers.Modem
                 if (!await InitializeAudio())
                 {
                     await LogEvent(ModemLogTypeEnum.Error, "Failed to initialize audio");
-                    // Don't fail initialization because of audio failure
-                    // Just log it
+                    return false;
                 }
 
                 IsInitialized = true;

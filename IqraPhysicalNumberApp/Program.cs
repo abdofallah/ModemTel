@@ -12,6 +12,7 @@ using IqraInfrastructure.Repositories.Phone;
 using IqraInfrastructure.Repositories.User;
 using IqraPhysicalNumberApp.Middlewares;
 using IqraPhysicalNumberApp.WebSockets;
+using Microsoft.OpenApi.Models;
 using Serialib_Port;
 using System.Diagnostics;
 using System.Net.WebSockets;
@@ -104,63 +105,206 @@ namespace IqraPhysicalNumberApp
             await appManager.CheckAppForUpdate();
             builder.Services.AddSingleton(appManager);
 
-            // Init User Repo And Manager
-            builder.Services.AddSingleton(new UserRepository(
+            // Init User Repo
+            UserRepository userRepository = new UserRepository(
                  MongoDatabaseConnectionString,
                  MongoDatabaseName
-            ));
-            builder.Services.AddSingleton(new UserSessionRepository(
+            );
+            builder.Services.AddSingleton<UserRepository>(userRepository);
+
+            UserSessionRepository userSessionRepository = new UserSessionRepository(
                 RedisDatabaseConnectionString
-            ));
+            );
+            builder.Services.AddSingleton<UserSessionRepository>(userSessionRepository);
 
             // Init Modem Repo
-            builder.Services.AddSingleton(new ModemRepository(
+            ModemRepository modemRepository = new ModemRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
-            builder.Services.AddSingleton(new ModemLogsRepository(
+            );
+            builder.Services.AddSingleton<ModemRepository>(modemRepository);
+
+            ModemLogsRepository modemLogsRepository = new ModemLogsRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
+            );
+            builder.Services.AddSingleton<ModemLogsRepository>(modemLogsRepository);
 
             // Init Phone numbers repo
-            builder.Services.AddSingleton(new PhoneNumberRepository(
+            PhoneNumberRepository phoneNumberRepository = new PhoneNumberRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
+            );
+            builder.Services.AddSingleton<PhoneNumberRepository>(phoneNumberRepository);
 
             // Init Api key repo
-            builder.Services.AddSingleton(new ApiKeyRepository(
+            ApiKeyRepository apiKeyRepository = new ApiKeyRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
+            );
+            builder.Services.AddSingleton<ApiKeyRepository>(apiKeyRepository);
 
             // Init Call Session Repo
-            builder.Services.AddSingleton(new CallSessionRepository(
+            CallSessionRepository callSessionRepository = new CallSessionRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
+            );
+            builder.Services.AddSingleton<CallSessionRepository>(callSessionRepository);
 
             // Init Message Repo
-            builder.Services.AddSingleton(new MessageRepository(
+            MessageRepository messageRepository = new MessageRepository(
                 MongoDatabaseConnectionString,
                 MongoDatabaseName
-            ));
+            );
+            builder.Services.AddSingleton<MessageRepository>(messageRepository);
 
             // INIT Managers
-            builder.Services.AddSingleton<UserManager>();
-            builder.Services.AddSingleton<ModemPortsService>();
-            builder.Services.AddSingleton<ModemPortsManager>();
-            builder.Services.AddSingleton<ModemManager>();
-            builder.Services.AddSingleton<ApiKeyManager>();
-            builder.Services.AddSingleton<PhoneNumberManager>();
-            builder.Services.AddSingleton<WebhookManager>();
-            builder.Services.AddSingleton<CallManager>();
-            builder.Services.AddSingleton<MessageManager>();
+            WebhookManager webhookManager = new WebhookManager(
+                phoneNumberRepository,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<WebhookManager>>()
+            );
+            builder.Services.AddSingleton<WebhookManager>(webhookManager);
+
+            ApiKeyManager apiKeyManager = new ApiKeyManager(
+                apiKeyRepository,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ApiKeyManager>>()
+            );
+            builder.Services.AddSingleton<ApiKeyManager>(apiKeyManager);
+
+            UserManager userManager = new UserManager(
+                userSessionRepository,
+                userRepository
+            );
+            builder.Services.AddSingleton<UserManager>(userManager);
+
+            ModemPortsService modemPortsService = new ModemPortsService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
+                modemRepository,
+                modemLogsRepository
+            );
+            builder.Services.AddSingleton<ModemPortsService>(modemPortsService);
+
+            ModemPortsManager modemPortsManager = new ModemPortsManager(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsManager>>(),
+                modemPortsService
+            );
+            builder.Services.AddSingleton<ModemPortsManager>(modemPortsManager);
+
+            PhoneNumberManager phoneNumberManager = new PhoneNumberManager(
+                phoneNumberRepository,
+                modemPortsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PhoneNumberManager>>()
+            );
+            builder.Services.AddSingleton<PhoneNumberManager>(phoneNumberManager);
+
+            CallManager callManager = new CallManager(
+                callSessionRepository,
+                phoneNumberManager,
+                modemPortsManager,
+                webhookManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<IConfiguration>(),
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>()
+            );
+            builder.Services.AddSingleton<CallManager>(callManager);
+
+            MessageManager messageManager = new MessageManager(
+                messageRepository,
+                phoneNumberManager,
+                modemPortsManager,
+                webhookManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<MessageManager>>()
+            );
+            builder.Services.AddSingleton<MessageManager>(messageManager);
+
+            ModemManager modemManager = new ModemManager(
+                modemRepository,
+                modemLogsRepository,
+                modemPortsManager,
+                phoneNumberManager
+            );
+            builder.Services.AddSingleton<ModemManager>(modemManager);
+
+            // Resolve Circular Dependencies
+            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager);
+
+            // Init Websocket Handler
+            builder.Services.AddSingleton<CallMediaWebSocketHandler>();
+
+            // Init Swagger for API
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen(c =>
+            {
+                c.SwaggerDoc("v1", new OpenApiInfo
+                {
+                    Title = "Iqra Physical Number API",
+                    Version = "v1",
+                    Description = "API for making calls and sending messages",
+                });
+
+                // Add API key authorization
+                c.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
+                {
+                    Description = "API key needed to access the endpoints. X-API-Key: YOUR_API_KEY",
+                    In = ParameterLocation.Header,
+                    Name = "X-API-Key",
+                    Type = SecuritySchemeType.ApiKey
+                });
+
+                c.AddSecurityRequirement(new OpenApiSecurityRequirement
+                {
+                    {
+                        new OpenApiSecurityScheme
+                        {
+                            Reference = new OpenApiReference
+                            {
+                                Type = ReferenceType.SecurityScheme,
+                                Id = "ApiKey"
+                            }
+                        },
+                        new string[] { }
+                    }
+                });
+
+                // Set XML comments path
+                var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+                var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+                if (File.Exists(xmlPath))
+                {
+                    c.IncludeXmlComments(xmlPath);
+                }
+
+                // Group endpoints by controller
+                c.TagActionsBy(api => new[] { api.GroupName ?? api.ActionDescriptor.RouteValues["controller"] });
+            });
+
+            // CORS Management
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowAnyDebug", builder =>
+                {
+                    builder
+                        .SetIsOriginAllowed(_ => true)
+                        .AllowAnyMethod()
+                        .AllowAnyHeader()
+                        .AllowCredentials();
+                });
+            });
+
+            // Start Ports Service
+            var modemScanTask = Task.Run(async () =>
+            {
+                await Task.Delay(5000);
+                modemPortsManager.StartAsync(new CancellationTokenSource());
+            });
         }
 
         private static async Task InitalizeApp(WebApplication app)
         {
+            // CORS Enable
+            #if DEBUG
+                app.UseCors("AllowAnyDebug");
+            #endif
+
             // Init API Middleware
             app.UseMiddleware<ApiKeyAuthMiddleware>();
 
@@ -204,7 +348,19 @@ namespace IqraPhysicalNumberApp
                     await next();
                 }
             });
-        }
 
+            // Enable Swagger in all environments
+            app.UseSwagger();
+            app.UseSwaggerUI(c =>
+            {
+                c.SwaggerEndpoint("/swagger/v1/swagger.json", "Phone System API v1");
+                c.RoutePrefix = "api/docs";
+
+                if (!app.Environment.IsDevelopment())
+                {
+                    c.ConfigObject.AdditionalItems.Add("persistAuthorization", "true");
+                }
+            });
+        }
     }
 }

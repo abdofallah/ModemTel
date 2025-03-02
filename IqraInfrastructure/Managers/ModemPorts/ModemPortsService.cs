@@ -2,6 +2,7 @@
 using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.ModemPorts;
 using IqraInfrastructure.Managers.Modem;
+using IqraInfrastructure.Managers.Phone;
 using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Linq;
@@ -18,8 +19,15 @@ namespace IqraInfrastructure.Managers.ModemPorts
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly SerialPortInfo _portInfo;
         private Dictionary<string, ModemPortInfo<Simcom7600Manager>> _detectedModems;
+        private PhoneNumberManager _phoneNumberManager;
+        private CallManager _callManager;
+        private MessageManager _messageManager;
 
-        public ModemPortsService(ILogger<ModemPortsService> logger, ModemRepository modemRepository, ModemLogsRepository modemLogsRepository)
+        public ModemPortsService(
+            ILogger<ModemPortsService> logger,
+            ModemRepository modemRepository,
+            ModemLogsRepository modemLogsRepository
+        )
         {
             _logger = logger;
             _modemRepository = modemRepository;
@@ -38,6 +46,13 @@ namespace IqraInfrastructure.Managers.ModemPorts
         }
 
         public IReadOnlyDictionary<string, ModemPortInfo<Simcom7600Manager>> DetectedModems => _detectedModems;
+
+        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager)
+        {
+            _phoneNumberManager = phoneNumberManager;
+            _callManager = callManager;
+            _messageManager = messageManager;
+        }
 
         public async Task ScanForModems()
         {
@@ -102,6 +117,8 @@ namespace IqraInfrastructure.Managers.ModemPorts
                         }
 
                         currentDetectedList.Add(modemInfo.IMEI, modemInfo);
+
+                        RegisterModemEvents(modemInfo);
 
                         await modemInfo.ModemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initalized and ready!");
                     }
@@ -212,6 +229,56 @@ namespace IqraInfrastructure.Managers.ModemPorts
                 }
                 return null;
             }
+        }
+
+        private void RegisterModemEvents(ModemPortInfo<Simcom7600Manager> modem)
+        {
+            if (modem == null || modem.ModemManager == null)
+                return;
+
+            // Incoming call events
+            modem.ModemManager.OnIncomingCall += async (sender, args) =>
+            {
+                _logger.LogInformation($"Incoming call from {args.PhoneNumber} to modem {modem.IMEI}");
+
+                // Get the phone number associated with this modem
+                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modem.IMEI);
+                if (phoneNumber == null)
+                {
+                    _logger.LogWarning($"Incoming call received but no phone number is associated with modem {modem.IMEI}");
+                    return;
+                }
+
+                await _callManager.HandleIncomingCall(modem.IMEI, args.PhoneNumber);
+            };
+
+            // Call answered events
+            modem.ModemManager.OnCallAnswered += async (sender, args) =>
+            {
+                _logger.LogInformation($"Call answered on modem {modem.IMEI}");
+                await _callManager.HandleCallAnswered(modem.IMEI);
+            };
+
+            // Call ended events
+            modem.ModemManager.OnCallEnded += async (sender, args) =>
+            {
+                _logger.LogInformation($"Call ended on modem {modem.IMEI}");
+                await _callManager.HandleCallEnded(modem.IMEI);
+            };
+
+            // Call missed events
+            modem.ModemManager.OnCallMissed += async (sender, args) =>
+            {
+                _logger.LogInformation($"Call missed from {args.PhoneNumber} on modem {modem.IMEI}");
+                await _callManager.HandleCallMissed(modem.IMEI, args.PhoneNumber);
+            };
+
+            // Incoming message events
+            modem.ModemManager.OnIncomingMessage += async (sender, args) =>
+            {
+                _logger.LogInformation($"Incoming message from {args.PhoneNumber} to modem {modem.IMEI}");
+                await _messageManager.HandleIncomingMessage(modem.IMEI, args.PhoneNumber, args.Message);
+            };
         }
 
         private List<(string parentPort, string AudioPort, string ATPort)> FindSimcomPorts(IReadOnlyList<PortInfo> ports)

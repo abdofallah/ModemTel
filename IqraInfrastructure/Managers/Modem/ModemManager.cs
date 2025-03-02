@@ -16,6 +16,21 @@ namespace IqraInfrastructure.Managers.Modem
         private readonly ModemPortsManager _modemPortsManager;
         private readonly PhoneNumberManager _phoneNumberManager;
 
+        private readonly List<string> NotAllowedATCommands = new List<string>()
+        {
+            "ATE",
+            //"AT+CUSD",
+            "ATD",
+            //"ATH",
+            "ATA",
+            "AT+CMGF",
+            "AT+CMGS",
+            "AT+CMGL",
+            "AT+CMGD",
+            "AT+CSCS",
+            "AT+CPIN"
+        };
+
         public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager, PhoneNumberManager phoneNumberManager)
         {
             _modemRepository = modemRepository;
@@ -165,21 +180,6 @@ namespace IqraInfrastructure.Managers.Modem
                 return result;
             }
         }
-
-        private readonly List<string> NotAllowedATCommands = new List<string>()
-        {
-            "ATE",
-            //"AT+CUSD",
-            "ATD",
-            //"ATH",
-            "ATA",
-            "AT+CMGF",
-            "AT+CMGS",
-            "AT+CMGL",
-            "AT+CMGD",
-            "AT+CSCS",
-            "AT+CPIN"
-        };
 
         public async Task<FunctionReturnResult<List<string>?>> SendModemCommand(string imei, ModemCommandRequestModel request)
         {
