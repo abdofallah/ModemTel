@@ -3,14 +3,16 @@ using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.Modem.Manager;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
-using Serialib_Port;
 using Microsoft.Extensions.Logging;
+using RJCP.IO.Ports;
+using System.Text;
+using MongoDB.Driver;
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
 {
     public class Simcom7600CommandProcessor : IDisposable
     {
-        private readonly SerialPort _serialPort;
+        private readonly SerialPortStream _serialPort;
         private ILogger _systemLogger;
         private ModemLogger? _modemLogger;
         private readonly ModemSettings _settings;
@@ -19,7 +21,6 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         private readonly CancellationTokenSource _cts;
         private Task? _processingTask;
         private bool _disposed;
-        private bool _isPortOpen;
         private bool _isProcessingTransaction;
 
         // Events
@@ -30,7 +31,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
 
         // Properties
-        public bool IsPortOpen => _isPortOpen && _serialPort.IsOpen;
+        public bool IsPortOpen => _serialPort.IsOpen;
 
         public Simcom7600CommandProcessor(
         ILogger systemLogger,
@@ -38,7 +39,19 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             _systemLogger = systemLogger;
             _settings = settings;
-            _serialPort = new SerialPort();
+            
+            _serialPort = new SerialPortStream();
+            _serialPort.PortName = _settings.AtPort;
+            _serialPort.BaudRate = 115200;
+            _serialPort.Parity = Parity.None;
+            _serialPort.DataBits = 8;
+            _serialPort.StopBits = StopBits.One;
+            _serialPort.Handshake = Handshake.None;
+            _serialPort.ReadBufferSize = settings.AudioReadBufferSize;
+            _serialPort.WriteBufferSize = settings.AudioWriteBufferSize;
+            _serialPort.ReadTimeout = settings.CommandTimeoutMs;
+            _serialPort.WriteTimeout = settings.CommandTimeoutMs;
+
             _commandQueue = new ConcurrentQueue<ModemATCommandData>();
             _transactionQueue = new ConcurrentQueue<ModemCommandTransaction>();
             _cts = new CancellationTokenSource();
@@ -49,20 +62,28 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             _modemLogger = modemLogger;
         }
 
-        public bool OpenPort()
+        public async Task<bool> OpenPort()
         {
             if (IsPortOpen) return true;
 
-            _isPortOpen = _serialPort.Open(_settings.AtPort, (uint)_settings.SerialBaudRate);
-            return _isPortOpen;
+            try
+            {
+                _serialPort.Open();
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Error opening audio port: {ex.Message}");
+                return false;
+            }
         }
 
         public void ClosePort()
         {
-            if (_isPortOpen)
+            if (IsPortOpen)
             {
                 _serialPort.Close();
-                _isPortOpen = false;
             }
         }
 
@@ -103,12 +124,48 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        public bool WriteToSerialPort(string data)
+        public async Task<bool> WriteToSerialPort(string data)
         {
             if (!IsPortOpen)
                 return false;
 
-            return _serialPort.WriteString(data) > 0;
+            Byte[] commandBuffer = Encoding.UTF8.GetBytes(data + Environment.NewLine);
+
+            try
+            {
+                await _serialPort.WriteAsync(commandBuffer, 0, commandBuffer.Length, _cts.Token);
+
+                return true;
+            }
+            catch // todo
+            {
+                return false;
+            }
+        }
+
+        public async Task<string?> ReadFromSerialPort(int timeout = 1000)
+        {
+            _serialPort.ReadTimeout = timeout;
+
+            int buffSize = _serialPort.ReadBufferSize;
+            Byte[] buffer = new Byte[buffSize];
+            int commandResultBytes = 0;
+
+            try
+            {
+                commandResultBytes = await _serialPort.ReadAsync(buffer, CancellationToken.None);
+            }
+            catch // todo
+            {
+                return "NATIVERROR";
+            }
+
+            if (commandResultBytes > 0)
+            {
+                return Encoding.Default.GetString(buffer, 0, commandResultBytes);
+            }
+
+            return null;
         }
 
         public async Task<(bool success, List<string> response)> SendCommand(
@@ -249,208 +306,90 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                _serialPort.FlushReceiver();
-                _serialPort.WriteString(command.Command + "\r\n");
-
-                if (command.IsMultiLine)
+                await _serialPort.FlushAsync();
+                if (!(await WriteToSerialPort(command.Command)))
                 {
-                    string? firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                    return (success, responseLines);
+                }
+                await Task.Delay(150);
 
-                    // Check for unsolicited responses
-                    if (!string.IsNullOrEmpty(firstLine))
+                // Read the entire response at once
+                string? fullResponse = await ReadFromSerialPort(command.Timeout);
+
+                if (string.IsNullOrEmpty(fullResponse))
+                {
+                    await LogEvent(
+                        ModemLogTypeEnum.Error,
+                        "No response received from modem",
+                        command);
+                    return (success, responseLines);
+                }
+
+                // Check for native errors immediately
+                if (fullResponse.Contains("NATIVERROR"))
+                {
+                    await LogEvent(
+                        ModemLogTypeEnum.Error,
+                        $"Command failed with native error: {fullResponse}",
+                        command);
+
+                    this.ClosePort();
+                    await Task.Delay(1000);
+                    this.OpenPort();
+
+                    return (success, responseLines);
+                }
+
+                // Split the response into lines, handling different line ending formats
+                string[] lines = fullResponse.Split(new[] { "\r\n", "\n\r", "\n", "\r" }, StringSplitOptions.None)
+                    .Where(line => !string.IsNullOrWhiteSpace(line))
+                    .ToArray();
+
+                // Process each line
+                foreach (string line in lines)
+                {
+                    string trimmedLine = line.Trim();
+
+                    // Skip the command echo
+                    if (trimmedLine.Contains(command.Command))
+                        continue;
+
+                    // Skip unsolicited responses
+                    if (await CheckForUnsolicitedResponse(trimmedLine))
+                        continue;
+
+                    // Check for completion status
+                    if (trimmedLine.Contains("OK") || trimmedLine.Contains("READY"))
                     {
-                        await CheckForUnsolicitedResponse(firstLine);
-                    }
-
-                    if (firstLine.Contains("NATIVERROR"))
-                    {
-                        await LogEvent(
-                            ModemLogTypeEnum.Error,
-                            $"Command failed: {string.Join("\n", responseLines)}",
-                            command);
-
-                        this.ClosePort();
-                        await Task.Delay(1000);
-                        this.OpenPort();
-
-                        return (success, responseLines);
-                    }
-
-                    // Check if the first line is the echo
-                    if (firstLine.Contains(command.Command))
-                    {
-                        // Skip the echo line and start reading response
-                        firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
-
-                        if (!string.IsNullOrEmpty(firstLine))
-                        {
-                            await CheckForUnsolicitedResponse(firstLine);
-                        }
-
-                        if (firstLine.Contains("NATIVERROR"))
-                        {
-                            await LogEvent(
-                                ModemLogTypeEnum.Error,
-                                $"Command failed: {string.Join("\n", responseLines)}",
-                                command);
-
-                            this.ClosePort();
-                            await Task.Delay(1000);
-                            this.OpenPort();
-
-                            return (success, responseLines);
-                        }
-                    }
-
-                    // Add first line if it's not empty and not an unsolicited response
-                    if (!string.IsNullOrWhiteSpace(firstLine) && !IsUnsolicitedResponse(firstLine))
-                    {
-                        responseLines.Add(firstLine.Trim());
-                    }
-
-                    if (firstLine.Contains("OK") || firstLine.Contains("READY"))
-                    {
-                        await LogEvent(
-                            ModemLogTypeEnum.ATResponse,
-                            string.Join("\n", responseLines),
-                            command);
-
                         success = true;
-                        return (success, responseLines);
+                        responseLines.Add(trimmedLine);
+                        continue;
                     }
 
-                    if (firstLine.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
+                    // Check for error status
+                    if (trimmedLine.Contains("ERROR") || trimmedLine.Contains("NO CARRIER"))
                     {
-                        await LogEvent(
-                            ModemLogTypeEnum.Error,
-                            $"Command failed: {string.Join("\n", responseLines)}",
-                            command);
-
-                        return (success, responseLines);
+                        success = false;
+                        responseLines.Add(trimmedLine);
+                        break;
                     }
 
-                    // Keep reading until we get "OK" or "ERROR"
-                    while (true)
-                    {
-                        var line = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                    responseLines.Add(trimmedLine);
+                }
 
-                        if (string.IsNullOrWhiteSpace(line))
-                            continue;
-
-                        if (line.Contains("NATIVERROR"))
-                        {
-                            await LogEvent(
-                                ModemLogTypeEnum.Error,
-                                $"Command failed: {string.Join("\n", responseLines)}",
-                                command);
-
-                            this.ClosePort();
-                            await Task.Delay(1000);
-                            this.OpenPort();
-
-                            return (success, responseLines);
-                        }
-
-                        // Check for unsolicited responses
-                        await CheckForUnsolicitedResponse(line);
-
-                        line = line.Trim();
-                        if (line.Contains("OK") || line.Contains("READY"))
-                        {
-                            await LogEvent(
-                                ModemLogTypeEnum.ATResponse,
-                                string.Join("\n", responseLines),
-                                command);
-
-                            success = true;
-                            return (success, responseLines);
-                        }
-                        else if (line.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
-                        {
-                            await LogEvent(
-                                ModemLogTypeEnum.Error,
-                                $"Command failed: {string.Join("\n", responseLines)}",
-                                command);
-
-                            return (success, responseLines);
-                        }
-
-                        // Only add the line if it's not an unsolicited response
-                        if (!IsUnsolicitedResponse(line))
-                        {
-                            responseLines.Add(line);
-                        }
-                    }
+                if (success)
+                {
+                    await LogEvent(
+                        ModemLogTypeEnum.ATResponse,
+                        string.Join("\n", responseLines),
+                        command);
                 }
                 else
                 {
-                    var response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
-
-                    // Check for unsolicited responses
-                    if (!string.IsNullOrEmpty(response))
-                    {
-                        await CheckForUnsolicitedResponse(response);
-                    }
-
-                    if (response.Contains("NATIVERROR"))
-                    {
-                        await LogEvent(
-                            ModemLogTypeEnum.Error,
-                            $"Command failed: {string.Join("\n", responseLines)}",
-                            command);
-
-                        this.ClosePort();
-                        await Task.Delay(1000);
-                        this.OpenPort();
-
-                        return (success, responseLines);
-                    }
-
-                    if (response.Contains(command.Command))
-                    {
-                        response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
-
-                        if (!string.IsNullOrEmpty(response))
-                        {
-                            await CheckForUnsolicitedResponse(response);
-                        }
-
-                        if (response.Contains("NATIVERROR"))
-                        {
-                            await LogEvent(
-                                ModemLogTypeEnum.Error,
-                                $"Command failed: {string.Join("\n", responseLines)}",
-                                command);
-
-                            this.ClosePort();
-                            await Task.Delay(1000);
-                            this.OpenPort();
-
-                            return (success, responseLines);
-                        }
-
-                        success = response.Contains("OK") || response.Contains("READY");
-                    }
-                    else
-                    {
-                        success = response.Contains("OK") || response.Contains("READY");
-                    }
-
-
-                    if (!success)
-                    {
-                        await LogEvent(
-                            ModemLogTypeEnum.Error,
-                            $"Command failed: {string.Join("\n", responseLines)}",
-                            command);
-                    }
-                    else
-                    {
-                        await LogEvent(
-                            ModemLogTypeEnum.ATResponse,
-                            string.Join("\n", responseLines),
-                            command);
-                    }
+                    await LogEvent(
+                        ModemLogTypeEnum.Error,
+                        $"Command failed: {string.Join("\n", responseLines)}",
+                        command);
                 }
             }
             catch (Exception ex)
@@ -475,11 +414,14 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             {
                 tries++;
 
-                string? response = _serialPort.ReadString('\n', 1024, 100);
+                string? response = await ReadFromSerialPort(100);
                 if (string.IsNullOrWhiteSpace(response))
                 {
-                    _serialPort.WriteString("AT\r\n");
-                    response = _serialPort.ReadString('\n', 1024, 500);
+                    if (!(await WriteToSerialPort("AT")))
+                    {
+                        break;
+                    }
+                    response = await ReadFromSerialPort(500);
 
                     if (string.IsNullOrWhiteSpace(response))
                         continue;
@@ -493,7 +435,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                     }
 
                     if (response.Contains("AT"))
-                        response = _serialPort.ReadString('\n', 1024, 500);
+                        response = await ReadFromSerialPort(500);
 
                     if (string.IsNullOrWhiteSpace(response))
                         continue;

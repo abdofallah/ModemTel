@@ -465,10 +465,10 @@ namespace IqraInfrastructure.Managers.Phone
 
                 // Send audio data to modem
                 var sent = await modem.ModemManager.SendAudioData(audioData);
-                if (!sent)
+                if (!sent.Success)
                 {
-                    result.Code = "SendAudioToCall:4";
-                    result.Message = "Failed to send audio data";
+                    result.Code = "SendAudioToCall:" + sent.Code;
+                    result.Message = sent.Message;
                     return result;
                 }
 
@@ -784,7 +784,7 @@ namespace IqraInfrastructure.Managers.Phone
             }
         }
 
-        public async Task HandleIncomingCall(string modemImei, string phoneNumber)
+        public async Task<string?> HandleIncomingCall(string modemImei, string phoneNumber)
         {
             try
             {
@@ -793,7 +793,7 @@ namespace IqraInfrastructure.Managers.Phone
                 if (activeCall != null)
                 {
                     _logger.LogWarning($"Received incoming call notification but modem {modemImei} already has an active call");
-                    return;
+                    return null;
                 }
 
                 // Get the phone number associated with this modem
@@ -801,7 +801,7 @@ namespace IqraInfrastructure.Managers.Phone
                 if (phoneNumberData == null)
                 {
                     _logger.LogWarning($"Received incoming call but no phone number is associated with modem {modemImei}");
-                    return;
+                    return null;
                 }
 
                 // Create call session record
@@ -825,7 +825,7 @@ namespace IqraInfrastructure.Managers.Phone
                 if (!inserted)
                 {
                     _logger.LogError($"Failed to create call session for incoming call from {phoneNumber}");
-                    return;
+                    return null;
                 }
 
                 // Send webhook notification
@@ -838,11 +838,15 @@ namespace IqraInfrastructure.Managers.Phone
                     callSession.MediaAuthToken);
 
                 _logger.LogInformation($"Processed incoming call from {phoneNumber} to modem {modemImei}");
+
+                return callSession.Id;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error handling incoming call from {phoneNumber} to modem {modemImei}");
             }
+
+            return null;
         }
 
         public async Task HandleCallAnswered(string modemImei)

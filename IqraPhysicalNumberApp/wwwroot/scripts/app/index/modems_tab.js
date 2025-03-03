@@ -460,10 +460,11 @@ function loadModemLogs() {
 		error: (error) => {
 			AlertManager.createAlert({
 				type: "danger",
-				message: "Error occurred while loading logs. Check console logs for details.",
+				message: "Error occurred while loading logs. Auto-refresh logs disabled. Check console logs for details.",
 				timeout: 6000,
 			});
 			console.error("Error loading logs:", error);
+			stopConsoleRefresh();
 		},
 	});
 }

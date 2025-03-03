@@ -28,7 +28,7 @@ namespace Serialib_Port
             char finalChar, uint maxNbBytes, uint timeOut_ms);
 
         [DllImport(SerialNativeLibrary.LibraryName)]
-        public static extern int WriteBytes(IntPtr handle, byte[] buffer, uint nbBytes);
+        public static extern int WriteBytes(IntPtr handle, byte[] buffer, uint nbBytes, uint timeOut_ms);
 
         [DllImport(SerialNativeLibrary.LibraryName)]
         public static extern int ReadBytes(IntPtr handle, byte[] buffer,

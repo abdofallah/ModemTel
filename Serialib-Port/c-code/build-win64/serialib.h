@@ -158,7 +158,8 @@ public:
 
 
     // Write an array of bytes
-    int     writeBytes  (const void *Buffer, const unsigned int NbBytes);
+    int     writeBytes  (const void* Buffer, const unsigned int NbBytes, const unsigned int timeOut_ms = 0);
+
 
     // Read an array of byte (with timeout)
     int     readBytes   (void *buffer,unsigned int maxNbBytes,const unsigned int timeOut_ms=0, unsigned int sleepDuration_us=100);

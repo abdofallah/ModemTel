@@ -97,72 +97,21 @@
         .call-status.ended {
             background-color: #f8d7da;
         }
-        .audio-player {
-            margin-top: 15px;
-            padding: 15px;
-            background-color: #f8f9fa;
-            border-radius: 8px;
-        }
-        
-        .audio-controls {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        
-        .playback-info {
-            text-align: center;
-            font-family: monospace;
-            font-size: 14px;
-        }
-        
-        .timeline-container {
-            width: 100%;
-        }
-        
-        #audioTimeline {
-            width: 100%;
-            margin: 5px 0;
-        }
-        
-        .volume-control {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-top: 10px;
-        }
-        
-        .volume-control input {
-            flex: 1;
-        }
-        
-        .audio-send-controls {
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #ddd;
-        }
-        
-        .audio-send-controls .status {
-            margin-top: 10px;
-            font-style: italic;
-            color: #666;
-        }
-        
-        .file-type-selector {
-            display: flex;
-            gap: 10px;
+        .file-input-container {
             margin-bottom: 15px;
         }
-        
-        .file-type-selector label {
-            font-weight: normal;
-            display: flex;
-            align-items: center;
-            gap: 5px;
+        .progress-bar {
+            width: 100%;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+            margin-top: 10px;
         }
-        
-        .file-type-selector input[type="radio"] {
-            width: auto;
+        .progress {
+            height: 20px;
+            background-color: #4CAF50;
+            border-radius: 4px;
+            width: 0%;
+            transition: width 0.3s;
         }
     </style>
 </head>
@@ -227,80 +176,39 @@
     </div>
 
     <div class="card">
-        <h2>Audio File Player</h2>
-        <div class="file-type-selector">
-            <label>
-                <input type="radio" name="fileType" value="mp3" checked> 
-                MP3 File
-            </label>
-            <label>
-                <input type="radio" name="fileType" value="raw"> 
-                RAW PCM File (16kHz, 16-bit, mono)
-            </label>
+        <h2>Audio Input File</h2>
+        <div class="form-group">
+            <label for="rawAudioFile">Upload 16kHz PCM Mono RAW Audio File</label>
+            <input type="file" id="rawAudioFile" accept=".raw">
         </div>
         <div class="form-group">
-            <label for="audioFileInput">Upload Audio File</label>
-            <input type="file" id="audioFileInput" accept="audio/mp3,audio/mpeg,.raw">
+            <label>Audio File Status: <span id="audioFileStatus">No file loaded</span></label>
         </div>
-        <div class="audio-player" id="audioPlayerContainer">
-            <audio id="audioPlayer" style="display: none;"></audio>
-            <div class="audio-controls">
-                <div class="playback-info">
-                    <span id="currentTime">00:00</span> / <span id="duration">00:00</span>
-                </div>
-                <div class="timeline-container">
-                    <input type="range" id="audioTimeline" min="0" max="100" value="0" step="0.1">
-                </div>
-                <div class="button-group">
-                    <button id="playPauseBtn" disabled>Play</button>
-                    <button id="skipBackBtn" disabled>-10s</button>
-                    <button id="skipForwardBtn" disabled>+10s</button>
-                    <button id="restartBtn" disabled>Restart</button>
-                </div>
-                <div class="volume-control">
-                    <label for="volumeControl">Volume:</label>
-                    <input type="range" id="volumeControl" min="0" max="1" step="0.1" value="0.7">
-                </div>
+        <div class="form-group" id="streamingProgressContainer" style="display: none;">
+            <label>Streaming Progress:</label>
+            <div class="progress-bar">
+                <div id="streamingProgress" class="progress"></div>
             </div>
+            <div id="streamingStats">0 / 0 bytes sent</div>
         </div>
-        <div class="audio-send-controls">
-            <button id="sendAudioBtn" disabled>Send Audio to Call</button>
-            <div class="status" id="audioSendStatus">Audio will be sent to active call</div>
+        <div class="button-group">
+            <button id="loopAudioToggle" disabled>Enable Loop Mode</button>
+            <button id="testAudioFileBtn" disabled>Test Audio File</button>
         </div>
-    </div>
-
-    <div class="card">
-        <h2>Audio Controls</h2>
-        <div class="form-group">
-            <label>Microphone Status: <span id="micStatus">Not connected</span></label>
-        </div>
-        <div class="form-group">
-            <label>Speaker Status: <span id="speakerStatus">Not connected</span></label>
-        </div>
-        <div class="form-group">
-            <label for="audioLevel">Input Level</label>
-            <meter id="audioLevel" min="0" max="1" value="0" style="width: 100%;"></meter>
-        </div>
-        <button id="testAudioBtn">Test Audio Devices</button>
     </div>
 
     <script>
         // Global variables
         let activeCall = null;
         let audioWebSocket = null;
-        let mediaStream = null;
-        let audioContext = null;
-        let audioProcessor = null;
-        let audioSource = null;
-        let mediaRecorder = null;
         let callState = 'idle';
-        let audioFile = null;
-        let isAudioSending = false;
-        let audioSendInterval = null;
-        let audioChunkSize = 4096; // Size of audio chunks to send
-        let audioChunkDuration = 100; // Milliseconds between chunks
-        let isRawPcmFile = false; // Flag for RAW PCM files
-        let rawPcmData = null; // Storage for raw PCM data
+        let rawAudioData = null;
+        let audioChunkSize = 4096; // Size of each audio chunk to send (2048 samples = 4096 bytes for 16-bit)
+        let audioChunkInterval = 100; // Send interval in ms (adjust for smoothness)
+        let audioStreamingTimer = null;
+        let audioPosition = 0;
+        let audioLoopMode = false;
+        let isSendingAudio = false;
 
         // DOM elements
         const apiEndpointInput = document.getElementById('apiEndpoint');
@@ -314,25 +222,13 @@
         const callStatusDiv = document.getElementById('callStatus');
         const callLogDiv = document.getElementById('callLog');
         const dtmfButtons = document.querySelectorAll('.dtmf-btn');
-        const testAudioBtn = document.getElementById('testAudioBtn');
-        const micStatusSpan = document.getElementById('micStatus');
-        const speakerStatusSpan = document.getElementById('speakerStatus');
-        const audioLevelMeter = document.getElementById('audioLevel');
-        const fileTypeRadios = document.querySelectorAll('input[name="fileType"]');
-        
-        // DOM elements for audio player
-        const audioFileInput = document.getElementById('audioFileInput');
-        const audioPlayer = document.getElementById('audioPlayer');
-        const playPauseBtn = document.getElementById('playPauseBtn');
-        const skipBackBtn = document.getElementById('skipBackBtn');
-        const skipForwardBtn = document.getElementById('skipForwardBtn');
-        const restartBtn = document.getElementById('restartBtn');
-        const audioTimeline = document.getElementById('audioTimeline');
-        const currentTimeDisplay = document.getElementById('currentTime');
-        const durationDisplay = document.getElementById('duration');
-        const volumeControl = document.getElementById('volumeControl');
-        const sendAudioBtn = document.getElementById('sendAudioBtn');
-        const audioSendStatus = document.getElementById('audioSendStatus');
+        const rawAudioFileInput = document.getElementById('rawAudioFile');
+        const audioFileStatusSpan = document.getElementById('audioFileStatus');
+        const streamingProgressBar = document.getElementById('streamingProgress');
+        const streamingStatsDiv = document.getElementById('streamingStats');
+        const streamingProgressContainer = document.getElementById('streamingProgressContainer');
+        const loopAudioToggleBtn = document.getElementById('loopAudioToggle');
+        const testAudioFileBtn = document.getElementById('testAudioFileBtn');
 
         // Event listeners
         loadNumbersBtn.addEventListener('click', loadPhoneNumbers);
@@ -340,25 +236,12 @@
         makeCallBtn.addEventListener('click', makeCall);
         answerCallBtn.addEventListener('click', answerCall);
         hangupCallBtn.addEventListener('click', hangupCall);
-        testAudioBtn.addEventListener('click', testAudioDevices);
+        rawAudioFileInput.addEventListener('change', handleRawAudioFile);
+        loopAudioToggleBtn.addEventListener('click', toggleLoopMode);
+        testAudioFileBtn.addEventListener('click', testAudioFile);
         dtmfButtons.forEach(btn => {
             btn.addEventListener('click', () => sendDtmf(btn.dataset.digit));
         });
-        fileTypeRadios.forEach(radio => {
-            radio.addEventListener('change', () => {
-                isRawPcmFile = radio.value === 'raw';
-                updateFileInputAccept();
-            });
-        });
-
-        // Update file input accept attribute based on file type selection
-        function updateFileInputAccept() {
-            if (isRawPcmFile) {
-                audioFileInput.accept = '.raw';
-            } else {
-                audioFileInput.accept = 'audio/mp3,audio/mpeg';
-            }
-        }
 
         // Helper to log messages
         function log(message) {
@@ -384,9 +267,9 @@
             dtmfButtons.forEach(btn => {
                 btn.disabled = !dtmfEnabled;
             });
-            
-            // Update send audio button
-            sendAudioBtn.disabled = !audioFile || state !== 'in-progress';
+
+            // Show/hide streaming progress
+            streamingProgressContainer.style.display = (state === 'in-progress') ? 'block' : 'none';
         }
 
         // API Helpers
@@ -452,13 +335,109 @@
         function onPhoneNumberSelected() {
             const hasSelection = phoneNumberSelect.value !== '';
             destinationNumberInput.disabled = !hasSelection;
-            makeCallBtn.disabled = !hasSelection;
+            makeCallBtn.disabled = !hasSelection || !rawAudioData;
             
             // Reset call state if changing numbers during a call
             if (activeCall && hasSelection) {
+                stopAudioStreaming();
                 closeAudioConnection();
                 activeCall = null;
                 updateCallState('idle', 'No active call');
+            }
+        }
+
+        // Handle RAW audio file upload
+        function handleRawAudioFile(event) {
+            const file = event.target.files[0];
+            if (!file) {
+                audioFileStatusSpan.textContent = 'No file selected';
+                rawAudioData = null;
+                testAudioFileBtn.disabled = true;
+                loopAudioToggleBtn.disabled = true;
+                makeCallBtn.disabled = true;
+                return;
+            }
+
+            // Read the raw audio file
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                rawAudioData = e.target.result;
+                audioPosition = 0;
+                
+                const fileSizeKB = Math.round(rawAudioData.byteLength / 1024);
+                const durationSec = Math.round(rawAudioData.byteLength / (16000 * 2)); // 16kHz, 16-bit (2 bytes per sample)
+                
+                audioFileStatusSpan.textContent = `Loaded: ${file.name} (${fileSizeKB} KB, ~${durationSec} seconds)`;
+                
+                testAudioFileBtn.disabled = false;
+                loopAudioToggleBtn.disabled = false;
+                makeCallBtn.disabled = phoneNumberSelect.value === '';
+                
+                log(`Loaded audio file: ${file.name} (${fileSizeKB} KB, ~${durationSec} seconds)`);
+            };
+            
+            reader.onerror = function() {
+                log(`Error reading file: ${reader.error}`);
+                audioFileStatusSpan.textContent = 'Error loading file';
+                rawAudioData = null;
+                testAudioFileBtn.disabled = true;
+                loopAudioToggleBtn.disabled = true;
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Toggle loop mode for audio
+        function toggleLoopMode() {
+            audioLoopMode = !audioLoopMode;
+            loopAudioToggleBtn.textContent = audioLoopMode ? 'Disable Loop Mode' : 'Enable Loop Mode';
+            log(`Audio loop mode ${audioLoopMode ? 'enabled' : 'disabled'}`);
+        }
+
+        // Test audio file by sending some chunks to console
+        function testAudioFile() {
+            if (!rawAudioData) {
+                log('No audio file loaded');
+                return;
+            }
+            
+            log('Testing audio file...');
+            
+            // Create a small sample of the data
+            const sampleSize = Math.min(rawAudioData.byteLength, 1024); // First 1KB or less
+            const sampleData = new Uint8Array(rawAudioData, 0, sampleSize);
+            
+            // Show some bytes in the console
+            const firstBytes = Array.from(sampleData.slice(0, 20)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+            log(`Sample of audio data (first 20 bytes): ${firstBytes}`);
+            
+            // Analyze PCM values
+            const dataView = new DataView(rawAudioData);
+            let minSample = 32767;
+            let maxSample = -32768;
+            let sumSample = 0;
+            
+            const sampleCount = Math.min(1000, Math.floor(rawAudioData.byteLength / 2));
+            for (let i = 0; i < sampleCount; i++) {
+                const sample = dataView.getInt16(i * 2, true); // true = little endian
+                minSample = Math.min(minSample, sample);
+                maxSample = Math.max(maxSample, sample);
+                sumSample += Math.abs(sample);
+            }
+            
+            const avgSample = sumSample / sampleCount;
+            
+            log(`Audio analysis (first ${sampleCount} samples):`);
+            log(`- Min sample value: ${minSample}`);
+            log(`- Max sample value: ${maxSample}`);
+            log(`- Average amplitude: ${Math.round(avgSample)}`);
+            
+            if (maxSample < 1000 && minSample > -1000) {
+                log('WARNING: Audio levels appear very low. This may result in quiet audio.');
+            } else if (maxSample >= 32000 || minSample <= -32000) {
+                log('WARNING: Audio levels appear very high. There may be clipping.');
+            } else {
+                log('Audio levels appear normal.');
             }
         }
 
@@ -470,6 +449,11 @@
                 
                 if (!phoneNumberId || !destination) {
                     log('Please select a phone number and enter a destination');
+                    return;
+                }
+                
+                if (!rawAudioData) {
+                    log('Please upload a RAW audio file first');
                     return;
                 }
                 
@@ -536,13 +520,8 @@
                 log('Call ended');
                 updateCallState('ended', 'Call ended');
                 
-                // Stop audio sending if active
-                if (isAudioSending) {
-                    clearInterval(audioSendInterval);
-                    isAudioSending = false;
-                    sendAudioBtn.textContent = 'Send Audio to Call';
-                    audioSendStatus.textContent = 'Audio sending stopped';
-                }
+                // Stop audio streaming
+                stopAudioStreaming();
                 
                 // Close audio connection
                 closeAudioConnection();
@@ -597,15 +576,7 @@
                     case 'busy':
                     case 'noanswer':
                         updateCallState('ended', `Call ended: ${callData.status}`);
-                        
-                        // Stop audio sending if active
-                        if (isAudioSending) {
-                            clearInterval(audioSendInterval);
-                            isAudioSending = false;
-                            sendAudioBtn.textContent = 'Send Audio to Call';
-                            audioSendStatus.textContent = 'Audio sending stopped';
-                        }
-                        
+                        stopAudioStreaming();
                         closeAudioConnection();
                         // Reset after a short delay
                         setTimeout(() => {
@@ -648,15 +619,11 @@
                 audioWebSocket.onopen = async () => {
                     log('Audio connection established');
                     
-                    // Try to start audio capture, but continue even if it fails
-                    try {
-                        await setupAudioCapture();
-                    } catch (error) {
-                        log(`Microphone setup failed, but call will continue: ${error.message}`);
-                        // Update UI to show status
-                        micStatusSpan.textContent = 'Not available';
-                        speakerStatusSpan.textContent = 'Connected';
-                    }
+                    // Reset audio position
+                    audioPosition = 0;
+                    
+                    // Start sending audio
+                    //startAudioStreaming();
                 };
                 
                 audioWebSocket.onmessage = (event) => {
@@ -682,11 +649,77 @@
                 
                 audioWebSocket.onclose = () => {
                     log('Audio connection closed');
-                    cleanupAudioCapture();
+                    stopAudioStreaming();
                 };
             } catch (error) {
                 log(`Failed to connect to call audio: ${error.message}`);
             }
+        }
+
+        // Start streaming audio from the RAW file
+        function startAudioStreaming() {
+            if (!rawAudioData || !audioWebSocket || isSendingAudio) return;
+            
+            isSendingAudio = true;
+            log('Starting audio streaming...');
+            
+            // Reset audio position
+            audioPosition = 0;
+            
+            // Update UI
+            updateStreamingProgress();
+            
+            // Send audio data at regular intervals
+            audioStreamingTimer = setInterval(() => {
+                if (!audioWebSocket || audioWebSocket.readyState !== WebSocket.OPEN) {
+                    stopAudioStreaming();
+                    return;
+                }
+                
+                // Get next chunk of audio data
+                const chunkEnd = Math.min(audioPosition + audioChunkSize, rawAudioData.byteLength);
+                if (audioPosition >= rawAudioData.byteLength) {
+                    if (audioLoopMode) {
+                        log('Audio reached end, looping back to beginning');
+                        audioPosition = 0;
+                    } else {
+                        log('Audio reached end, stopping streaming');
+                        stopAudioStreaming();
+                        return;
+                    }
+                }
+                
+                const audioChunk = rawAudioData.slice(audioPosition, chunkEnd);
+                audioWebSocket.send(audioChunk);
+                
+                audioPosition = chunkEnd;
+                
+                // Update progress
+                updateStreamingProgress();
+                
+            }, audioChunkInterval);
+        }
+
+        // Stop streaming audio
+        function stopAudioStreaming() {
+            if (!isSendingAudio) return;
+            
+            clearInterval(audioStreamingTimer);
+            audioStreamingTimer = null;
+            isSendingAudio = false;
+            log('Audio streaming stopped');
+        }
+
+        // Update streaming progress display
+        function updateStreamingProgress() {
+            if (!rawAudioData) return;
+            
+            const progressPercent = (audioPosition / rawAudioData.byteLength) * 100;
+            streamingProgressBar.style.width = `${progressPercent}%`;
+            
+            const positionKB = Math.round(audioPosition / 1024);
+            const totalKB = Math.round(rawAudioData.byteLength / 1024);
+            streamingStatsDiv.textContent = `${positionKB} / ${totalKB} KB sent (${Math.round(progressPercent)}%)`;
         }
 
         // Close WebSocket connection
@@ -695,657 +728,22 @@
                 audioWebSocket.close();
                 audioWebSocket = null;
             }
-            cleanupAudioCapture();
-        }
-
-        // Set up audio capture from microphone
-        async function setupAudioCapture() {
-            // Create audio context first (needed for playback regardless of mic)
-            audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            speakerStatusSpan.textContent = 'Connected';
-            
-            try {
-                // Request microphone access
-                mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                micStatusSpan.textContent = 'Connected';
-                
-                // Create analyzer for volume meter
-                const analyser = audioContext.createAnalyser();
-                analyser.fftSize = 256;
-                const bufferLength = analyser.frequencyBinCount;
-                const dataArray = new Uint8Array(bufferLength);
-                
-                // Set up audio source
-                audioSource = audioContext.createMediaStreamSource(mediaStream);
-                audioSource.connect(analyser);
-                
-                // Create script processor for audio data
-                audioProcessor = audioContext.createScriptProcessor(4096, 1, 1);
-                
-                // Connect processor
-                analyser.connect(audioProcessor);
-                audioProcessor.connect(audioContext.destination);
-                
-                // Process audio
-                audioProcessor.onaudioprocess = (e) => {
-                    // Update volume meter
-                    analyser.getByteFrequencyData(dataArray);
-                    const average = dataArray.reduce((acc, val) => acc + val, 0) / bufferLength;
-                    audioLevelMeter.value = average / 255;
-                    
-                    // Send audio data to server
-                    if (audioWebSocket && audioWebSocket.readyState === WebSocket.OPEN) {
-                        const inputData = e.inputBuffer.getChannelData(0);
-                        
-                        // Convert to appropriate format (16-bit PCM)
-                        const outputBuffer = new ArrayBuffer(inputData.length * 2);
-                        const outputView = new DataView(outputBuffer);
-                        
-                        for (let i = 0; i < inputData.length; i++) {
-                            // Convert float to int16
-                            const s = Math.max(-1, Math.min(1, inputData[i]));
-                            outputView.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-                        }
-                        
-                        audioWebSocket.send(outputBuffer);
-                    }
-                };
-                
-                log('Microphone connected successfully');
-            } catch (error) {
-                log(`Microphone access failed: ${error.message}`);
-                micStatusSpan.textContent = 'Not available';
-                // Throw the error so the caller knows it failed
-                throw error;
-            }
-        }
-
-        // Clean up audio resources
-        function cleanupAudioCapture() {
-            if (audioProcessor) {
-                audioProcessor.disconnect();
-                audioProcessor = null;
-            }
-            
-            if (audioSource) {
-                audioSource.disconnect();
-                audioSource = null;
-            }
-            
-            if (audioContext) {
-                audioContext.close().catch(console.error);
-                audioContext = null;
-            }
-            
-            if (mediaStream) {
-                mediaStream.getTracks().forEach(track => track.stop());
-                mediaStream = null;
-            }
-            
-            micStatusSpan.textContent = 'Not connected';
-            speakerStatusSpan.textContent = 'Not connected';
-            audioLevelMeter.value = 0;
+            stopAudioStreaming();
         }
 
         // Play incoming audio data
         function playAudioData(audioBlob) {
-            try {
-                // Make sure we have an audio context
-                if (!audioContext) {
-                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                }
-                
-                // Convert blob to audio and play it
-                const audioUrl = URL.createObjectURL(audioBlob);
-                const audio = new Audio(audioUrl);
-                
-                audio.onended = () => {
-                    URL.revokeObjectURL(audioUrl);
-                };
-                
-                audio.onerror = (error) => {
-                    log(`Error playing received audio: ${error.type}`);
-                    URL.revokeObjectURL(audioUrl);
-                };
-                
-                // Try to play the audio, with a fallback approach
-                audio.play().catch(error => {
-                    log(`Warning playing audio: ${error.message}`);
-                    
-                    // Try an alternative approach with AudioContext
-                    try {
-                        const reader = new FileReader();
-                        reader.onload = function(event) {
-                            const arrayBuffer = event.target.result;
-                            audioContext.decodeAudioData(arrayBuffer, function(buffer) {
-                                const source = audioContext.createBufferSource();
-                                source.buffer = buffer;
-                                source.connect(audioContext.destination);
-                                source.start(0);
-                            });
-                        };
-                        reader.readAsArrayBuffer(audioBlob);
-                    } catch (fallbackError) {
-                        log(`Alternative playback also failed: ${fallbackError.message}`);
-                    }
-                });
-            } catch (error) {
-                log(`Error handling incoming audio: ${error.message}`);
-            }
-        }
-
-        // Test audio devices
-        async function testAudioDevices() {
-            try {
-                // Clean up any existing audio resources
-                cleanupAudioCapture();
-                
-                // Create audio context for speaker testing, regardless of mic availability
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                
-                // Try to get microphone access, but continue even if it fails
-                try {
-                    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    micStatusSpan.textContent = 'Connected';
-                    
-                    // Set up microphone visualization if available
-                    const analyser = audioContext.createAnalyser();
-                    analyser.fftSize = 256;
-                    const bufferLength = analyser.frequencyBinCount;
-                    const dataArray = new Uint8Array(bufferLength);
-                    
-                    audioSource = audioContext.createMediaStreamSource(mediaStream);
-                    audioSource.connect(analyser);
-                    
-                    log('Microphone connected. Speak to test your input.');
-                } catch (micError) {
-                    micStatusSpan.textContent = 'Not available';
-                    log(`Microphone not available: ${micError.message}`);
-                    // Continue with speaker test only
-                }
-                
-                // Test speaker with a tone
-                log('Testing speaker...');
-                speakerStatusSpan.textContent = 'Testing...';
-                
-                const oscillator = audioContext.createOscillator();
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(440, audioContext.currentTime); // A4 note
-                
-                const gainNode = audioContext.createGain();
-                gainNode.gain.setValueAtTime(0.1, audioContext.currentTime); // 10% volume
-                
-                oscillator.connect(gainNode);
-                gainNode.connect(audioContext.destination);
-                
-                // Play test tone for 1 second
-                oscillator.start();
-                
-                // Update status after the tone completes
-                setTimeout(() => {
-                    oscillator.stop();
-                    speakerStatusSpan.textContent = 'Connected';
-                    log('Speaker test complete. You should have heard a beep.');
-                }, 1000);
-                
-            } catch (error) {
-                log(`Audio test failed: ${error.message}`);
-                speakerStatusSpan.textContent = 'Failed';
-                micStatusSpan.textContent = 'Failed';
-            }
-        }
-
-        // Handle file selection
-        function handleAudioFileSelection(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+            // Convert blob to audio and play it
+            const audioUrl = URL.createObjectURL(audioBlob);
+            const audio = new Audio(audioUrl);
             
-            audioFile = file;
+            audio.onended = () => {
+                URL.revokeObjectURL(audioUrl);
+            };
             
-            if (isRawPcmFile) {
-                // Handle RAW PCM file
-                handleRawPcmFile(file);
-            } else {
-                // Handle MP3 file
-                handleMp3File(file);
-            }
-        }
-
-        // Handle MP3 file selection
-        function handleMp3File(file) {
-            const fileURL = URL.createObjectURL(file);
-            audioPlayer.src = fileURL;
-            
-            log(`Loaded MP3 file: ${file.name}`);
-            
-            // Enable buttons
-            playPauseBtn.disabled = false;
-            skipBackBtn.disabled = false;
-            skipForwardBtn.disabled = false;
-            restartBtn.disabled = false;
-            sendAudioBtn.disabled = !(callState === 'in-progress');
-            
-            // Reset timeline
-            audioTimeline.value = 0;
-            currentTimeDisplay.textContent = '00:00';
-            
-            // Automatically play the file
-            audioPlayer.play().catch(error => {
+            audio.play().catch(error => {
                 log(`Error playing audio: ${error.message}`);
             });
-            
-            playPauseBtn.textContent = 'Pause';
-            
-            // Raw PCM data is null for MP3 files
-            rawPcmData = null;
-        }
-
-        // Handle RAW PCM file selection
-        function handleRawPcmFile(file) {
-            log(`Loading RAW PCM file: ${file.name}`);
-            
-            // Read the raw PCM file
-            const reader = new FileReader();
-            reader.onload = function(event) {
-                const arrayBuffer = event.target.result;
-                
-                // Store the raw PCM data
-                rawPcmData = new Int16Array(arrayBuffer);
-                
-                // Calculate duration (assuming 16kHz sample rate)
-                const durationSeconds = rawPcmData.length / 16000;
-                
-                // Create an AudioBuffer for playback
-                if (audioContext) {
-                    audioContext.close().catch(console.error);
-                }
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                
-                // Create an empty audio buffer (16kHz mono)
-                const audioBuffer = audioContext.createBuffer(1, rawPcmData.length, 16000);
-                
-                // Convert Int16Array to Float32Array for audio buffer
-                const channelData = audioBuffer.getChannelData(0);
-                for (let i = 0; i < rawPcmData.length; i++) {
-                    // Convert Int16 to Float32 (-1 to 1)
-                    channelData[i] = rawPcmData[i] / 32768.0;
-                }
-                
-                // Create an audio source for this buffer
-                if (audioSource) {
-                    audioSource.disconnect();
-                }
-                audioSource = audioContext.createBufferSource();
-                audioSource.buffer = audioBuffer;
-                audioSource.connect(audioContext.destination);
-                
-                // Set up event listeners for the audio source
-                audioSource.onended = handleAudioEnded;
-                
-                // Enable buttons
-                playPauseBtn.disabled = false;
-                skipBackBtn.disabled = false;
-                skipForwardBtn.disabled = false;
-                restartBtn.disabled = false;
-                sendAudioBtn.disabled = !(callState === 'in-progress');
-                
-                // Update UI
-                durationDisplay.textContent = formatTime(durationSeconds);
-                currentTimeDisplay.textContent = '00:00';
-                audioTimeline.value = 0;
-                
-                // Start playback
-                audioSource.start();
-                playPauseBtn.textContent = 'Pause';
-                
-                // Set up a timer to update the timeline
-                let currentPlaybackTime = 0;
-                const updateInterval = 100; // Update every 100ms
-                
-                setInterval(() => {
-                    if (audioSource.playbackState === 'playing') {
-                        currentPlaybackTime += updateInterval / 1000;
-                        const percentage = (currentPlaybackTime / durationSeconds) * 100;
-                        audioTimeline.value = percentage;
-                        currentTimeDisplay.textContent = formatTime(currentPlaybackTime);
-                    }
-                }, updateInterval);
-                
-                log(`RAW PCM file loaded: ${formatTime(durationSeconds)} duration`);
-            };
-            
-            reader.onerror = function() {
-                log(`Error reading RAW PCM file: ${reader.error}`);
-            };
-            
-            reader.readAsArrayBuffer(file);
-        }
-
-        // Toggle play/pause
-        function togglePlayPause() {
-            if (isRawPcmFile) {
-                toggleRawPcmPlayback();
-            } else {
-                toggleMp3Playback();
-            }
-        }
-
-        // Toggle MP3 playback
-        function toggleMp3Playback() {
-            if (audioPlayer.paused) {
-                audioPlayer.play();
-                playPauseBtn.textContent = 'Pause';
-            } else {
-                audioPlayer.pause();
-                playPauseBtn.textContent = 'Play';
-            }
-        }
-
-        // Toggle Raw PCM playback
-        function toggleRawPcmPlayback() {
-            // This is simplified - a full implementation would require more complex 
-            // pause/resume logic for the AudioBufferSourceNode
-            log('Pause/resume not fully implemented for RAW PCM files');
-        }
-
-        // Skip back 10 seconds
-        function skipBack() {
-            if (isRawPcmFile) {
-                log('Skip functionality not implemented for RAW PCM files');
-            } else {
-                audioPlayer.currentTime = Math.max(0, audioPlayer.currentTime - 10);
-            }
-        }
-
-        // Skip forward 10 seconds
-        function skipForward() {
-            if (isRawPcmFile) {
-                log('Skip functionality not implemented for RAW PCM files');
-            } else {
-                audioPlayer.currentTime = Math.min(audioPlayer.duration, audioPlayer.currentTime + 10);
-            }
-        }
-
-        // Restart audio
-        function restartAudio() {
-            if (isRawPcmFile) {
-                log('Restart functionality not fully implemented for RAW PCM files');
-                // A full implementation would restart the AudioBufferSourceNode
-            } else {
-                audioPlayer.currentTime = 0;
-                if (audioPlayer.paused) {
-                    audioPlayer.play();
-                    playPauseBtn.textContent = 'Pause';
-                }
-            }
-        }
-
-        // Seek to position
-        function seekAudio() {
-            if (isRawPcmFile) {
-                log('Seek functionality not implemented for RAW PCM files');
-            } else {
-                const seekTime = (audioTimeline.value / 100) * audioPlayer.duration;
-                audioPlayer.currentTime = seekTime;
-            }
-        }
-
-        // Update audio progress (for MP3)
-        function updateAudioProgress() {
-            if (!isRawPcmFile && audioPlayer) {
-                // Update timeline
-                const percentage = (audioPlayer.currentTime / audioPlayer.duration) * 100;
-                audioTimeline.value = percentage;
-                
-                // Update time display
-                currentTimeDisplay.textContent = formatTime(audioPlayer.currentTime);
-            }
-        }
-
-        // Update audio duration (for MP3)
-        function updateAudioDuration() {
-            if (!isRawPcmFile && audioPlayer) {
-                durationDisplay.textContent = formatTime(audioPlayer.duration);
-            }
-        }
-
-        // Format time as MM:SS
-        function formatTime(seconds) {
-            const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
-            const secs = Math.floor(seconds % 60).toString().padStart(2, '0');
-            return `${mins}:${secs}`;
-        }
-
-        // Handle audio ended
-        function handleAudioEnded() {
-            playPauseBtn.textContent = 'Play';
-        }
-
-        // Update volume (for MP3)
-        function updateVolume() {
-            if (!isRawPcmFile && audioPlayer) {
-                audioPlayer.volume = volumeControl.value;
-            } else if (audioContext) {
-                // For RAW PCM, would need to implement a gain node
-                log('Volume control not fully implemented for RAW PCM files');
-            }
-        }
-
-        // Toggle sending audio to call
-        function toggleSendAudio() {
-            if (!activeCall || callState !== 'in-progress') {
-                log('Cannot send audio: No active call');
-                return;
-            }
-            
-            if (isAudioSending) {
-                // Stop sending
-                clearInterval(audioSendInterval);
-                isAudioSending = false;
-                sendAudioBtn.textContent = 'Send Audio to Call';
-                audioSendStatus.textContent = 'Audio sending stopped';
-            } else {
-                // Start sending
-                if (isRawPcmFile) {
-                    startSendingRawPcm();
-                } else {
-                    startSendingAudio();
-                }
-                isAudioSending = true;
-                sendAudioBtn.textContent = 'Stop Sending';
-                audioSendStatus.textContent = 'Sending audio to call...';
-            }
-        }
-
-        // Start sending raw PCM audio to call
-        function startSendingRawPcm() {
-            if (!rawPcmData || !audioWebSocket || audioWebSocket.readyState !== WebSocket.OPEN) {
-                log('Cannot send audio: No PCM data or WebSocket connection');
-                return;
-            }
-            
-            try {
-                // Current position in the PCM data
-                let position = 0;
-                
-                // Send audio chunks at regular intervals
-                audioSendInterval = setInterval(() => {
-                    if (!isAudioSending || position >= rawPcmData.length) {
-                        clearInterval(audioSendInterval);
-                        isAudioSending = false;
-                        sendAudioBtn.textContent = 'Send Audio to Call';
-                        audioSendStatus.textContent = 'Audio sending completed';
-                        return;
-                    }
-                    
-                    // Get the next chunk
-                    const endPos = Math.min(position + audioChunkSize, rawPcmData.length);
-                    const chunk = rawPcmData.slice(position, endPos);
-                    
-                    // Create buffer for sending
-                    const buffer = new ArrayBuffer(chunk.length * 2);
-                    const view = new DataView(buffer);
-                    
-                    for (let i = 0; i < chunk.length; i++) {
-                        view.setInt16(i * 2, chunk[i], true);
-                    }
-                    
-                    // Send chunk
-                    if (audioWebSocket.readyState === WebSocket.OPEN) {
-                        audioWebSocket.send(buffer);
-                    }
-                    
-                    // Update position
-                    position = endPos;
-                    
-                    // Update status
-                    const timePos = formatTime(position / 16000); // Assuming 16kHz sample rate
-                    audioSendStatus.textContent = `Sending audio: ${timePos}`;
-                    
-                    // Check if we've reached the end
-                    if (position >= rawPcmData.length) {
-                        clearInterval(audioSendInterval);
-                        isAudioSending = false;
-                        sendAudioBtn.textContent = 'Send Audio to Call';
-                        audioSendStatus.textContent = 'Audio sending completed';
-                    }
-                }, audioChunkDuration);
-                
-                log('Started sending RAW PCM audio to call');
-            } catch (error) {
-                log(`Error sending RAW PCM: ${error.message}`);
-                isAudioSending = false;
-                sendAudioBtn.textContent = 'Send Audio to Call';
-            }
-        }
-
-        // Start sending audio to call with proper format conversion
-        async function startSendingAudio() {
-            if (!audioFile || !audioWebSocket || audioWebSocket.readyState !== WebSocket.OPEN) {
-                log('Cannot send audio: No audio file or WebSocket connection');
-                return;
-            }
-            
-            try {
-                // Create an audio context for processing the file
-                const fileContext = new (window.AudioContext || window.webkitAudioContext)();
-                
-                // Read the file
-                const fileArrayBuffer = await audioFile.arrayBuffer();
-                
-                // Decode the audio data
-                const audioData = await fileContext.decodeAudioData(fileArrayBuffer);
-                
-                // Target sample rate for the modem (16kHz)
-                const targetSampleRate = 16000;
-                
-                // Get original parameters
-                const originalSampleRate = audioData.sampleRate;
-                const originalChannels = audioData.numberOfChannels;
-                
-                log(`Audio file: ${originalSampleRate}Hz, ${originalChannels} channel(s)`);
-                
-                // Get the audio data, converting to mono if needed
-                let rawData;
-                if (originalChannels === 1) {
-                    rawData = audioData.getChannelData(0);
-                } else {
-                    // Mix down to mono
-                    rawData = new Float32Array(audioData.length);
-                    for (let i = 0; i < audioData.length; i++) {
-                        let sum = 0;
-                        for (let channel = 0; channel < originalChannels; channel++) {
-                            sum += audioData.getChannelData(channel)[i];
-                        }
-                        rawData[i] = sum / originalChannels;
-                    }
-                    log('Mixed stereo/multi-channel audio to mono');
-                }
-                
-                // Resample if necessary
-                let resampledData = rawData;
-                if (originalSampleRate !== targetSampleRate) {
-                    // Simple resampling method (for better quality, consider using a library)
-                    const resampleRatio = targetSampleRate / originalSampleRate;
-                    const resampledLength = Math.floor(rawData.length * resampleRatio);
-                    resampledData = new Float32Array(resampledLength);
-                    
-                    for (let i = 0; i < resampledLength; i++) {
-                        const originalIndex = Math.min(Math.floor(i / resampleRatio), rawData.length - 1);
-                        resampledData[i] = rawData[originalIndex];
-                    }
-                    
-                    log(`Resampled audio from ${originalSampleRate}Hz to ${targetSampleRate}Hz`);
-                }
-                
-                // Current position in the resampled audio data
-                let position = Math.floor(audioPlayer.currentTime * targetSampleRate);
-                
-                // Send audio chunks at regular intervals
-                audioSendInterval = setInterval(() => {
-                    if (!isAudioSending || position >= resampledData.length) {
-                        clearInterval(audioSendInterval);
-                        isAudioSending = false;
-                        sendAudioBtn.textContent = 'Send Audio to Call';
-                        audioSendStatus.textContent = 'Audio sending completed';
-                        return;
-                    }
-                    
-                    // Get the next chunk
-                    const endPos = Math.min(position + audioChunkSize, resampledData.length);
-                    const chunk = resampledData.slice(position, endPos);
-                    
-                    // Convert to 16-bit PCM (signed int16)
-                    const buffer = new ArrayBuffer(chunk.length * 2);
-                    const view = new DataView(buffer);
-                    
-                    for (let i = 0; i < chunk.length; i++) {
-                        const s = Math.max(-1, Math.min(1, chunk[i]));
-                        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-                    }
-                    
-                    // Send chunk
-                    if (audioWebSocket.readyState === WebSocket.OPEN) {
-                        audioWebSocket.send(buffer);
-                    }
-                    
-                    // Update position
-                    position = endPos;
-                    
-                    // Update status
-                    const timePos = formatTime(position / targetSampleRate);
-                    audioSendStatus.textContent = `Sending audio: ${timePos}`;
-                    
-                    // Check if we've reached the end
-                    if (position >= resampledData.length) {
-                        clearInterval(audioSendInterval);
-                        isAudioSending = false;
-                        sendAudioBtn.textContent = 'Send Audio to Call';
-                        audioSendStatus.textContent = 'Audio sending completed';
-                    }
-                }, audioChunkDuration);
-                
-                log(`Started sending 16kHz mono PCM audio to call`);
-            } catch (error) {
-                log(`Error processing audio file: ${error.message}`);
-                isAudioSending = false;
-                sendAudioBtn.textContent = 'Send Audio to Call';
-            }
-        }
-
-        // Initialize audio player
-        function initializeAudioPlayer() {
-            audioFileInput.addEventListener('change', handleAudioFileSelection);
-            playPauseBtn.addEventListener('click', togglePlayPause);
-            skipBackBtn.addEventListener('click', skipBack);
-            skipForwardBtn.addEventListener('click', skipForward);
-            restartBtn.addEventListener('click', restartAudio);
-            audioTimeline.addEventListener('input', seekAudio);
-            audioPlayer.addEventListener('timeupdate', updateAudioProgress);
-            audioPlayer.addEventListener('loadedmetadata', updateAudioDuration);
-            audioPlayer.addEventListener('ended', handleAudioEnded);
-            volumeControl.addEventListener('input', updateVolume);
-            sendAudioBtn.addEventListener('click', toggleSendAudio);
         }
 
         // Initial setup
@@ -1366,13 +764,7 @@
                 localStorage.setItem('apiKey', apiKeyInput.value.trim());
             });
             
-            // Initialize audio player
-            initializeAudioPlayer();
-            
-            // Update file input accept attribute
-            updateFileInputAccept();
-            
-            log('Phone System Test Client initialized. Set your API key and load phone numbers to get started.');
+            log('Phone System Test Client initialized. Set your API key, load phone numbers, and upload a RAW audio file to get started.');
         }
 
         // Initialize the app

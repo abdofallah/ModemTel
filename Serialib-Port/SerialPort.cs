@@ -41,9 +41,9 @@ namespace Serialib_Port
             return result > 0 ? buffer.ToString() : $"NATIVERROR: {result}";
         }
 
-        public int WriteBytes(byte[] data)
+        public int WriteBytes(byte[] data, uint timeout)
         {
-            return SerialPortNative.WriteBytes(_handle, data, (uint)data.Length);
+            return SerialPortNative.WriteBytes(_handle, data, (uint)data.Length, timeout);
         }
 
         public byte[] ReadBytes(uint maxBytes, uint timeout)

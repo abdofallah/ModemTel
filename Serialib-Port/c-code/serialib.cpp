@@ -454,31 +454,129 @@ int serialib::writeString(const char *receivedString)
 
 
 /*!
-     \brief Write an array of data on the current serial port
+     \brief Write an array of data on the current serial port with timeout
      \param Buffer : array of bytes to send on the port
      \param NbBytes : number of byte to send
+     \param timeOut_ms : delay of timeout before giving up the writing
+            If set to zero, timeout is disabled (Optional)
      \return 1 success
-     \return -1 error while writting data
+     \return 0 Timeout reached
+     \return -1 error while writing data
   */
-int serialib::writeBytes(const void *Buffer, const unsigned int NbBytes)
+int serialib::writeBytes(const void* Buffer, const unsigned int NbBytes, const unsigned int timeOut_ms)
 {
 #if defined (_WIN32) || defined( _WIN64)
+    // If no timeout, use the existing implementation without timeout
+    if (timeOut_ms == 0) {
+        // Number of bytes written
+        DWORD dwBytesWritten;
+        // Write data
+        if (!WriteFile(hSerial, Buffer, NbBytes, &dwBytesWritten, NULL))
+            // Error while writing, return -1
+            return -1;
+        // Write operation successful
+        return 1;
+    }
+
+    // Save current timeouts
+    COMMTIMEOUTS oldTimeouts = timeouts;
+
+    // Set new timeouts for writing
+    COMMTIMEOUTS newTimeouts;
+    newTimeouts.ReadIntervalTimeout = oldTimeouts.ReadIntervalTimeout;
+    newTimeouts.ReadTotalTimeoutMultiplier = oldTimeouts.ReadTotalTimeoutMultiplier;
+    newTimeouts.ReadTotalTimeoutConstant = oldTimeouts.ReadTotalTimeoutConstant;
+    newTimeouts.WriteTotalTimeoutMultiplier = 0;
+    newTimeouts.WriteTotalTimeoutConstant = timeOut_ms;
+
+    if (!SetCommTimeouts(hSerial, &newTimeouts)) {
+        return -1;  // Error setting timeouts
+    }
+
     // Number of bytes written
     DWORD dwBytesWritten;
+
     // Write data
-    if(!WriteFile(hSerial, Buffer, NbBytes, &dwBytesWritten, NULL))
-        // Error while writing, return -1
+    BOOL writeResult = WriteFile(hSerial, Buffer, NbBytes, &dwBytesWritten, NULL);
+
+    // Restore original timeouts
+    SetCommTimeouts(hSerial, &oldTimeouts);
+
+    if (!writeResult) {
+        // Error while writing
         return -1;
-    // Write operation successfull
+    }
+
+    if (dwBytesWritten != NbBytes) {
+        // Timeout or partial write
+        return 0;
+    }
+
+    // Write operation successful
     return 1;
 #endif
 #if defined (__linux__) || defined(__APPLE__)
-    // Write data
-    if (write (fd,Buffer,NbBytes)!=(ssize_t)NbBytes) return -1;
-    // Write operation successfull
+    // If no timeout, use the existing implementation
+    if (timeOut_ms == 0) {
+        // Write data
+        if (write(fd, Buffer, NbBytes) != (ssize_t)NbBytes) return -1;
+        // Write operation successful
+        return 1;
+    }
+
+    // Make the port temporarily non-blocking
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return -1;
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) return -1;
+
+    // Initialize timeout
+    timeOut timer;
+    timer.initTimer();
+
+    // Bytes already written
+    unsigned int bytesWritten = 0;
+
+    // Write data while there's time and data
+    while (bytesWritten < NbBytes) {
+        // Check if timeout has expired
+        if (timer.elapsedTime_ms() > timeOut_ms) {
+            // Restore blocking mode
+            fcntl(fd, F_SETFL, flags);
+            return 0; // Timeout
+        }
+
+        // Try to write remaining bytes
+        ssize_t result = write(fd, (const char*)Buffer + bytesWritten, NbBytes - bytesWritten);
+
+        if (result < 0) {
+            // If would block, try again after a short delay
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                usleep(1000); // Sleep 1ms before next attempt
+                continue;
+            }
+            // Real error
+            fcntl(fd, F_SETFL, flags);
+            return -1;
+        }
+        else if (result > 0) {
+            // Some bytes written, update counter
+            bytesWritten += result;
+        }
+
+        // If nothing written this iteration, wait a bit to avoid CPU spinning
+        if (result == 0) {
+            usleep(1000);
+        }
+    }
+
+    // Restore blocking mode
+    fcntl(fd, F_SETFL, flags);
+
+    // All bytes written successfully
     return 1;
 #endif
 }
+
 
 
 

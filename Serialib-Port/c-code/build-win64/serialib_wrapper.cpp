@@ -32,8 +32,8 @@ extern "C" {
         return static_cast<serialib*>(handle)->readString(receivedString, finalChar, maxNbBytes, timeOut_ms);
     }
 
-    SERIALIB_API int WriteBytes(void* handle, const void* buffer, unsigned int nbBytes) {
-        return static_cast<serialib*>(handle)->writeBytes(buffer, nbBytes);
+    SERIALIB_API int WriteBytes(void* handle, const void* buffer, unsigned int nbBytes, unsigned int timeOut_ms) {
+        return static_cast<serialib*>(handle)->writeBytes(buffer, nbBytes, timeOut_ms);
     }
 
     SERIALIB_API int ReadBytes(void* handle, void* buffer, unsigned int maxNbBytes, unsigned int timeOut_ms) {

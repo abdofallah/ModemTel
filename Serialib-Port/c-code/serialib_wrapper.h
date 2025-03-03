@@ -19,7 +19,7 @@ extern "C" {
     SERIALIB_API void CloseDevice(void* handle);
     SERIALIB_API int WriteString(void* handle, const char* text);
     SERIALIB_API int ReadString(void* handle, char* receivedString, char finalChar, unsigned int maxNbBytes, unsigned int timeOut_ms);
-    SERIALIB_API int WriteBytes(void* handle, const void* buffer, unsigned int nbBytes);
+    SERIALIB_API int WriteBytes(void* handle, const void* buffer, unsigned int nbBytes, unsigned int timeOut_ms);
     SERIALIB_API int ReadBytes(void* handle, void* buffer, unsigned int maxNbBytes, unsigned int timeOut_ms);
     SERIALIB_API bool FlushReceiver(void* handle);
 }

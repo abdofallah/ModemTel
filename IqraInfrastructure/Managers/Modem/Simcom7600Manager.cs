@@ -1,4 +1,5 @@
-﻿using IqraCore.Entities.Modem;
+﻿using IqraCore.Entities.Helpers;
+using IqraCore.Entities.Modem;
 using IqraCore.Entities.Modem.Events;
 using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.Modem.Manager;
@@ -86,7 +87,7 @@ namespace IqraInfrastructure.Managers.Modem
                 // Create the command processor first
                 _commandProcessor = new Simcom7600CommandProcessor(_logger, _settings);
 
-                if (!_commandProcessor.OpenPort())
+                if (!(await _commandProcessor.OpenPort()))
                 {
                     _logger.LogError($"Failed to open serial port for modem {_settings.ParentPort}");
                     return false;
@@ -333,12 +334,27 @@ namespace IqraInfrastructure.Managers.Modem
         }
 
         // Audio Control
-        public async Task<bool> SendAudioData(byte[] data)
+        public async Task<FunctionReturnResult> SendAudioData(byte[] data)
         {
-            if (_audioProcessor == null)
-                return false;
+            var result = new FunctionReturnResult();
 
-            return await _audioProcessor.SendAudioData(data);
+            if (_audioProcessor == null)
+            {
+                result.Code = "SendAudioData:1";
+                result.Message = "Audio not enabled or port not open";
+                return result;
+            }
+
+            var sendResult = await _audioProcessor.SendAudioData(data);
+            if (!sendResult.Success)
+            {
+                result.Code = "SendAudioData:" + sendResult.Code;
+                result.Message = sendResult.Message;
+                return result;
+            }
+
+            result.Success = true;
+            return result;
         }
 
         public async Task<bool> SetAudioVolume(int volume)
