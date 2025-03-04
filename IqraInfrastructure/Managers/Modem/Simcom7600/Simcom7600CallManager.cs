@@ -1,7 +1,6 @@
 ﻿using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.Modem;
 using IqraCore.Entities.Modem.Events;
-using NAudio.Wave;
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
 {

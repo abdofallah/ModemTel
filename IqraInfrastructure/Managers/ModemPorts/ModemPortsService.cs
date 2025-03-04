@@ -1,12 +1,12 @@
 ﻿using IqraCore.Entities.Modem;
 using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.ModemPorts;
+using IqraInfrastructure.Helpers;
 using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Managers.Phone;
 using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Linq;
-using Serialib_Port;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -17,7 +17,6 @@ namespace IqraInfrastructure.Managers.ModemPorts
         private readonly ILogger<ModemPortsService> _logger;
         private readonly ModemRepository _modemRepository;
         private readonly ModemLogsRepository _modemLogsRepository;
-        private readonly SerialPortInfo _portInfo;
         private Dictionary<string, ModemPortInfo<Simcom7600Manager>> _detectedModems;
         private PhoneNumberManager _phoneNumberManager;
         private CallManager _callManager;
@@ -33,7 +32,6 @@ namespace IqraInfrastructure.Managers.ModemPorts
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
 
-            _portInfo = new SerialPortInfo();
             _detectedModems = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
 
             // set offline status all modems when app launch
@@ -58,9 +56,7 @@ namespace IqraInfrastructure.Managers.ModemPorts
         {
             try
             {
-                _portInfo.Refresh();
-                var ports = _portInfo.EnumeratePorts();
-                var simcomPorts = FindSimcomPorts(ports);
+                var simcomPorts = FindSimcomPorts();
 
                 var currentDetectedList = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
 
@@ -283,61 +279,18 @@ namespace IqraInfrastructure.Managers.ModemPorts
             };
         }
 
-        private List<(string parentPort, string AudioPort, string ATPort)> FindSimcomPorts(IReadOnlyList<PortInfo> ports)
-        {
-            var sortedPorts = ports
-                .Where(p => IsSimcomDevice(p))
-                .GroupBy(p => p.ParentPort)
-                .Select(g => g.OrderBy(p => p.Port).ToList())
-                .ToList(); // Materialize the collection to work with it
-
-            List<(string parentPort, string AudioPort, string ATPort)> simcomGroups = new List<(string parentPort, string AudioPort, string ATPort)>();
-
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                foreach (var group in sortedPorts)
-                {
-                    var parentPort = group.First().ParentPort;
-                    var audioPortInfo = group.FirstOrDefault(p => p.Description.Contains("Audio 9001"));
-                    var atPortInfo = group.FirstOrDefault(p => p.Description.Contains("AT Port 9001"));
-
-                    // Only add groups where both required ports are found
-                    if (audioPortInfo != null && atPortInfo != null)
-                    {
-                        simcomGroups.Add((
-                            parentPort: parentPort,
-                            AudioPort: audioPortInfo.Port,
-                            ATPort: atPortInfo.Port
-                        ));
-                    }
-                }
-            }
-            else
-            {
-                throw new NotImplementedException("DRIVER LOADING NOT IMPLEMENTED CORRECTLY YET FOR LINUX!");
-
-                // This part is unreachable due to the exception above, but keeping it for future implementation
-                foreach (var group in sortedPorts)
-                {
-                    if (group.Count >= 4)
-                    {
-                        simcomGroups.Add((
-                            parentPort: group.First().ParentPort,
-                            AudioPort: group[3].Port,
-                            ATPort: group[2].Port
-                        ));
-                    }
-                }
-            }
-
-            return simcomGroups;
-        }
-
-        private bool IsSimcomDevice(PortInfo port)
+        private List<(string parentPort, string AudioPort, string ATPort)> FindSimcomPorts()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                return port.ParentDescription.Contains("Simcom USB Composite Device 9001") || port.ParentDescription.Contains("SimTech USB Composite Device 9001");
-            return port.ParentManufacturer.Contains("SimTech, Incorporated");
+            {
+                return FindSimcomModules.FindSimcomModulesWindows();
+            }
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                return FindSimcomModules.FindSimcomModulesLinux();
+            }
+
+            throw new PlatformNotSupportedException("Only Windows and Linux are supported to find modems.");
         }
     }
 }

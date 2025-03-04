@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -16,6 +16,30 @@
     <ProjectReference Include="..\IqraInfrastructure\IqraInfrastructure.csproj" />
     <ProjectReference Include="..\Serialib-Port\SerialibPort.csproj" />
   </ItemGroup>
+
+	<!-- Copy Lib folder contents to output directory -->
+	<ItemGroup>
+		<Content Include="Lib\**\*">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<!-- Copy Lib folder contents to the root of directory -->
+	<Target Name="CopyLibToRoot" AfterTargets="Publish">
+		<ItemGroup>
+			<LibFiles Include="$(ProjectDir)Lib\**\*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(LibFiles)"
+			  DestinationFiles="@(LibFiles->'$(PublishDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+	</Target>
+	<Target Name="CopyLibToRootOnBuild" AfterTargets="Build">
+		<ItemGroup>
+			<LibFiles Include="$(ProjectDir)Lib\**\*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(LibFiles)"
+			  DestinationFiles="@(LibFiles->'$(OutDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+	</Target>
 
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

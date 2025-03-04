@@ -14,35 +14,11 @@
     <PackageReference Include="RJCP.SerialPortStream" Version="3.0.1" />
     <PackageReference Include="StackExchange.Redis" Version="2.8.24" />
     <PackageReference Include="System.Reactive" Version="6.0.1" />
+    <PackageReference Include="Tmds.DBus" Version="0.21.2" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\IqraCore\IqraCore.csproj" />
-    <ProjectReference Include="..\Serialib-Port\SerialibPort.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="NAudio">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.Asio">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.Asio.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.Core">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.Core.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.Midi">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.Midi.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.Wasapi">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.Wasapi.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.WinForms">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.WinForms.dll</HintPath>
-    </Reference>
-    <Reference Include="NAudio.WinMM">
-      <HintPath>..\IqraPhysicalNumberApp\Lib\NAudio.WinMM.dll</HintPath>
-    </Reference>
   </ItemGroup>
 
 </Project>
