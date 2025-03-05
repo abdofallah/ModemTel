@@ -348,9 +348,14 @@ namespace IqraInfrastructure.Managers.Modem
                 return result;
             }
 
-            if (!string.IsNullOrWhiteSpace(model.AssignedPhoneNumberId)) // set number
+            if (modemData.AssignedPhoneNumberId != model.AssignedPhoneNumberId)
             {
-                if (modemData.AssignedPhoneNumberId != model.AssignedPhoneNumberId)
+                if (!string.IsNullOrWhiteSpace(modemData.AssignedPhoneNumberId))
+                {
+                    await _phoneNumberManager.UpdatePhoneNumberModem(modemData.AssignedPhoneNumberId, null);
+                }
+                
+                if (!string.IsNullOrWhiteSpace(model.AssignedPhoneNumberId))
                 {
                     PhoneNumberData phoneNumberData = await _phoneNumberManager.GetPhoneNumberData(model.AssignedPhoneNumberId);
                     if (phoneNumberData == null)
@@ -360,14 +365,14 @@ namespace IqraInfrastructure.Managers.Modem
                         return result;
                     }
 
+                    if (!string.IsNullOrWhiteSpace(phoneNumberData.ModemIMEI))
+                    {
+                        result.Code = "SaveModemConfiguration:3";
+                        result.Message = "Phone number is already assigned to another modem";
+                        return result;
+                    }
+
                     await _phoneNumberManager.UpdatePhoneNumberModem(model.AssignedPhoneNumberId, modemData.IMEI);
-                }
-            }
-            else // removed number
-            {
-                if (!string.IsNullOrWhiteSpace(modemData.AssignedPhoneNumberId))
-                {
-                    await _phoneNumberManager.UpdatePhoneNumberModem(modemData.AssignedPhoneNumberId, null);
                 }
             }
 
@@ -379,7 +384,7 @@ namespace IqraInfrastructure.Managers.Modem
             var updateResult = await _modemRepository.UpdateModemByDefinition(modemData.IMEI, updateDefinition);
             if (!updateResult)
             {
-                result.Code = "SaveModemConfiguration:6";
+                result.Code = "SaveModemConfiguration:4";
                 result.Message = "Failed to update modem configuration";
                 return result;
             }

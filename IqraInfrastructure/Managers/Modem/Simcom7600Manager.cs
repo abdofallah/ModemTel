@@ -109,7 +109,14 @@ namespace IqraInfrastructure.Managers.Modem
                     return false;
                 }
 
-                // Get modem IMEI - PRIORITIZED EARLY IN INITIALIZATION
+                // Cancel any ongoing calls
+                if (!(await _commandProcessor.SendCommand("ATA")).success)
+                {
+                    _logger.LogError($"Failed to enable echo for modem {_settings.ParentPort}");
+                    return false;
+                }
+
+                // Get modem IMEI
                 if (!await UpdateModemInformation(false))
                 {
                     _logger.LogError($"Failed to retrieve modem information for {_settings.ParentPort}");

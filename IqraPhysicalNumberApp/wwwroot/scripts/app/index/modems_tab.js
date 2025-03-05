@@ -526,7 +526,7 @@ function initModemsTab() {
 			resetAndClearModemManagerTab();
 
 			CurrentEditModemConfigurationData = {
-				assignedNumber: modem.assignedNumber,
+				assignedPhoneNumberId: modem.assignedPhoneNumberId,
 				friendlyName: modem.friendlyName,
 				isEnabled: modem.isEnabled,
 			};
@@ -784,7 +784,7 @@ function initModemsTab() {
 					AlertManager.createAlert({
 						type: "success",
 						message: "Modem configuration saved successfully.",
-						enableDismiss: false,
+						timeout: 5000
 					});
 
 					saveModemManagerTabButton.prop("disabled", true);
@@ -796,7 +796,7 @@ function initModemsTab() {
 					AlertManager.createAlert({
 						type: "danger",
 						message: "Error occured while saving modem configuration. Check console logs for details.",
-						enableDismiss: false,
+						timeout: 5000
 					});
 					console.error("Error occured while saving modem configuration: ", responseError);
 

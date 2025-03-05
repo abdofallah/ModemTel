@@ -13,9 +13,11 @@ namespace IqraInfrastructure.Repositories.Phone
             IMongoClient client = new MongoClient(connectionString);
             IMongoDatabase database = client.GetDatabase(databaseName);
             _callSessionsCollection = database.GetCollection<CallSessionData>(CollectionName);
+
+            SetAllCallOngoingSessionAsError().GetAwaiter().GetResult();
         }
 
-        public async Task<List<CallSessionData>> GetCallSessions(string phoneNumberId = null, CallStatusEnum? status = null, int limit = 100)
+        public async Task<List<CallSessionData>> GetCallSessions(string? phoneNumberId = null, CallStatusEnum? status = null, int limit = 100)
         {
             var builder = Builders<CallSessionData>.Filter;
             var filter = builder.Empty;
@@ -77,6 +79,17 @@ namespace IqraInfrastructure.Repositories.Phone
         public async Task<bool> UpdateCallSession(string id, UpdateDefinition<CallSessionData> update)
         {
             var result = await _callSessionsCollection.UpdateOneAsync(c => c.Id == id, update);
+            return result.IsAcknowledged && result.ModifiedCount > 0;
+        }
+
+        public async Task<bool> SetAllCallOngoingSessionAsError()
+        {
+            var builder =
+                Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.Ringing)
+                &
+                Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.InProgress);
+
+            var result = await _callSessionsCollection.UpdateManyAsync(builder, Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Failed));
             return result.IsAcknowledged && result.ModifiedCount > 0;
         }
     }
