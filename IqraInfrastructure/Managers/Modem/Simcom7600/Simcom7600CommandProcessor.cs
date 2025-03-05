@@ -4,15 +4,15 @@ using IqraCore.Entities.Modem.Manager;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using RJCP.IO.Ports;
 using System.Text;
-using MongoDB.Driver;
+using SerialPortInternal = Serialib_Port.SerialPort;
+
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
 {
     public class Simcom7600CommandProcessor : IDisposable
     {
-        private readonly SerialPortStream _serialPort;
+        private readonly SerialPortInternal _serialPort;
         private ILogger _systemLogger;
         private ModemLogger? _modemLogger;
         private readonly ModemSettings _settings;
@@ -40,17 +40,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             _systemLogger = systemLogger;
             _settings = settings;
             
-            _serialPort = new SerialPortStream();
-            _serialPort.PortName = _settings.AtPort;
-            _serialPort.BaudRate = 115200;
-            _serialPort.Parity = Parity.None;
-            _serialPort.DataBits = 8;
-            _serialPort.StopBits = StopBits.One;
-            _serialPort.Handshake = Handshake.None;
-            _serialPort.ReadBufferSize = settings.AudioReadBufferSize;
-            _serialPort.WriteBufferSize = settings.AudioWriteBufferSize;
-            _serialPort.ReadTimeout = settings.CommandTimeoutMs;
-            _serialPort.WriteTimeout = settings.CommandTimeoutMs;
+            _serialPort = new SerialPortInternal();
 
             _commandQueue = new ConcurrentQueue<ModemATCommandData>();
             _transactionQueue = new ConcurrentQueue<ModemCommandTransaction>();
@@ -68,13 +58,13 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                _serialPort.Open();
+                _serialPort.Open(_settings.AtPort, 115200);
 
                 return true;
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Error opening audio port: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error opening at port: {ex.Message}");
                 return false;
             }
         }
@@ -124,16 +114,16 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        public async Task<bool> WriteToSerialPort(string data)
+        public bool WriteCommandToSerialPort(ModemATCommandData command)
         {
             if (!IsPortOpen)
                 return false;
 
-            Byte[] commandBuffer = Encoding.UTF8.GetBytes(data + Environment.NewLine);
+            Byte[] commandBuffer = Encoding.UTF8.GetBytes(command.Command + "\r\n");
 
             try
             {
-                await _serialPort.WriteAsync(commandBuffer, 0, commandBuffer.Length, _cts.Token);
+                _serialPort.WriteBytes(commandBuffer, command.Timeout);
 
                 return true;
             }
@@ -143,26 +133,41 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        public async Task<string?> ReadFromSerialPort(int timeout = 1000)
+        public bool WriteToSerialPort(string data)
         {
-            _serialPort.ReadTimeout = timeout;
+            if (!IsPortOpen)
+                return false;
 
-            int buffSize = _serialPort.ReadBufferSize;
-            Byte[] buffer = new Byte[buffSize];
-            int commandResultBytes = 0;
+            Byte[] commandBuffer = Encoding.UTF8.GetBytes(data + "\r\n");
 
             try
             {
-                commandResultBytes = await _serialPort.ReadAsync(buffer, CancellationToken.None);
+                _serialPort.WriteBytes(commandBuffer, 1000);
+
+                return true;
+            }
+            catch // todo
+            {
+                return false;
+            }
+        }
+
+        public string? ReadFromSerialPort(uint timeout = 1000)
+        {
+            Byte[] buffer = new Byte[0];
+
+            try
+            {
+                buffer = _serialPort.ReadBytes(9999, timeout);
             }
             catch // todo
             {
                 return "NATIVERROR";
             }
 
-            if (commandResultBytes > 0)
+            if (buffer.Length > 0)
             {
-                return Encoding.Default.GetString(buffer, 0, commandResultBytes);
+                return Encoding.Default.GetString(buffer, 0, buffer.Length);
             }
 
             return null;
@@ -170,7 +175,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
         public async Task<(bool success, List<string> response)> SendCommand(
             string command,
-            int timeout = -1,
+            uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
             string commandSource = "system",
@@ -306,15 +311,15 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                await _serialPort.FlushAsync();
-                if (!(await WriteToSerialPort(command.Command)))
+                _serialPort.FlushReceiver();
+               if (!WriteCommandToSerialPort(command))
                 {
                     return (success, responseLines);
                 }
                 await Task.Delay(150);
 
                 // Read the entire response at once
-                string? fullResponse = await ReadFromSerialPort(command.Timeout);
+                string? fullResponse = ReadFromSerialPort(command.Timeout);
 
                 if (string.IsNullOrEmpty(fullResponse))
                 {
@@ -414,14 +419,14 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             {
                 tries++;
 
-                string? response = await ReadFromSerialPort(100);
+                string? response = ReadFromSerialPort(100);
                 if (string.IsNullOrWhiteSpace(response))
                 {
-                    if (!(await WriteToSerialPort("AT")))
+                    if (!WriteCommandToSerialPort(new ModemATCommandData("AT")))
                     {
                         break;
                     }
-                    response = await ReadFromSerialPort(500);
+                    response = ReadFromSerialPort(500);
 
                     if (string.IsNullOrWhiteSpace(response))
                         continue;
@@ -435,7 +440,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                     }
 
                     if (response.Contains("AT"))
-                        response = await ReadFromSerialPort(500);
+                        response = ReadFromSerialPort(500);
 
                     if (string.IsNullOrWhiteSpace(response))
                         continue;

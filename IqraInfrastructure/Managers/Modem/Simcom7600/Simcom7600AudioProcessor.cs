@@ -2,14 +2,14 @@
 using IqraCore.Entities.Modem.Events;
 using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.Modem.Manager;
-using RJCP.IO.Ports;
 using System.Collections.Concurrent;
+using SerialPortInternal = Serialib_Port.SerialPort;
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
 {
     public class Simcom7600AudioProcessor : IDisposable
     {
-        private readonly SerialPortStream _audioSerialPort;
+        private readonly SerialPortInternal _audioSerialPort;
         private readonly ModemLogger _logger;
         private readonly Simcom7600CommandProcessor _commandProcessor;
         private readonly ModemSettings _settings;
@@ -46,17 +46,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             _commandProcessor = commandProcessor;
             _settings = settings;
             
-            _audioSerialPort = new SerialPortStream();
-            _audioSerialPort.PortName = _settings.AudioPort;
-            _audioSerialPort.BaudRate = 115200;
-            _audioSerialPort.Parity = Parity.None;
-            _audioSerialPort.DataBits = 8;
-            _audioSerialPort.StopBits = StopBits.One;
-            _audioSerialPort.Handshake = Handshake.None;
-            _audioSerialPort.ReadBufferSize = settings.AudioReadBufferSize;
-            _audioSerialPort.WriteBufferSize = settings.AudioWriteBufferSize;
-            _audioSerialPort.ReadTimeout = 3000;
-            _audioSerialPort.WriteTimeout = 3000;
+            _audioSerialPort = new SerialPortInternal();
 
             _cts = new CancellationTokenSource();
 
@@ -72,7 +62,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                _audioSerialPort.Open();
+                _audioSerialPort.Open(_settings.AudioPort, 115200);
 
                 return true;
             }
@@ -178,6 +168,10 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             }
 
             _audioProcessingTask = Task.Run(ProcessAudioStream, _callAudioCTS.Token);
+
+            _isWritingAudio = true;
+            _audioWriteTask = Task.Run(ProcessAudioWriteAsync);
+
             return true;
         }
 
@@ -187,7 +181,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
             {
                 if (_audioSerialPort.IsOpen)
                 {
-                    await _audioSerialPort.FlushAsync();
+                    _audioSerialPort.FlushReceiver();
                 }
 
                 // Disable PCM audio
@@ -235,7 +229,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
             if (_audioSerialPort.IsOpen)
             {
-                await _audioSerialPort.FlushAsync();
+                _audioSerialPort.FlushReceiver();
             }
 
             await DisableAudio();
@@ -257,12 +251,11 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         continue;
                     }
 
-                    byte[] buffer = new byte[_audioSerialPort.ReadBufferSize];
-                    int readBufferBytes = 0;
+                    byte[] buffer = new byte[0];
                     try
                     {
-                        readBufferBytes = await _audioSerialPort.ReadAsync(buffer, _callAudioCTS.Token);
-                        Console.WriteLine($"Read {readBufferBytes} bytes from audio port");
+                        buffer = _audioSerialPort.ReadBytes(_settings.AudioReadBufferSize, 1000);
+                        Console.WriteLine($"Read {buffer.Length} bytes from audio port");
                     }
                     catch (Exception ex)
                     {
@@ -276,7 +269,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         }
                     }
 
-                    if (readBufferBytes > 0)
+                    if (buffer.Length > 0)
                     {
                         OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(buffer));
                     }
@@ -297,7 +290,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             var result = new FunctionReturnResult();
 
-            if (!_isAudioEnabled || !IsAudioPortOpen)
+            if (!_isAudioEnabled || !IsAudioPortOpen && _isWritingAudio)
             {
                 await _logger.LogEvent(ModemLogTypeEnum.Warning, "Cannot send audio data: Audio not enabled or port not open");
                 result.Code = "SendAudioData:1";
@@ -316,13 +309,6 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
                 // Signal that data is available
                 _bufferSemaphore.Release();
-
-                // Start the audio writing task if it's not already running
-                if (_audioWriteTask == null || _audioWriteTask.IsCompleted)
-                {
-                    _isWritingAudio = true;
-                    _audioWriteTask = Task.Run(ProcessAudioWriteAsync);
-                }
 
                 result.Success = true;
                 return result;
@@ -374,7 +360,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                         combinedBuffer.RemoveRange(0, bytesToWrite);
 
                         // Write chunk to serial port
-                        await _audioSerialPort.WriteAsync(writeBuffer, 0, writeBuffer.Length, _callAudioCTS.Token);
+                        _audioSerialPort.WriteBytes(writeBuffer, 1000);
                         totalBytesWritten += bytesToWrite;
 
                         // Small delay between chunks to prevent overwhelming driver

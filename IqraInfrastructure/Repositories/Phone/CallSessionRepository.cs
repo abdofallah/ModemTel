@@ -41,6 +41,17 @@ namespace IqraInfrastructure.Repositories.Phone
             return await _callSessionsCollection.Find(c => c.Id == id).FirstOrDefaultAsync();
         }
 
+        public async Task<CallSessionData> GetCallSessionMediaTokenDataById(string id)
+        {
+            var project = Builders<CallSessionData>.Projection
+                .Include(d => d.Id)
+                .Include(d => d.MediaAuthToken)
+                .Include(d => d.MediaTokenExpiry)
+                .Include(d => d.MediaSessionId);
+
+            return await _callSessionsCollection.Find(c => c.Id == id).Project<CallSessionData>(project).FirstOrDefaultAsync();
+        }
+
         public async Task<CallSessionData> GetActiveCallSessionByModemIMEI(string imei)
         {
             var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.Ringing, CallStatusEnum.InProgress };

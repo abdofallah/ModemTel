@@ -30,19 +30,18 @@
 		<ItemGroup>
 			<LibFiles Include="$(ProjectDir)Lib\**\*" />
 		</ItemGroup>
-		<Copy SourceFiles="@(LibFiles)"
-			  DestinationFiles="@(LibFiles->'$(PublishDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="@(LibFiles)" DestinationFiles="@(LibFiles->'$(PublishDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
 	</Target>
 	<Target Name="CopyLibToRootOnBuild" AfterTargets="Build">
 		<ItemGroup>
 			<LibFiles Include="$(ProjectDir)Lib\**\*" />
 		</ItemGroup>
-		<Copy SourceFiles="@(LibFiles)"
-			  DestinationFiles="@(LibFiles->'$(OutDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="@(LibFiles)" DestinationFiles="@(LibFiles->'$(OutDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
 	</Target>
 
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<AllowUnsafeBlocks>True</AllowUnsafeBlocks>
 	</PropertyGroup>
 
 </Project>

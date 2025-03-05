@@ -18,7 +18,7 @@
 
         public ModemCommandTransaction AddCommand(
             string command,
-            int timeout = 1000,
+            uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
             string commandSource = "system",

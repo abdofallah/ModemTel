@@ -5,7 +5,7 @@
         private TaskCompletionSource<(bool success, List<string> response)> _tcs;
 
         public string Command { get; }
-        public int Timeout { get; }
+        public uint Timeout { get; }
         public bool IsMultiLine { get; }
         public bool DisableLogging { get; }
         public string CommandSource { get; }
@@ -13,7 +13,7 @@
 
         public ModemATCommandData(
             string command,
-            int timeout = 1000,
+            uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
             string commandSource = "system",

@@ -1,15 +1,25 @@
 ﻿using System.Runtime.Versioning;
 using Tmds.DBus;
 using RJCP.IO.DeviceMgr;
+using System.Runtime.InteropServices;
 
 namespace IqraInfrastructure.Helpers
 {
-    public static class FindSimcomModules
+    public class FindSimcomModules
     {
+        private readonly IntPtr udev;
+        public FindSimcomModules()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                udev = LinuxNativeMethods.udev_new();
+            }
+        }
+
         private static DeviceStatus requiredStatus = DeviceStatus.DriverLoaded | DeviceStatus.Started;
 
         [SupportedOSPlatform("windows")]
-        public static List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesWindows()
+        public List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesWindows()
         {
             var result = new List<(string parentPort, string AudioPort, string ATPort)>();
 
@@ -76,128 +86,208 @@ namespace IqraInfrastructure.Helpers
             return result;
         }
 
-        // Constants for D-Bus communication
-        private const string ModemManagerService = "org.freedesktop.ModemManager1";
-        private const string ModemManagerPath = "/org/freedesktop/ModemManager1";
-        private const string ModemInterface = "org.freedesktop.ModemManager1.Modem";
-
         [SupportedOSPlatform("linux")]
-        public static async Task<List<(string parentPort, string AudioPort, string ATPort)>> FindSimcomModulesLinuxAsync()
+        public List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesLinux()
         {
             var result = new List<(string parentPort, string AudioPort, string ATPort)>();
 
-            try
+            // Create a native memory-based implementation using libudev
+            unsafe
             {
-                var connection = Connection.System;
-
-                // Get the ModemManager object
-                    var objectManager = connection.CreateProxy<IObjectManager>(
-                        ModemManagerService,
-                        ModemManagerPath);
-
-                // Get all objects managed by ModemManager
-                var managedObjects = await objectManager.GetManagedObjectsAsync();
-
-                // Filter for modem objects
-                var modemObjects = managedObjects
-                    .Where(x => x.Key.ToString().StartsWith("/org/freedesktop/ModemManager1/Modem/"))
-                    .ToList();
-
-                foreach (var modemObj in modemObjects)
+                // Initialize libudev
+                if (udev == IntPtr.Zero)
                 {
-                    ObjectPath modemPath = modemObj.Key;
+                    Console.WriteLine("Failed to create udev context");
+                    return result;
+                }
 
-                    // Check if we have the Modem interface properties
-                    if (!modemObj.Value.TryGetValue(ModemInterface, out IDictionary<string, object> properties))
+                // Create an enumerate object to scan devices
+                var enumerate = LinuxNativeMethods.udev_enumerate_new(udev);
+                if (enumerate == IntPtr.Zero)
+                {
+                    Console.WriteLine("Failed to create udev enumerate object");
+                    return result;
+                }
+
+                // Add subsystem filters - we're interested in tty ports
+                LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty");
+
+                // Scan for devices
+                LinuxNativeMethods.udev_enumerate_scan_devices(enumerate);
+
+                // Get the device list
+                var devices = LinuxNativeMethods.udev_enumerate_get_list_entry(enumerate);
+
+                Dictionary<string, (string parent, List<(string node, string port, string type)> ports)> modemDevices =
+                    new Dictionary<string, (string, List<(string, string, string)>)>();
+
+                // Loop through all tty devices
+                var entry = devices;
+                while (entry != IntPtr.Zero)
+                {
+                    // Get the path of the device
+                    var path = LinuxNativeMethods.udev_list_entry_get_name(entry);
+
+                    // Get the device from the path
+                    var device = LinuxNativeMethods.udev_device_new_from_syspath(udev, path);
+                    if (device != IntPtr.Zero)
                     {
-                        continue;
-                    }
-
-                    // Get manufacturer and model
-                    string? manufacturer = properties.TryGetValue("Manufacturer", out object mfgObj) ?
-                        mfgObj.ToString() : string.Empty;
-
-                    string? model = properties.TryGetValue("Model", out object modelObj) ?
-                        modelObj.ToString() : string.Empty;
-
-                    // Check if it's a SimCom modem
-                    if (
-                        ((manufacturer?.Contains("SIMCOM", StringComparison.OrdinalIgnoreCase) == true) || (manufacturer?.Contains("QUALCOMM", StringComparison.OrdinalIgnoreCase) == true) || (manufacturer?.Contains("SIMTECH", StringComparison.OrdinalIgnoreCase) == true))
-                        &&
-                        ((model?.Contains("SIMCOM", StringComparison.OrdinalIgnoreCase) == true) || (model?.Contains("SIMTECH", StringComparison.OrdinalIgnoreCase) == true))
-                        &&
-                        (model?.Contains("SIM7600", StringComparison.OrdinalIgnoreCase) == true)
-                    )
-                    {
-                        // Get the modem proxy to access methods
-                        var modem = connection.CreateProxy<IModem>(ModemManagerService, modemPath);
-
-                        // Get device and ports
-                        string? device = properties.TryGetValue("Device", out object deviceObj) ?
-                            deviceObj.ToString() : string.Empty;
-
-                        object? portsVariant = properties.TryGetValue("Ports", out object? portsVariantResult) ?
-                            portsVariantResult : null;
-
-                        // Process the ports data - this is an array of arrays, each inner array is [string, uint]
-                        string atPort = "";
-                        string audioPort = "";
-
-                        if (portsVariant != null)
+                        // Get device node (like /dev/ttyUSB0)
+                        var devNode = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_devnode(device));
+                        if (!string.IsNullOrEmpty(devNode))
                         {
-                            var portsArray = portsVariant as (string, uint)[];
-
-                            foreach (var (portName, portType) in portsArray)
+                            // Get the parent device (USB device)
+                            var parent = LinuxNativeMethods.udev_device_get_parent_with_subsystem_devtype(device, "usb", "usb_device");
+                            if (parent != IntPtr.Zero)
                             {
-                                if (portType == 8)
-                                {
-                                    audioPort = $"/dev/{portName}";
+                                // Check if this is a SIMCOM device
+                                var idVendor = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_sysattr_value(parent, "idVendor"));
+                                var idProduct = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_sysattr_value(parent, "idProduct"));
 
-                                    int atPortInt = int.Parse(portName.Replace("ttyUSB", "")) - 2;
-                                    atPort = $"/dev/ttyUSB{atPortInt}";
+                                // Check for Simcom VID/PID: VID=1E0E, PID=9001
+                                if (idVendor == "1e0e" && idProduct == "9001")
+                                {
+                                    var parentSysPath = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_syspath(parent));
+
+                                    // Check if device is fully initialized
+                                    var isInitialized = CheckDeviceInitialized(device);
+                                    if (!isInitialized)
+                                    {
+                                        continue; // Skip devices that aren't fully initialized
+                                    }
+
+                                    // Get interface attributes from the device
+                                    var interface_parent = LinuxNativeMethods.udev_device_get_parent(device);
+                                    if (interface_parent != IntPtr.Zero)
+                                    {
+                                        // Try to determine the port type from the driver or properties
+                                        var driver = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_driver(interface_parent));
+                                        var interfaceClass = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_sysattr_value(interface_parent, "bInterfaceClass"));
+
+                                        // Get port description/type from the device metadata
+                                        var portType = DeterminePortType(device);
+
+                                        // Extract port name from devNode (e.g., ttyUSB0 from /dev/ttyUSB0)
+                                        var portName = Path.GetFileName(devNode);
+
+                                        // Add to our dictionary of devices
+                                        if (!modemDevices.ContainsKey(parentSysPath))
+                                        {
+                                            modemDevices[parentSysPath] = (parentSysPath, new List<(string, string, string)>());
+                                        }
+
+                                        modemDevices[parentSysPath].ports.Add((devNode, portName, portType));
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        // If we found at least the device and AT port, add the result
-                        if (!string.IsNullOrEmpty(device) && !string.IsNullOrEmpty(atPort))
+                    // Move to next device
+                    entry = LinuxNativeMethods.udev_list_entry_get_next(entry);
+                }
+
+                // Process the collected devices
+                foreach (var device in modemDevices.Values)
+                {
+                    string parentPort = device.parent;
+                    string audioPort = string.Empty;
+                    string atPort = string.Empty;
+
+                    foreach (var port in device.ports)
+                    {
+                        if (string.IsNullOrWhiteSpace(port.port) || port.type == "unknown") continue;
+
+                        if (port.type == "audio")
                         {
-                            result.Add((device, audioPort, atPort));
+                            audioPort = $"/dev/{port.port}";
+                            if (!IsPortAvailable(audioPort))
+                            {
+                                continue;
+                            }
+                        }
+                        else if (port.type == "at")
+                        {
+                            atPort = $"/dev/{port.port}";
+                            if (!IsPortAvailable(atPort))
+                            {
+                                continue;
+                            }
                         }
                     }
+
+                    // Add to results if we found both AT and Audio ports
+                    if (!string.IsNullOrWhiteSpace(audioPort) && !string.IsNullOrWhiteSpace(atPort))
+                    {
+                        result.Add((parentPort, audioPort, atPort));
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error finding SimCom modules: {ex.Message}");
             }
 
             return result;
         }
 
-        // Synchronous wrapper for the async method
-        [SupportedOSPlatform("linux")]
-        public static List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesLinux()
+        // Check if the device is fully initialized in the system
+        private bool CheckDeviceInitialized(IntPtr device)
         {
-            return FindSimcomModulesLinuxAsync().GetAwaiter().GetResult();
+            // check using udev's is_initialized API
+            var isInitializedVal = LinuxNativeMethods.udev_device_get_is_initialized(device);
+            if (isInitializedVal > 0)
+            {
+                return true;
+            }
+
+            return false;
         }
-    }
 
-    // D-Bus interface definitions - make these public
-    [DBusInterface("org.freedesktop.DBus.ObjectManager")]
-    public interface IObjectManager : IDBusObject
-    {
-        Task<IDictionary<ObjectPath, IDictionary<string, IDictionary<string, object>>>> GetManagedObjectsAsync();
-    }
-    
-    [DBusInterface("org.freedesktop.ModemManager1.Modem")]
-    public interface IModem : IDBusObject
-    {
-    }
+        // Check if a port is available (not locked by another process like ModemManager)
+        private bool IsPortAvailable(string portPath)
+        {
+            try
+            {
+                // Try to open the port with non-blocking flag to test availability
+                var fd = LinuxNativeMethods.open(portPath, LinuxNativeMethods.O_RDWR | LinuxNativeMethods.O_NOCTTY | LinuxNativeMethods.O_NONBLOCK);
+                if (fd < 0)
+                {
+                    // Check errno to determine if it's a permission issue or because the device is busy
+                    var lastError = Marshal.GetLastWin32Error();
+                    if (lastError == LinuxNativeMethods.EBUSY || lastError == LinuxNativeMethods.EACCES)
+                    {
+                        return false; // Port is in use or permission denied
+                    }
 
-    [DBusInterface("org.freedesktop.DBus.Properties")]
-    public interface IProperties : IDBusObject
-    {
-        Task<object> GetAsync(string interfaceName, string propertyName);
+                    // For other errors, log but consider device potentially available
+                    Console.WriteLine($"Error opening port {portPath}: {lastError}");
+                    return false;
+                }
+
+                // Successfully opened the port, close it and return true
+                LinuxNativeMethods.close(fd);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Exception checking port availability: {ex.Message}");
+                return false;
+            }
+        }
+
+        // Helper method to determine port type from device properties
+        private string DeterminePortType(IntPtr device)
+        {
+            var interfaceDescription = Marshal.PtrToStringAnsi(LinuxNativeMethods.udev_device_get_property_value(device, "ID_USB_INTERFACE_NUM"));
+
+            // determine from interface number
+            if (!string.IsNullOrEmpty(interfaceDescription))
+            {
+                // Based on common Simcom7600g configuration:
+                if (interfaceDescription == "02")
+                    return "at";
+                if (interfaceDescription == "04")
+                    return "audio";
+            }
+
+            return "unknown";
+        }
     }
 }

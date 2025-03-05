@@ -338,14 +338,7 @@ namespace IqraInfrastructure.Managers.Modem
         {
             var result = new FunctionReturnResult();
 
-            if (_audioProcessor == null)
-            {
-                result.Code = "SendAudioData:1";
-                result.Message = "Audio not enabled or port not open";
-                return result;
-            }
-
-            var sendResult = await _audioProcessor.SendAudioData(data);
+            var sendResult = await _audioProcessor!.SendAudioData(data);
             if (!sendResult.Success)
             {
                 result.Code = "SendAudioData:" + sendResult.Code;
@@ -508,7 +501,7 @@ namespace IqraInfrastructure.Managers.Modem
         // Direct command access
         public async Task<(bool success, List<string> response)> SendCommand(
             string command,
-            int timeout = 1000,
+            uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
             string commandSource = "user",

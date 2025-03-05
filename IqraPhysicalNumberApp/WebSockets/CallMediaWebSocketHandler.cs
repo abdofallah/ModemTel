@@ -20,30 +20,14 @@ namespace IqraPhysicalNumberApp.WebSockets
         {
             // Verify the token is valid for this call
             var mediaSessionResult = await _callManager.ValidateMediaToken(callId, token);
-            if (!mediaSessionResult.Success)
+            if (!mediaSessionResult.Success || mediaSessionResult.Data == null)
             {
                 await CloseWebSocketWithError(webSocket, "Invalid token");
                 return;
             }
 
-            // Get the call details
-            var callResult = await _callManager.GetCallById(callId);
-            if (!callResult.Success)
-            {
-                await CloseWebSocketWithError(webSocket, "Call not found");
-                return;
-            }
-
-            // Make sure call is active
-            var call = callResult.Data;
-            if (call.Status != "InProgress" && call.Status != "Ringing")
-            {
-                await CloseWebSocketWithError(webSocket, "Call is not active");
-                return;
-            }
-
             // Subscribe to audio events for this call
-            var audioSubscription = await _callManager.SubscribeToCallAudio(callId);
+            var audioSubscription = await _callManager.SubscribeToCallAudioByData(mediaSessionResult.Data);
             if (!audioSubscription.Success)
             {
                 await CloseWebSocketWithError(webSocket, "Failed to subscribe to call audio");

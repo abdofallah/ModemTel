@@ -22,6 +22,8 @@ namespace IqraInfrastructure.Managers.ModemPorts
         private CallManager _callManager;
         private MessageManager _messageManager;
 
+        private static FindSimcomModules FindSimcomModuleHelper = new FindSimcomModules();
+
         public ModemPortsService(
             ILogger<ModemPortsService> logger,
             ModemRepository modemRepository,
@@ -283,11 +285,11 @@ namespace IqraInfrastructure.Managers.ModemPorts
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                return FindSimcomModules.FindSimcomModulesWindows();
+                return FindSimcomModuleHelper.FindSimcomModulesWindows();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                return FindSimcomModules.FindSimcomModulesLinux();
+                return FindSimcomModuleHelper.FindSimcomModulesLinux();
             }
 
             throw new PlatformNotSupportedException("Only Windows and Linux are supported to find modems.");
