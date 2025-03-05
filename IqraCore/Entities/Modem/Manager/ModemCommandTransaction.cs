@@ -21,16 +21,14 @@
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
-            string commandSource = "system",
-            bool waitForUnsolicitedResponse = false)
+            string commandSource = "system")
         {
             var cmdData = new ModemATCommandData(
                 command,
                 timeout,
                 isMultiLine,
                 disableLogging,
-                commandSource,
-                waitForUnsolicitedResponse);
+                commandSource);
 
             _commands.Add(cmdData);
             return this; // For method chaining

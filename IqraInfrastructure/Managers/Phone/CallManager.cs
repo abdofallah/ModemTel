@@ -271,7 +271,7 @@ namespace IqraInfrastructure.Managers.Phone
             try
             {
                 // Get call details
-                var call = await _callSessionRepository.GetCallSessionMediaTokenDataById(callId);
+                var call = await _callSessionRepository.GetCallSessionById(callId);
                 if (call == null)
                 {
                     result.Code = "ValidateMediaToken:1";
@@ -333,7 +333,7 @@ namespace IqraInfrastructure.Managers.Phone
             return result;
         }
 
-        public async Task<FunctionReturnResult<IObservable<byte[]>>> SubscribeToCallAudioByData(CallSessionData call)
+        public FunctionReturnResult<IObservable<byte[]>> SubscribeToCallAudioByData(CallSessionData call)
         {
             var result = new FunctionReturnResult<IObservable<byte[]>>();
 
@@ -377,9 +377,6 @@ namespace IqraInfrastructure.Managers.Phone
 
                 // Store the subscription
                 subscriptions.Add((audioStream, audioHandler));
-
-                // Enable audio for the call if not already enabled
-                await modem.ModemManager.SetAudioVolume(90); // Set to 90% volume
 
                 result.Success = true;
                 result.Data = audioStream;

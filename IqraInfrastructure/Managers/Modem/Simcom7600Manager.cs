@@ -504,8 +504,7 @@ namespace IqraInfrastructure.Managers.Modem
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
-            string commandSource = "user",
-            bool waitForUnsolicitedResponse = false)
+            string commandSource = "user")
         {
             if (_commandProcessor == null)
                 return (false, new List<string>());
@@ -515,8 +514,7 @@ namespace IqraInfrastructure.Managers.Modem
                 timeout,
                 isMultiLine,
                 disableLogging,
-                commandSource,
-                waitForUnsolicitedResponse);
+                commandSource);
         }
 
         // Logger

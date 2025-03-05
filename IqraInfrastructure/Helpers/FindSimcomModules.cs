@@ -1,5 +1,4 @@
 ﻿using System.Runtime.Versioning;
-using Tmds.DBus;
 using RJCP.IO.DeviceMgr;
 using System.Runtime.InteropServices;
 
@@ -26,11 +25,6 @@ namespace IqraInfrastructure.Helpers
             IList<DeviceInstance> deviceInstances = DeviceInstance.GetList();
             foreach (var device in deviceInstances)
             {
-                if ((device.Status & requiredStatus) != requiredStatus)
-                {
-                    continue;
-                }
-
                 string deviceManufacturer = device.Manufacturer.ToLower();
                 string deviceDescription = device.DeviceDescription.ToLower();
 
@@ -44,12 +38,21 @@ namespace IqraInfrastructure.Helpers
                     ((deviceDescription.Contains("simcom") || deviceDescription.Contains("simtech")) && deviceDescription.Contains("9001"))
                 )
                 {
+                    device.Refresh();
+
+                    if ((device.Status & requiredStatus) != requiredStatus)
+                    {
+                        continue;
+                    }
+
                     string parentPort = device.HardwareIds[0];
                     string ATPort = "";
                     string AudioPort = "";
 
                     foreach (var children in device.Children)
                     {
+                        children.Refresh();
+
                         if (children.Class == "Ports")
                         {
                             string? portName = children.GetDeviceProperty<string?>("PortName");

@@ -27,7 +27,7 @@ namespace IqraPhysicalNumberApp.WebSockets
             }
 
             // Subscribe to audio events for this call
-            var audioSubscription = await _callManager.SubscribeToCallAudioByData(mediaSessionResult.Data);
+            var audioSubscription = _callManager.SubscribeToCallAudioByData(mediaSessionResult.Data);
             if (!audioSubscription.Success)
             {
                 await CloseWebSocketWithError(webSocket, "Failed to subscribe to call audio");

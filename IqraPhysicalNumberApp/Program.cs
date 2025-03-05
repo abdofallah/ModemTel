@@ -39,7 +39,7 @@ namespace IqraPhysicalNumberApp
 
             var app = builder.Build();
 
-            await InitalizeApp(app);
+            InitalizeApp(app);
 
             app.UseStaticFiles();
             app.UseRouting();
@@ -102,7 +102,7 @@ namespace IqraPhysicalNumberApp
             );
             var appManager = new AppManager(appRepository);
             await appManager.CheckAndIntializeApp(AppVersion);
-            await appManager.CheckAppForUpdate();
+            appManager.CheckAppForUpdate();
             builder.Services.AddSingleton(appManager);
 
             // Init User Repo
@@ -298,7 +298,7 @@ namespace IqraPhysicalNumberApp
             });
         }
 
-        private static async Task InitalizeApp(WebApplication app)
+        private static void InitalizeApp(WebApplication app)
         {
             // CORS Enable
             #if DEBUG

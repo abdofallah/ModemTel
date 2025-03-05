@@ -128,30 +128,6 @@ serialib/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles\serialib.dir\build.make CMakeFiles/serialib.dir/build
 .PHONY : serialib/fast
 
-SerialPortInfo.obj: SerialPortInfo.cpp.obj
-.PHONY : SerialPortInfo.obj
-
-# target to build an object file
-SerialPortInfo.cpp.obj:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles\serialib.dir\build.make CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj
-.PHONY : SerialPortInfo.cpp.obj
-
-SerialPortInfo.i: SerialPortInfo.cpp.i
-.PHONY : SerialPortInfo.i
-
-# target to preprocess a source file
-SerialPortInfo.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles\serialib.dir\build.make CMakeFiles/serialib.dir/SerialPortInfo.cpp.i
-.PHONY : SerialPortInfo.cpp.i
-
-SerialPortInfo.s: SerialPortInfo.cpp.s
-.PHONY : SerialPortInfo.s
-
-# target to generate assembly for a file
-SerialPortInfo.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles\serialib.dir\build.make CMakeFiles/serialib.dir/SerialPortInfo.cpp.s
-.PHONY : SerialPortInfo.cpp.s
-
 serialib.obj: serialib.cpp.obj
 .PHONY : serialib.obj
 
@@ -209,9 +185,6 @@ help:
 	@echo ... edit_cache
 	@echo ... rebuild_cache
 	@echo ... serialib
-	@echo ... SerialPortInfo.obj
-	@echo ... SerialPortInfo.i
-	@echo ... SerialPortInfo.s
 	@echo ... serialib.obj
 	@echo ... serialib.i
 	@echo ... serialib.s

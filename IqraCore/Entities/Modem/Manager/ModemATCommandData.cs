@@ -9,22 +9,19 @@
         public bool IsMultiLine { get; }
         public bool DisableLogging { get; }
         public string CommandSource { get; }
-        public bool WaitForUnsolicitedResponse { get; }
 
         public ModemATCommandData(
             string command,
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
-            string commandSource = "system",
-            bool waitForUnsolicitedResponse = false)
+            string commandSource = "system")
         {
             Command = command;
             Timeout = timeout;
             IsMultiLine = isMultiLine;
             DisableLogging = disableLogging;
             CommandSource = commandSource;
-            WaitForUnsolicitedResponse = waitForUnsolicitedResponse;
             _tcs = new TaskCompletionSource<(bool success, List<string> response)>();
         }
 

@@ -8,7 +8,6 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Serialib-Port/c-code/build-win64/SerialPortInfo.cpp" "CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj" "gcc" "CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj.d"
   "H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Serialib-Port/c-code/build-win64/serialib.cpp" "CMakeFiles/serialib.dir/serialib.cpp.obj" "gcc" "CMakeFiles/serialib.dir/serialib.cpp.obj.d"
   "H:/Work/ProjectIqra/IqraPhysicalNumberSolution/Serialib-Port/c-code/build-win64/serialib_wrapper.cpp" "CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj" "gcc" "CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj.d"
   )

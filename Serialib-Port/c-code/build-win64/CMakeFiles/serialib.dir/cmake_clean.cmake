@@ -1,6 +1,4 @@
 file(REMOVE_RECURSE
-  "CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj"
-  "CMakeFiles/serialib.dir/SerialPortInfo.cpp.obj.d"
   "CMakeFiles/serialib.dir/serialib.cpp.obj"
   "CMakeFiles/serialib.dir/serialib.cpp.obj.d"
   "CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj"

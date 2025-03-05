@@ -1,9 +1,4 @@
 ﻿using IqraCore.Entities.Modem.Log;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
 {
@@ -47,7 +42,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                 // Create a transaction for USSD
                 var transaction = _commandProcessor.CreateTransaction("SendUSSD")
                     .AddCommand("AT+CSCS=\"GSM\"") // Set GSM character set
-                    .AddCommand($"AT+CUSD=1,\"{code}\",15", 30000, true, false, commandSource, true); // Send USSD code
+                    .AddCommand($"AT+CUSD=1,\"{code}\",15", 30000, true, false, commandSource); // Send USSD code
 
                 var result = await _commandProcessor.ExecuteTransaction(transaction);
 

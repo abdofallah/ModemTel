@@ -38,7 +38,7 @@ namespace IqraInfrastructure.Managers.App
             _appInformation = appInformationData;
         }
 
-        public async Task CheckAppForUpdate()
+        public void CheckAppForUpdate()
         {
             // TODO IMPLEMENT CHECK APP FOR UPDATE AND ASK USER TO UPDATE
             // MAKE SURE TO IMPLEMENT NOT ONLY APP VERSION ON SERVER SIDE BUT WHETHER THE CURRENT VERSION IS NO LONGER ALLOWED TO WORK

@@ -26,7 +26,6 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/serialib.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/serialib_wrapper.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/SerialPortInfo.cpp
 )
 
 # Create the shared library

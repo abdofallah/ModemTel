@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Serialib_Port
 {
@@ -6,27 +7,31 @@ namespace Serialib_Port
     {
         private IntPtr _handle;
         private bool _disposed;
+        private bool _isOpened;
+
+        public bool IsOpen => _isOpened && SerialPortNative.IsDeviceOpen(_handle);
 
         public SerialPort()
         {
             _handle = SerialPortNative.CreateSerialLib();
+            _isOpened = false;
         }
 
         public bool Open(string device, uint baudRate)
         {
-            if (device.StartsWith("COM"))
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && device.StartsWith("COM"))
             {
                 device = $"\\\\.\\{device}";
             }
 
-            return SerialPortNative.OpenDevice(_handle, device, baudRate) == 1;
+            _isOpened = SerialPortNative.OpenDevice(_handle, device, baudRate) == 1;
+            return _isOpened;
         }
-
-        public bool IsOpen => SerialPortNative.IsDeviceOpen(_handle);
 
         public void Close()
         {
             SerialPortNative.CloseDevice(_handle);
+            _isOpened = false;
         }
 
         public int WriteString(string text)
