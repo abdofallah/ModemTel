@@ -19,7 +19,7 @@ namespace IqraPhysicalNumberApp.Middlewares
         public async Task InvokeAsync(HttpContext context, ApiKeyManager apiKeyManager)
         {
             // Only apply to API routes
-            if (!context.Request.Path.StartsWithSegments("/api"))
+            if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/api/v1/docs"))
             {
                 await _next(context);
                 return;

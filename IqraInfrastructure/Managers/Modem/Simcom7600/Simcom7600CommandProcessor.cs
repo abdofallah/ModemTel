@@ -492,7 +492,6 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
         {
             return line.Contains("RING") ||
                    line.Contains("NO CARRIER") ||
-                   line.Contains("VOICE") ||
                    line.Contains("CMT:") ||
                    line.Contains("DTMF:") ||
                    line.Contains("CUSD:");

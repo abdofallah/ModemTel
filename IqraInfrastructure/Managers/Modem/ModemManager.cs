@@ -278,7 +278,7 @@ namespace IqraInfrastructure.Managers.Modem
                     return result;
                 }
 
-                var success = await modem.ModemManager.EndCall();
+                var success = await modem.ModemManager.EndActiveCall();
                 if (!success)
                 {
                     result.Code = "3";

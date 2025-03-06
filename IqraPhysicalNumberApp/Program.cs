@@ -27,7 +27,10 @@ namespace IqraPhysicalNumberApp
         public static async Task Main(string[] args)
         {
 #if DEBUG
-            AttachDebuggerForLinux();
+            if (!args.Any(s => s.Contains("--skip-attach-debugger")))
+            {
+                AttachDebuggerForLinux();
+            }
 #endif
 
             var builder = WebApplication.CreateBuilder(args);
@@ -275,6 +278,15 @@ namespace IqraPhysicalNumberApp
 
                 // Group endpoints by controller
                 c.TagActionsBy(api => new[] { api.GroupName ?? api.ActionDescriptor.RouteValues["controller"] });
+
+                // Filter to include only endpoints with path starting with "/api"
+                c.DocInclusionPredicate((docName, apiDesc) =>
+                {
+                    if (apiDesc.RelativePath == null)
+                        return false;
+
+                    return apiDesc.RelativePath.StartsWith("api/");
+                });
             });
 
             // CORS Management
@@ -354,7 +366,7 @@ namespace IqraPhysicalNumberApp
             app.UseSwaggerUI(c =>
             {
                 c.SwaggerEndpoint("/swagger/v1/swagger.json", "Phone System API v1");
-                c.RoutePrefix = "api/docs";
+                c.RoutePrefix = "api/v1/docs";
 
                 if (!app.Environment.IsDevelopment())
                 {

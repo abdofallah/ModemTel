@@ -167,7 +167,7 @@ namespace IqraInfrastructure.Managers.Phone
 
                 // Update call status to Ringing
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.Ringing);
+                    .Set(c => c.Status, CallStatusEnum.RingingOutgoing);
 
                 await _callSessionRepository.UpdateCallSession(callSession.Id, update);
 
@@ -340,7 +340,7 @@ namespace IqraInfrastructure.Managers.Phone
             try
             {
                 // Check if call is active
-                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.Ringing)
+                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "SubscribeToCallAudioByData:2";
                     result.Message = "Call is not active";
@@ -436,49 +436,62 @@ namespace IqraInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult> SendAudioToCall(string callId, byte[] audioData)
+        public async Task<FunctionReturnResult> SendAudioToCallWithCallId(string callId, byte[] audioData)
         {
             var result = new FunctionReturnResult();
 
-            try
+            // Get call details
+            var call = await _callSessionRepository.GetCallSessionById(callId);
+            if (call == null)
             {
-                // Get call details
-                var call = await _callSessionRepository.GetCallSessionById(callId);
-                if (call == null)
-                {
-                    result.Code = "SendAudioToCall:1";
-                    result.Message = "Call not found";
-                    return result;
-                }
-
-                // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
-                if (modem == null)
-                {
-                    result.Code = "SendAudioToCall:3";
-                    result.Message = "Modem not found";
-                    return result;
-                } 
-
-                // Send audio data to modem
-                var sent = await modem.ModemManager.SendAudioData(audioData);
-                if (!sent.Success)
-                {
-                    result.Code = "SendAudioToCall:" + sent.Code;
-                    result.Message = sent.Message;
-                    return result;
-                }
-
-                result.Success = true;
+                result.Code = "SendAudioToCall:1";
+                result.Message = "Call not found";
                 return result;
             }
-            catch (Exception ex)
+
+            var sendResult = await SendAudioToCallWithModemImei(call.ModemIMEI, audioData);
+            if (!sendResult.Success)
             {
-                _logger.LogError(ex, "Error sending audio to call");
-                result.Code = "SendAudioToCall:5";
-                result.Message = "Error sending audio to call";
+                result.Code = "SendAudioToCall:" + sendResult.Code;
+                result.Message = sendResult.Message;
                 return result;
             }
+
+            result.Success = true;
+            return result;
+        }
+
+        public async Task<FunctionReturnResult> SendAudioToCallWithModemImei(string modemImei, byte[] audioData)
+        {
+            var result = new FunctionReturnResult();
+
+            // Get the modem
+            var modem = _modemPortsManager.GetModemByIMEI(modemImei);
+            if (modem == null)
+            {
+                result.Code = "SendAudioToCallDirectlyToModem:1";
+                result.Message = "Modem not found";
+                return result;
+            }
+
+            if (!modem.ModemManager.IsInCall)
+            {
+                result.Code = "SendAudioToCallDirectlyToModem:2";
+                result.Message = "Modem is not in call";
+                return result;
+            }
+
+            // Send audio data to modem
+            var sent = await modem.ModemManager.SendAudioData(audioData);
+            if (!sent.Success)
+            {
+                result.Code = "SendAudioToCallDirectlyToModem:" + sent.Code;
+                result.Message = sent.Message;
+                return result;
+            }
+
+            result.Success = true;
+            return result;
         }
 
         public async Task<FunctionReturnResult<bool>> AnswerCall(string callId)
@@ -496,7 +509,7 @@ namespace IqraInfrastructure.Managers.Phone
                 }
 
                 // Verify call is inbound and ringing
-                if (call.Direction != CallDirectionEnum.Inbound || call.Status != CallStatusEnum.Ringing)
+                if (call.Direction != CallDirectionEnum.Inbound || call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "AnswerCall:2";
                     result.Message = "Call cannot be answered (not an incoming call or not ringing)";
@@ -560,7 +573,7 @@ namespace IqraInfrastructure.Managers.Phone
                 }
 
                 // Verify call is in progress or ringing
-                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.Ringing)
+                if (call.Status != CallStatusEnum.InProgress || call.Status != CallStatusEnum.RingingIncoming || call.Status != CallStatusEnum.RingingOutgoing)
                 {
                     result.Code = "EndCall:2";
                     result.Message = "Call is not active";
@@ -577,12 +590,30 @@ namespace IqraInfrastructure.Managers.Phone
                 }
 
                 // End the call via modem
-                var ended = await modem.ModemManager.EndCall();
-                if (!ended)
+                var ended = false;
+                if (call.Status == CallStatusEnum.InProgress)
                 {
-                    result.Code = "EndCall:4";
-                    result.Message = "Failed to end call via modem";
-                    return result;
+                    ended = await modem.ModemManager.EndActiveCall();
+                    if (!ended)
+                    {
+                        result.Code = "EndCall:4";
+                        result.Message = "Failed to end active call via modem";
+                        return result;
+                    }
+                }
+                else if (call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
+                {
+                    ended = await modem.ModemManager.EndRingingCalls();
+                    if (!ended)
+                    {
+                        result.Code = "EndCall:4";
+                        result.Message = "Failed to end ringing calls via modem";
+                        return result;
+                    }
+                }
+                else
+                {
+                    throw new Exception("EndCall: Should not have happened");
                 }
 
                 // Update call status
@@ -738,7 +769,7 @@ namespace IqraInfrastructure.Managers.Phone
                 }
 
                 // Verify call is active
-                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.Ringing)
+                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "GetMediaSession:2";
                     result.Message = "Call is not active";
@@ -809,7 +840,7 @@ namespace IqraInfrastructure.Managers.Phone
                     From = phoneNumber,
                     To = $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
                     Direction = CallDirectionEnum.Inbound,
-                    Status = CallStatusEnum.Ringing,
+                    Status = CallStatusEnum.RingingIncoming,
                     StartTime = DateTime.UtcNow
                 };
 
@@ -923,16 +954,16 @@ namespace IqraInfrastructure.Managers.Phone
             try
             {
                 // Get the active call for this modem
-                var call = await _callSessionRepository.GetActiveCallSessionByModemIMEI(modemImei);
-                if (call == null || call.Status != CallStatusEnum.Ringing)
+                var call = await _callSessionRepository.GetCallSessionByStatusAndModemImei(modemImei, CallStatusEnum.RingingIncoming);
+                if (call == null)
                 {
-                    _logger.LogWarning($"Received call missed notification but no ringing call found for modem {modemImei}");
+                    _logger.LogWarning($"Received call missed notification but no incoming ringing call found for modem {modemImei}");
                     return;
                 }
 
                 // Update call status
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.NoAnswer)
+                    .Set(c => c.Status, CallStatusEnum.MissedCallIncoming)
                     .Set(c => c.EndTime, DateTime.UtcNow);
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
@@ -988,7 +1019,7 @@ namespace IqraInfrastructure.Managers.Phone
             }
 
             // Only include media session for active calls
-            if (call.Status == CallStatusEnum.InProgress || call.Status == CallStatusEnum.Ringing)
+            if (call.Status == CallStatusEnum.InProgress || call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
             {
                 model.MediaSession = new MediaSessionModel
                 {

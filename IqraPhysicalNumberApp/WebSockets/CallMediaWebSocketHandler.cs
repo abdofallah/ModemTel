@@ -2,6 +2,7 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text;
+using NAudio.Wave;
 
 namespace IqraPhysicalNumberApp.WebSockets
 {
@@ -25,6 +26,7 @@ namespace IqraPhysicalNumberApp.WebSockets
                 await CloseWebSocketWithError(webSocket, "Invalid token");
                 return;
             }
+            
 
             // Subscribe to audio events for this call
             var audioSubscription = _callManager.SubscribeToCallAudioByData(mediaSessionResult.Data);
@@ -62,7 +64,8 @@ namespace IqraPhysicalNumberApp.WebSockets
                         // Process audio data from client
                         var audioData = new byte[result.Count];
                         Array.Copy(buffer, audioData, result.Count);
-                        await _callManager.SendAudioToCall(callId, audioData);
+
+                        await _callManager.SendAudioToCallWithModemImei(mediaSessionResult.Data.ModemIMEI, audioData);
                     }
                 }
                 while (!result.CloseStatus.HasValue && !cancellationToken.IsCancellationRequested);

@@ -2,7 +2,9 @@
 using IqraCore.Entities.Modem.Events;
 using IqraCore.Entities.Modem.Log;
 using IqraCore.Entities.Modem.Manager;
+using NAudio.Wave;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using SerialPortInternal = Serialib_Port.SerialPort;
 
 namespace IqraInfrastructure.Managers.Modem.Simcom7600
@@ -141,7 +143,7 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
                 await _commandProcessor.SendCommand("AT+CPCMREG=1"); // Enable PCM audio
                 await _commandProcessor.SendCommand("AT+CECH=0x500");
                 await _commandProcessor.SendCommand("AT+CECM=1");
-                await SetModuleBitRate(16000);
+                await SetModuleBitRate(16000); 
 
                 _isAudioEnabled = true;
                 await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio enabled");
@@ -324,67 +326,60 @@ namespace IqraInfrastructure.Managers.Modem.Simcom7600
 
         private async Task ProcessAudioWriteAsync()
         {
+            const int maxChunkSize = 16384;
+            const int targetWriteSize = 32000;
+            const double waitFactor = 0.5;
+
             try
             {
                 List<byte> combinedBuffer = new List<byte>();
 
                 while (_isWritingAudio && !_cts.Token.IsCancellationRequested && !_callAudioCTS.Token.IsCancellationRequested)
                 {
-                    // Wait until there's data to process
                     await _bufferSemaphore.WaitAsync(_callAudioCTS.Token);
-
-                    // Get all available data from the queue
+                    Stopwatch stopwatch = Stopwatch.StartNew();
                     while (_audioBuffer.TryDequeue(out byte[] dataChunk))
                     {
                         combinedBuffer.AddRange(dataChunk);
+
+                        if (combinedBuffer.Count > targetWriteSize)
+                        {
+                            break;
+                        }
+
+                        if (stopwatch.ElapsedMilliseconds > 50)
+                        {
+                            Console.WriteLine($"Combined buffer size: {combinedBuffer.Count} bytes had to wait {stopwatch.ElapsedMilliseconds}ms");
+                            break;
+                        }
                     }
 
-                    // Constants for writing - optimized values
-                    const int maxChunkSize = 4096;  // Max bytes to write at once
-                    const int targetWriteSize = 8192;  // Target bytes to write per iteration
-                    const double waitFactor = 0.5;  // Wait for 35% of audio duration
+                    double combinedBufferDurationMs = (combinedBuffer.Count * 1000.0) / _bytesPerSecond;
 
-                    // Write data in chunks 
                     int totalBytesWritten = 0;
-
-                    // If we have less than targetWriteSize, just write what we have
                     int bytesToWriteTotal = Math.Min(combinedBuffer.Count, targetWriteSize);
+
+                    stopwatch.Restart();
 
                     while (combinedBuffer.Count > 0 && totalBytesWritten < bytesToWriteTotal)
                     {
-                        // Calculate size of next chunk to write
                         int bytesToWrite = Math.Min(maxChunkSize, combinedBuffer.Count);
 
-                        // Extract chunk
                         byte[] writeBuffer = combinedBuffer.GetRange(0, bytesToWrite).ToArray();
                         combinedBuffer.RemoveRange(0, bytesToWrite);
 
-                        // Write chunk to serial port
                         _audioSerialPort.WriteBytes(writeBuffer, 1000);
-                        totalBytesWritten += bytesToWrite;
+                        Console.WriteLine($"Wrote {bytesToWrite} bytes to audio port");
+                        totalBytesWritten += bytesToWrite;               
+                    }   
 
-                        // Small delay between chunks to prevent overwhelming driver
-                        if (bytesToWriteTotal > maxChunkSize)
-                        {
-                            await Task.Delay(3, _callAudioCTS.Token);
-                        }
-                    }
+                    var timeToWaitForCombinedBuffer = (combinedBufferDurationMs * waitFactor);
 
-                    if (totalBytesWritten > 0)
+                    var currentElapsedTime = stopwatch.ElapsedMilliseconds;
+                    if (currentElapsedTime < timeToWaitForCombinedBuffer)
                     {
-                        // Calculate actual duration of audio written
-                        double durationMs = (totalBytesWritten * 1000.0) / _bytesPerSecond;
-
-                        // Wait time proportional to audio duration
-                        int waitTime = (int)(durationMs * waitFactor);
-
-                        // Only wait if we wrote a significant amount
-                        if (totalBytesWritten >= targetWriteSize / 2)
-                        {
-                            await Task.Delay(waitTime, _callAudioCTS.Token);
-                        }
-
-                        Console.WriteLine($"Wrote {totalBytesWritten} bytes in {durationMs} ms");
+                        int waitTime = (int)(timeToWaitForCombinedBuffer - currentElapsedTime);
+                        await Task.Delay(waitTime, _callAudioCTS.Token);
                     }
 
                     // If we still have data in the buffer, signal for another processing cycle

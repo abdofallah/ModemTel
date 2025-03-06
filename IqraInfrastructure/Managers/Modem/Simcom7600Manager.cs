@@ -110,11 +110,7 @@ namespace IqraInfrastructure.Managers.Modem
                 }
 
                 // Cancel any ongoing calls
-                if (!(await _commandProcessor.SendCommand("ATA")).success)
-                {
-                    _logger.LogError($"Failed to enable echo for modem {_settings.ParentPort}");
-                    return false;
-                }
+                await _commandProcessor.SendCommand("ATH");
 
                 // Get modem IMEI
                 if (!await UpdateModemInformation(false))
@@ -125,18 +121,35 @@ namespace IqraInfrastructure.Managers.Modem
 
                 // Create logger with IMEI
                 _modemLogger = new ModemLogger(_logger, _logsRepository, _imei);
-                _commandProcessor.SetModemLogger(_modemLogger);
+                _commandProcessor.SetModemLogger(_modemLogger);    
 
-                // Continue with the rest of initialization...
-                await InitializeComponents();
-                RegisterEventHandlers();
+                // Create managers
+                _stateManager = new Simcom7600StateManager(_commandProcessor!, _modemLogger!, _settings);
+                _audioProcessor = new Simcom7600AudioProcessor(_modemLogger!, _commandProcessor!, _settings);
+                _callManager = new Simcom7600CallManager(_modemLogger!, _commandProcessor!, _stateManager, _audioProcessor);
+                _smsManager = new Simcom7600SmsManager(_modemLogger!, _commandProcessor!, _stateManager);
+                _ussdManager = new Simcom7600UssdManager(_modemLogger!, _commandProcessor!);
+                _dtmfManager = new Simcom7600DtmfManager(_modemLogger!, _commandProcessor!, _stateManager);
 
-                if (!await InitializeAudio())
+                if (!(await _audioProcessor.InitializeAudio()))
                 {
                     await LogEvent(ModemLogTypeEnum.Error, "Failed to initialize audio");
                     return false;
                 }
 
+                // Set initial state
+                await _stateManager.UpdateNetworkOperator();
+                await _stateManager.UpdateSimStatus();
+                await _stateManager.UpdateSignalStrength();
+
+                // Start Managers Monitoring
+                _stateManager.StartMonitoring();
+                _callManager.StartCallMonitoring();
+
+                // Register Managers Event Handlers
+                RegisterEventHandlers(); 
+
+                // SUCCESS
                 IsInitialized = true;
                 _stateManager?.UpdateState(ModemStateEnum.Ready);
                 await LogEvent(ModemLogTypeEnum.Information, "Modem initialized successfully");
@@ -147,33 +160,6 @@ namespace IqraInfrastructure.Managers.Modem
                 _logger.LogError(ex, $"Error initializing modem {_settings.ParentPort}: {ex.Message}");
                 return false;
             }
-        }
-
-        private async Task InitializeComponents()
-        {
-            // Create state manager
-            _stateManager = new Simcom7600StateManager(_commandProcessor!, _modemLogger!, _settings);
-            _stateManager.StartMonitoring();
-
-            // Create audio processor
-            _audioProcessor = new Simcom7600AudioProcessor(_modemLogger!, _commandProcessor!, _settings);
-
-            // Create call manager
-            _callManager = new Simcom7600CallManager(_modemLogger!, _commandProcessor!, _stateManager, _audioProcessor);
-
-            // Create SMS manager
-            _smsManager = new Simcom7600SmsManager(_modemLogger!, _commandProcessor!, _stateManager);
-
-            // Create USSD manager
-            _ussdManager = new Simcom7600UssdManager(_modemLogger!, _commandProcessor!);
-
-            // Create DTMF manager
-            _dtmfManager = new Simcom7600DtmfManager(_modemLogger!, _commandProcessor!, _stateManager);
-
-            // Set initial state
-            await _stateManager.UpdateNetworkOperator();
-            await _stateManager.UpdateSimStatus();
-            await _stateManager.UpdateSignalStrength();
         }
 
         private void RegisterEventHandlers()
@@ -212,14 +198,6 @@ namespace IqraInfrastructure.Managers.Modem
             {
                 _ussdManager.OnUssdResponse += (sender, args) => OnUssdResponse?.Invoke(this, args);
             }
-        }
-
-        private async Task<bool> InitializeAudio()
-        {
-            if (_audioProcessor == null)
-                return false;
-
-            return await _audioProcessor.InitializeAudio();
         }
 
         // State Management
@@ -299,12 +277,20 @@ namespace IqraInfrastructure.Managers.Modem
             return await _callManager.AnswerCall();
         }
 
-        public async Task<bool> EndCall()
+        public async Task<bool> EndActiveCall()
         {
             if (_callManager == null)
                 return false;
 
-            return await _callManager.EndCall();
+            return await _callManager.EndActiveCall();
+        }
+
+        public async Task<bool> EndRingingCalls()
+        {
+            if (_callManager == null)
+                return false;
+
+            return await _callManager.EndRingingCalls();
         }
 
         // SMS Management

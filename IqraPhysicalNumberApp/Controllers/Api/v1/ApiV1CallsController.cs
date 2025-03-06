@@ -292,10 +292,10 @@ namespace IqraPhysicalNumberApp.Controllers.Api.v1
         }
 
         /// <summary>
-        /// End an active call
+        /// End an active or ringing call
         /// </summary>
         /// <remarks>
-        /// Ends an active call, whether it's an outbound or inbound call.
+        /// Ends an active or ringing call, whether it's an outbound or inbound call.
         /// 
         /// Sample response:
         /// 

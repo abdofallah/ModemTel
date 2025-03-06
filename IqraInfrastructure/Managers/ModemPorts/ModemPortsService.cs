@@ -6,7 +6,6 @@ using IqraInfrastructure.Managers.Modem;
 using IqraInfrastructure.Managers.Phone;
 using IqraInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
-using MongoDB.Driver.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -247,9 +246,7 @@ namespace IqraInfrastructure.Managers.ModemPorts
                     return;
                 }
 
-                var callsessionId = await _callManager.HandleIncomingCall(modem.IMEI, args.PhoneNumber);
-
-                await _callManager.AnswerCall(callsessionId);
+                await _callManager.HandleIncomingCall(modem.IMEI, args.PhoneNumber);
             };
 
             // Call answered events

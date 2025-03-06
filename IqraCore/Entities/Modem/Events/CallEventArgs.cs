@@ -5,12 +5,14 @@
         public string PhoneNumber { get; }
         public ModemCallStateEnum CallState { get; }
         public DateTime Timestamp { get; }
+        public bool IsOutgoingCall { get;  }
 
-        public CallEventArgs(string phoneNumber, ModemCallStateEnum callState = ModemCallStateEnum.Ringing)
+        public CallEventArgs(string phoneNumber, ModemCallStateEnum callState = ModemCallStateEnum.Ringing, bool isOutgoingCall = false)
         {
             PhoneNumber = phoneNumber;
             CallState = callState;
             Timestamp = DateTime.Now;
+            IsOutgoingCall = isOutgoingCall;
         }
     }
 

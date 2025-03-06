@@ -14,7 +14,7 @@ namespace IqraInfrastructure.Repositories.Phone
             IMongoDatabase database = client.GetDatabase(databaseName);
             _callSessionsCollection = database.GetCollection<CallSessionData>(CollectionName);
 
-            SetAllCallOngoingSessionAsError().GetAwaiter().GetResult();
+            ResetCallStatusOnAppLaunch().GetAwaiter().GetResult();
         }
 
         public async Task<List<CallSessionData>> GetCallSessions(string? phoneNumberId = null, CallStatusEnum? status = null, int limit = 100)
@@ -56,10 +56,17 @@ namespace IqraInfrastructure.Repositories.Phone
 
         public async Task<CallSessionData> GetActiveCallSessionByModemIMEI(string imei)
         {
-            var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.Ringing, CallStatusEnum.InProgress };
+            var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing, CallStatusEnum.InProgress };
             var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
                         Builders<CallSessionData>.Filter.In(c => c.Status, statuses);
 
+            return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
+        }
+
+        public async Task<CallSessionData> GetCallSessionByStatusAndModemImei(string imei, CallStatusEnum status)
+        {
+            var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
+                        Builders<CallSessionData>.Filter.Eq(c => c.Status, status);
             return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
         }
 
@@ -82,15 +89,16 @@ namespace IqraInfrastructure.Repositories.Phone
             return result.IsAcknowledged && result.ModifiedCount > 0;
         }
 
-        public async Task<bool> SetAllCallOngoingSessionAsError()
+        private async Task ResetCallStatusOnAppLaunch()
         {
-            var builder =
-                Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.Ringing)
-                &
-                Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.InProgress);
+            // Set all incoming calls as missedcalls
+            await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.RingingIncoming), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.MissedCallIncoming));
 
-            var result = await _callSessionsCollection.UpdateManyAsync(builder, Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Failed));
-            return result.IsAcknowledged && result.ModifiedCount > 0;
+            // Set all outgoing calls as no answer
+            await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.RingingOutgoing), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.NoAnswerOutgoing));
+
+            // Set all ongoing calls as completed
+            await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.InProgress), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Completed));
         }
     }
 }
