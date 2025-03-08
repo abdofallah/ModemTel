@@ -1,15 +1,16 @@
-using IqraInfrastructure.Managers.Api;
-using IqraInfrastructure.Managers.App;
-using IqraInfrastructure.Managers.Modem;
-using IqraInfrastructure.Managers.ModemPorts;
-using IqraInfrastructure.Managers.Phone;
-using IqraInfrastructure.Managers.User;
-using IqraInfrastructure.Managers.Webhook;
-using IqraInfrastructure.Repositories.Api;
-using IqraInfrastructure.Repositories.App;
-using IqraInfrastructure.Repositories.Modem;
-using IqraInfrastructure.Repositories.Phone;
-using IqraInfrastructure.Repositories.User;
+using MTInfrastructure.Managers.Api;
+using MTInfrastructure.Managers.App;
+using MTInfrastructure.Managers.Modem;
+using MTInfrastructure.Managers.ModemPorts;
+using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Managers.User;
+using MTInfrastructure.Managers.Webhook;
+using MTInfrastructure.Repositories.Api;
+using MTInfrastructure.Repositories.App;
+using MTInfrastructure.Repositories.Modem;
+using MTInfrastructure.Repositories.Phone;
+using MTInfrastructure.Repositories.User;
+using Microsoft.OpenApi.Models;
 using ModemTelApp.Middlewares;
 using ModemTelApp.WebSockets;
 using Serialib_Port;
@@ -304,7 +305,7 @@ namespace ModemTelApp
             // Start Ports Service
             var modemScanTask = Task.Run(async () =>
             {
-                await Task.Delay(5000);
+                await Task.Delay(2500);
                 modemPortsManager.StartAsync(new CancellationTokenSource());
             });
         }

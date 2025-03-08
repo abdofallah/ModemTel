@@ -1,8 +1,8 @@
-﻿using IqraCore.Entities.Helpers;
-using IqraCore.Entities.User;
-using IqraCore.Models.Modem;
-using IqraInfrastructure.Managers.Modem;
-using IqraInfrastructure.Managers.User;
+﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.User;
+using MTCore.Models.Modem;
+using MTInfrastructure.Managers.Modem;
+using MTInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.App.User

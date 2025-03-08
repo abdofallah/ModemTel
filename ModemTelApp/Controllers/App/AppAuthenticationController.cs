@@ -1,7 +1,7 @@
-using IqraCore.Entities.Helpers;
-using IqraCore.Entities.User;
-using IqraCore.Models.App.Authentication;
-using IqraInfrastructure.Managers.User;
+using MTCore.Entities.Helpers;
+using MTCore.Entities.User;
+using MTCore.Models.App.Authentication;
+using MTInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.App

@@ -5,9 +5,9 @@ VisualStudioVersion = 17.10.35013.160
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ModemTelApp", "ModemTelApp\ModemTelApp.csproj", "{B3188A97-E6C0-4FAF-8D5B-2CB2F7655875}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IqraCore", "IqraCore\IqraCore.csproj", "{B8C98A02-0293-4874-987F-76C9A9638EC9}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MTCore", "MTCore\MTCore.csproj", "{B8C98A02-0293-4874-987F-76C9A9638EC9}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IqraInfrastructure", "IqraInfrastructure\IqraInfrastructure.csproj", "{C858D98D-C805-4DD7-94C2-1E54C7C50A8E}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MTInfrastructure", "MTInfrastructure\MTInfrastructure.csproj", "{C858D98D-C805-4DD7-94C2-1E54C7C50A8E}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "App", "App", "{3FCD6459-51ED-4D68-97BF-4D0E0EF29D86}"
 EndProject
@@ -37,10 +37,6 @@ Global
 		{336DD38E-B498-457D-9A99-657A137C2176}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{336DD38E-B498-457D-9A99-657A137C2176}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{336DD38E-B498-457D-9A99-657A137C2176}.Release|Any CPU.Build.0 = Release|Any CPU
-		{A784E8E7-10FE-D117-8B74-B5DED4B5FD99}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{A784E8E7-10FE-D117-8B74-B5DED4B5FD99}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{A784E8E7-10FE-D117-8B74-B5DED4B5FD99}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{A784E8E7-10FE-D117-8B74-B5DED4B5FD99}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -48,7 +44,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{B3188A97-E6C0-4FAF-8D5B-2CB2F7655875} = {3FCD6459-51ED-4D68-97BF-4D0E0EF29D86}
 		{336DD38E-B498-457D-9A99-657A137C2176} = {22CBD865-B8AE-48C1-9AFE-17F69C9F36A2}
-		{A784E8E7-10FE-D117-8B74-B5DED4B5FD99} = {22CBD865-B8AE-48C1-9AFE-17F69C9F36A2}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {3A992657-5183-4D99-B795-0305FCDDB0D3}

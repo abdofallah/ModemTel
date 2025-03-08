@@ -1,0 +1,178 @@
+﻿using MTCore.Entities.Webhook;
+using MTInfrastructure.Repositories.Phone;
+using Microsoft.Extensions.Logging;
+using System.Text;
+using System.Text.Json;
+
+namespace MTInfrastructure.Managers.Webhook
+{
+    public class WebhookManager
+    {
+        private readonly PhoneNumberRepository _phoneNumberRepository;
+        private readonly ILogger<WebhookManager> _logger;
+        private readonly HttpClient _httpClient;
+
+        public WebhookManager(
+            PhoneNumberRepository phoneNumberRepository,
+            ILogger<WebhookManager> logger)
+        {
+            _phoneNumberRepository = phoneNumberRepository;
+            _logger = logger;
+            _httpClient = new HttpClient();
+            _httpClient.Timeout = TimeSpan.FromSeconds(10);
+        }
+
+        public async Task SendCallIncomingEvent(
+            string phoneNumberId, string callId, string from, string to,
+            string websocketUrl, string mediaToken)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallIncoming, new
+            {
+                event_type = "call.incoming",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    call_id = callId,
+                    from = from,
+                    to = to,
+                    direction = "inbound",
+                    media = new
+                    {
+                        websocket_url = websocketUrl,
+                        token = mediaToken
+                    }
+                }
+            });
+        }
+
+        public async Task SendCallAnsweredEvent(string phoneNumberId, string callId, string from, string to)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallAnswered, new
+            {
+                event_type = "call.answered",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    call_id = callId,
+                    from = from,
+                    to = to
+                }
+            });
+        }
+
+        public async Task SendCallEndedEvent(string phoneNumberId, string callId, string from, string to)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallEnded, new
+            {
+                event_type = "call.ended",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    call_id = callId,
+                    from = from,
+                    to = to
+                }
+            });
+        }
+
+        public async Task SendCallMissedEvent(string phoneNumberId, string callId, string from, string to)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallMissed, new
+            {
+                event_type = "call.missed",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    call_id = callId,
+                    from = from,
+                    to = to
+                }
+            });
+        }
+
+        public async Task SendMessageReceivedEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageReceived, new
+            {
+                event_type = "message.received",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    message_id = messageId,
+                    from = from,
+                    to = to,
+                    body = body,
+                    received_at = DateTime.UtcNow.ToString("o")
+                }
+            });
+        }
+
+        public async Task SendMessageSentEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageSent, new
+            {
+                event_type = "message.sent",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    message_id = messageId,
+                    from = from,
+                    to = to,
+                    body = body,
+                    sent_at = DateTime.UtcNow.ToString("o")
+                }
+            });
+        }
+
+        public async Task SendMessageFailedEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        {
+            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageFailed, new
+            {
+                event_type = "message.failed",
+                timestamp = DateTime.UtcNow.ToString("o"),
+                data = new
+                {
+                    message_id = messageId,
+                    from = from,
+                    to = to,
+                    body = body,
+                    error = "Failed to send message"
+                }
+            });
+        }
+
+        private async Task SendWebhookEvent(string phoneNumberId, WebhookEventTypeEnum eventType, object payload)
+        {
+            try
+            {
+                // Get phone number details to get webhook URL
+                var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(phoneNumberId);
+                if (phoneNumber == null || string.IsNullOrWhiteSpace(phoneNumber.WebhookUrl))
+                {
+                    return;
+                }
+
+                // Serialize payload
+                var jsonPayload = JsonSerializer.Serialize(payload);
+                var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+
+                // Send webhook
+                var response = await _httpClient.PostAsync(phoneNumber.WebhookUrl, content);
+
+                // Log result
+                if (response.IsSuccessStatusCode)
+                {
+                    _logger.LogInformation($"Successfully sent webhook for {eventType} to {phoneNumber.WebhookUrl}");
+                }
+                else
+                {
+                    _logger.LogWarning($"Failed to send webhook for {eventType} to {phoneNumber.WebhookUrl}. Status: {response.StatusCode}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Error sending webhook for {eventType} to phone number {phoneNumberId}");
+            }
+        }
+    }
+}

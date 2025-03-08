@@ -1,5 +1,5 @@
-﻿using IqraInfrastructure.Managers.App;
-using IqraInfrastructure.Managers.User;
+﻿using MTInfrastructure.Managers.App;
+using MTInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers

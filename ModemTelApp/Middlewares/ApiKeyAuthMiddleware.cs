@@ -1,5 +1,5 @@
-﻿using IqraCore.Entities.Api;
-using IqraInfrastructure.Managers.Api;
+﻿using MTCore.Entities.Api;
+using MTInfrastructure.Managers.Api;
 using System.Net;
 using System.Text.Json;
 

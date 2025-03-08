@@ -1,5 +1,5 @@
-﻿using IqraCore.Entities.Api;
-using IqraInfrastructure.Managers.Phone;
+﻿using MTCore.Entities.Api;
+using MTInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.Api.v1

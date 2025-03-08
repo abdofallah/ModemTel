@@ -1,3 +1,0 @@
-H:/Work/ProjectIqra/ModemTelSolution/Serialib-Port/c-code/build-win64/CMakeFiles/serialib.dir
-H:/Work/ProjectIqra/ModemTelSolution/Serialib-Port/c-code/build-win64/CMakeFiles/edit_cache.dir
-H:/Work/ProjectIqra/ModemTelSolution/Serialib-Port/c-code/build-win64/CMakeFiles/rebuild_cache.dir
