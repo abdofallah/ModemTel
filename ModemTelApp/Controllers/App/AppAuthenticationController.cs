@@ -4,7 +4,7 @@ using IqraCore.Models.App.Authentication;
 using IqraInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
-namespace IqraPhysicalNumberApp.Controllers.App
+namespace ModemTelApp.Controllers.App
 {
     public class AppAuthenticationController : Controller
     {

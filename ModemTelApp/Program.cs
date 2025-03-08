@@ -10,16 +10,15 @@ using IqraInfrastructure.Repositories.App;
 using IqraInfrastructure.Repositories.Modem;
 using IqraInfrastructure.Repositories.Phone;
 using IqraInfrastructure.Repositories.User;
-using IqraPhysicalNumberApp.Middlewares;
-using IqraPhysicalNumberApp.WebSockets;
-using Microsoft.OpenApi.Models;
+using ModemTelApp.Middlewares;
+using ModemTelApp.WebSockets;
 using Serialib_Port;
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace IqraPhysicalNumberApp
+namespace ModemTelApp
 {
     public class Program
     {

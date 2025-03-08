@@ -52,10 +52,10 @@ RM = C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcr
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64
+CMAKE_SOURCE_DIR = H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64
+CMAKE_BINARY_DIR = H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64
 
 # Include any dependencies generated for this target.
 include CMakeFiles/serialib.dir/depend.make
@@ -75,31 +75,31 @@ CMakeFiles/serialib.dir/serialib.cpp.obj: CMakeFiles/serialib.dir/flags.make
 CMakeFiles/serialib.dir/serialib.cpp.obj: CMakeFiles/serialib.dir/includes_CXX.rsp
 CMakeFiles/serialib.dir/serialib.cpp.obj: serialib.cpp
 CMakeFiles/serialib.dir/serialib.cpp.obj: CMakeFiles/serialib.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/serialib.dir/serialib.cpp.obj"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/serialib.dir/serialib.cpp.obj -MF CMakeFiles\serialib.dir\serialib.cpp.obj.d -o CMakeFiles\serialib.dir\serialib.cpp.obj -c H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/serialib.dir/serialib.cpp.obj"
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/serialib.dir/serialib.cpp.obj -MF CMakeFiles\serialib.dir\serialib.cpp.obj.d -o CMakeFiles\serialib.dir\serialib.cpp.obj -c H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib.cpp
 
 CMakeFiles/serialib.dir/serialib.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/serialib.dir/serialib.cpp.i"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib.cpp > CMakeFiles\serialib.dir\serialib.cpp.i
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib.cpp > CMakeFiles\serialib.dir\serialib.cpp.i
 
 CMakeFiles/serialib.dir/serialib.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/serialib.dir/serialib.cpp.s"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib.cpp -o CMakeFiles\serialib.dir\serialib.cpp.s
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib.cpp -o CMakeFiles\serialib.dir\serialib.cpp.s
 
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj: CMakeFiles/serialib.dir/flags.make
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj: CMakeFiles/serialib.dir/includes_CXX.rsp
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj: serialib_wrapper.cpp
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj: CMakeFiles/serialib.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj -MF CMakeFiles\serialib.dir\serialib_wrapper.cpp.obj.d -o CMakeFiles\serialib.dir\serialib_wrapper.cpp.obj -c H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj"
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/serialib.dir/serialib_wrapper.cpp.obj -MF CMakeFiles\serialib.dir\serialib_wrapper.cpp.obj.d -o CMakeFiles\serialib.dir\serialib_wrapper.cpp.obj -c H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp
 
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/serialib.dir/serialib_wrapper.cpp.i"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp > CMakeFiles\serialib.dir\serialib_wrapper.cpp.i
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp > CMakeFiles\serialib.dir\serialib_wrapper.cpp.i
 
 CMakeFiles/serialib.dir/serialib_wrapper.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/serialib.dir/serialib_wrapper.cpp.s"
-	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp -o CMakeFiles\serialib.dir\serialib_wrapper.cpp.s
+	C:\Users\darks\Downloads\winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3\mingw64\bin\c++.exe $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib_wrapper.cpp -o CMakeFiles\serialib.dir\serialib_wrapper.cpp.s
 
 # Object files for target serialib
 serialib_OBJECTS = \
@@ -115,7 +115,7 @@ bin/libserialib.dll: CMakeFiles/serialib.dir/build.make
 bin/libserialib.dll: CMakeFiles/serialib.dir/linkLibs.rsp
 bin/libserialib.dll: CMakeFiles/serialib.dir/objects1.rsp
 bin/libserialib.dll: CMakeFiles/serialib.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX shared library bin\libserialib.dll"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX shared library bin\libserialib.dll"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles\serialib.dir\link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -127,6 +127,6 @@ CMakeFiles/serialib.dir/clean:
 .PHONY : CMakeFiles/serialib.dir/clean
 
 CMakeFiles/serialib.dir/depend:
-	$(CMAKE_COMMAND) -E cmake_depends "MinGW Makefiles" H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\CMakeFiles\serialib.dir\DependInfo.cmake "--color=$(COLOR)"
+	$(CMAKE_COMMAND) -E cmake_depends "MinGW Makefiles" H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64 H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\CMakeFiles\serialib.dir\DependInfo.cmake "--color=$(COLOR)"
 .PHONY : CMakeFiles/serialib.dir/depend
 

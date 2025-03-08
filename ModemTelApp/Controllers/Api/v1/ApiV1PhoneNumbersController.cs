@@ -2,7 +2,7 @@
 using IqraInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
 
-namespace IqraPhysicalNumberApp.Controllers.Api.v1
+namespace ModemTelApp.Controllers.Api.v1
 {
     /// <summary>
     /// Endpoints for managing phone numbers

@@ -1,6 +1,6 @@
 CMakeFiles/serialib.dir/serialib.cpp.obj: \
- H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib.cpp \
- H:\Work\ProjectIqra\IqraPhysicalNumberSolution\Serialib-Port\c-code\build-win64\serialib.h \
+ H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib.cpp \
+ H:\Work\ProjectIqra\ModemTelSolution\Serialib-Port\c-code\build-win64\serialib.h \
  C:/Users/darks/Downloads/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3/mingw64/x86_64-w64-mingw32/include/sys/time.h \
  C:/Users/darks/Downloads/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3/mingw64/x86_64-w64-mingw32/include/time.h \
  C:/Users/darks/Downloads/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64msvcrt-12.0.0-r3/mingw64/x86_64-w64-mingw32/include/crtdefs.h \

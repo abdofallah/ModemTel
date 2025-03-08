@@ -5,7 +5,7 @@ using IqraInfrastructure.Managers.Api;
 using IqraInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
-namespace IqraPhysicalNumberApp.Controllers.App.User
+namespace ModemTelApp.Controllers.App.User
 {
     public class AppUserSettingsController : Controller
     {

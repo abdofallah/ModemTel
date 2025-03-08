@@ -2,7 +2,7 @@
 using IqraInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
-namespace IqraPhysicalNumberApp.Controllers
+namespace ModemTelApp.Controllers
 {
     public class ViewController : Controller
     {

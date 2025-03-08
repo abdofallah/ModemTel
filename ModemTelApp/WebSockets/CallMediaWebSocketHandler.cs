@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text;
 using NAudio.Wave;
 
-namespace IqraPhysicalNumberApp.WebSockets
+namespace ModemTelApp.WebSockets
 {
     public class CallMediaWebSocketHandler
     {

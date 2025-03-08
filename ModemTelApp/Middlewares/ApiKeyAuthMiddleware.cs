@@ -3,7 +3,7 @@ using IqraInfrastructure.Managers.Api;
 using System.Net;
 using System.Text.Json;
 
-namespace IqraPhysicalNumberApp.Middlewares
+namespace ModemTelApp.Middlewares
 {
     public class ApiKeyAuthMiddleware
     {
