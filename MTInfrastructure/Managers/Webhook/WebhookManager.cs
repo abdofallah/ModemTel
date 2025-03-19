@@ -26,7 +26,7 @@ namespace MTInfrastructure.Managers.Webhook
             string phoneNumberId, string callId, string from, string to,
             string websocketUrl, string mediaToken)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallIncoming, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallIncoming, new
             {
                 event_type = "call.incoming",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -47,7 +47,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendCallAnsweredEvent(string phoneNumberId, string callId, string from, string to)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallAnswered, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallAnswered, new
             {
                 event_type = "call.answered",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -62,7 +62,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendCallEndedEvent(string phoneNumberId, string callId, string from, string to)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallEnded, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallEnded, new
             {
                 event_type = "call.ended",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -77,7 +77,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendCallMissedEvent(string phoneNumberId, string callId, string from, string to)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallMissed, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallMissed, new
             {
                 event_type = "call.missed",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -92,7 +92,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendMessageReceivedEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageReceived, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageReceived, new
             {
                 event_type = "message.received",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -109,7 +109,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendMessageSentEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageSent, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageSent, new
             {
                 event_type = "message.sent",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -126,7 +126,7 @@ namespace MTInfrastructure.Managers.Webhook
 
         public async Task SendMessageFailedEvent(string phoneNumberId, string messageId, string from, string to, string body)
         {
-            await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageFailed, new
+            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.MessageFailed, new
             {
                 event_type = "message.failed",
                 timestamp = DateTime.UtcNow.ToString("o"),
@@ -141,7 +141,7 @@ namespace MTInfrastructure.Managers.Webhook
             });
         }
 
-        private async Task SendWebhookEvent(string phoneNumberId, WebhookEventTypeEnum eventType, object payload)
+        private async Task<HttpResponseMessage?> SendWebhookEvent(string phoneNumberId, WebhookEventTypeEnum eventType, object payload)
         {
             try
             {
@@ -149,7 +149,7 @@ namespace MTInfrastructure.Managers.Webhook
                 var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(phoneNumberId);
                 if (phoneNumber == null || string.IsNullOrWhiteSpace(phoneNumber.WebhookUrl))
                 {
-                    return;
+                    return null;
                 }
 
                 // Serialize payload
@@ -168,11 +168,15 @@ namespace MTInfrastructure.Managers.Webhook
                 {
                     _logger.LogWarning($"Failed to send webhook for {eventType} to {phoneNumber.WebhookUrl}. Status: {response.StatusCode}");
                 }
+
+                return response;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error sending webhook for {eventType} to phone number {phoneNumberId}");
             }
+
+            return null;
         }
     }
 }

@@ -78,5 +78,15 @@ namespace MTInfrastructure.Repositories.Phone
             var result = await _phoneNumbersCollection.DeleteOneAsync(p => p.Id == id);
             return result.IsAcknowledged && result.DeletedCount > 0;
         }
+
+        public async Task<PhoneNumberData> GetPhoneNumberByCountryCodeAndNumber(string userId, string countryCode, string number)
+        {
+            var filter = Builders<PhoneNumberData>.Filter.And(
+                Builders<PhoneNumberData>.Filter.Eq(p => p.UserId, userId),
+                Builders<PhoneNumberData>.Filter.Eq(p => p.CountryCode, countryCode),
+                Builders<PhoneNumberData>.Filter.Eq(p => p.Number, number)
+            );
+            return await _phoneNumbersCollection.Find(filter).FirstOrDefaultAsync();
+        }
     }
 }

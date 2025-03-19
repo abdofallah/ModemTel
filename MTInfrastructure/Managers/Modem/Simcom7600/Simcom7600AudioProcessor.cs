@@ -2,7 +2,6 @@
 using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
-using NAudio.Wave;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using SerialPortInternal = Serialib_Port.SerialPort;

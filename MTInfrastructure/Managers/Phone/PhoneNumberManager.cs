@@ -37,17 +37,6 @@ namespace MTInfrastructure.Managers.Phone
                 foreach (var number in phoneNumbers)
                 {
                     var model = MapPhoneNumberToResponseModel(number);
-
-                    // Check if modem is online and in use
-                    if (!string.IsNullOrWhiteSpace(number.ModemIMEI))
-                    {
-                        var modem = _modemPortsManager.GetModemByIMEI(number.ModemIMEI);
-                        if (modem != null)
-                        {
-                            model.IsInUse = modem.ModemManager.IsInCall;
-                        }
-                    }
-
                     response.Add(model);
                 }
 
@@ -79,16 +68,6 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 var model = MapPhoneNumberToResponseModel(phoneNumber);
-
-                // Check if modem is online and in use
-                if (!string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
-                {
-                    var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
-                    if (modem != null)
-                    {
-                        model.IsInUse = modem.ModemManager.IsInCall;
-                    }
-                }
 
                 result.Success = true;
                 result.Data = model;
@@ -258,6 +237,33 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
+        public async Task<FunctionReturnResult<PhoneNumberResponseModel>> GetPhoneNumberByCountryCodeAndNumber(string userId, string countryCode, string number)
+        {
+            var result = new FunctionReturnResult<PhoneNumberResponseModel>();
+            try
+            {
+                var phoneNumber = await _phoneNumberRepository.GetPhoneNumberByCountryCodeAndNumber(userId, countryCode, number);
+                if (phoneNumber == null)
+                {
+                    result.Code = "GetPhoneNumberByCountryCodeAndNumber:1";
+                    result.Message = "Phone number not found";
+                    return result;
+                }
+
+                var model = MapPhoneNumberToResponseModel(phoneNumber);
+
+                result.Success = true;
+                result.Data = model;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Code = "GetPhoneNumberByCountryCodeAndNumber:-1";
+                result.Message = $"Error retrieving phone number: {ex.Message}";
+                return result;
+            }
+        }
+
         public async Task<PhoneNumberData> GetPhoneNumberByModemIMEI(string imei)
         {
             return await _phoneNumberRepository.GetPhoneNumberByModemIMEI(imei);
@@ -276,7 +282,7 @@ namespace MTInfrastructure.Managers.Phone
 
         private PhoneNumberResponseModel MapPhoneNumberToResponseModel(PhoneNumberData phoneNumber)
         {
-            return new PhoneNumberResponseModel
+            var model = new PhoneNumberResponseModel
             {
                 Id = phoneNumber.Id,
                 CountryCode = phoneNumber.CountryCode,
@@ -291,6 +297,17 @@ namespace MTInfrastructure.Managers.Phone
                 CanReceiveSms = phoneNumber.CanReceiveSms,
                 CreatedAt = phoneNumber.CreatedAt.ToString("o")
             };
+
+            if (!string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
+            {
+                var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                if (modem != null)
+                {
+                    model.IsInUse = modem.ModemManager.IsInCall;
+                }
+            }
+
+            return model;
         }
     }
 }

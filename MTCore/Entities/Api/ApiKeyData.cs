@@ -16,8 +16,8 @@ namespace MTCore.Entities.Api
 
         // Permissions
         public bool CanManagePhoneNumbers { get; set; } = false;
-        public bool CanMakeCalls { get; set; } = true;
-        public bool CanSendSms { get; set; } = true;
+        public bool CanMakeCalls { get; set; } = false;
+        public bool CanSendSms { get; set; } = false;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? LastUsed { get; set; } = null;

@@ -108,7 +108,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Check if modem is ready
-                if (modem.ModemManager.State != MTCore.Entities.Modem.ModemStateEnum.Ready)
+                if (modem.ModemManager.State != ModemStateEnum.Ready)
                 {
                     result.Code = "InitiateCall:8";
                     result.Message = "Modem is not in ready state";

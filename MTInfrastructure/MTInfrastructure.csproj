@@ -27,8 +27,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Dependencies\Serialib-Port\SerialibPort.csproj" />
     <ProjectReference Include="..\MTCore\MTCore.csproj" />
-    <ProjectReference Include="..\Serialib-Port\SerialibPort.csproj" />
   </ItemGroup>
 
 </Project>
