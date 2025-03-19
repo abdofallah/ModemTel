@@ -3,6 +3,7 @@ using MTInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Text.Json;
+using System.Net.Http;
 
 namespace MTInfrastructure.Managers.Webhook
 {
@@ -10,21 +11,22 @@ namespace MTInfrastructure.Managers.Webhook
     {
         private readonly PhoneNumberRepository _phoneNumberRepository;
         private readonly ILogger<WebhookManager> _logger;
-        private readonly HttpClient _httpClient;
+
+        private readonly IHttpClientFactory _httpClientFactory;
 
         public WebhookManager(
             PhoneNumberRepository phoneNumberRepository,
-            ILogger<WebhookManager> logger)
+            ILogger<WebhookManager> logger,
+            IHttpClientFactory httpClientFactory
+        )
         {
             _phoneNumberRepository = phoneNumberRepository;
             _logger = logger;
-            _httpClient = new HttpClient();
-            _httpClient.Timeout = TimeSpan.FromSeconds(10);
+            _httpClientFactory = httpClientFactory;
         }
 
         public async Task SendCallIncomingEvent(
-            string phoneNumberId, string callId, string from, string to,
-            string websocketUrl, string mediaToken)
+            string phoneNumberId, string callId, string from, string to, string mediaToken)
         {
             var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallIncoming, new
             {
@@ -38,7 +40,6 @@ namespace MTInfrastructure.Managers.Webhook
                     direction = "inbound",
                     media = new
                     {
-                        websocket_url = websocketUrl,
                         token = mediaToken
                     }
                 }
@@ -156,20 +157,24 @@ namespace MTInfrastructure.Managers.Webhook
                 var jsonPayload = JsonSerializer.Serialize(payload);
                 var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
-                // Send webhook
-                var response = await _httpClient.PostAsync(phoneNumber.WebhookUrl, content);
-
-                // Log result
-                if (response.IsSuccessStatusCode)
+                using (var httpClient = _httpClientFactory.CreateClient("WebhookClient"))
                 {
-                    _logger.LogInformation($"Successfully sent webhook for {eventType} to {phoneNumber.WebhookUrl}");
-                }
-                else
-                {
-                    _logger.LogWarning($"Failed to send webhook for {eventType} to {phoneNumber.WebhookUrl}. Status: {response.StatusCode}");
-                }
+                    // Send webhook
+                    var response = await httpClient.PostAsync(phoneNumber.WebhookUrl, content);
 
-                return response;
+                    // Log result
+                    if (response.IsSuccessStatusCode)
+                    {
+                        _logger.LogInformation($"Successfully sent webhook for {eventType} to {phoneNumber.WebhookUrl}");
+                    }
+                    else
+                    {
+                        var stringResponse = await response.Content.ReadAsStringAsync();
+                        _logger.LogWarning($"Failed to send webhook for {eventType} to {phoneNumber.WebhookUrl}. Status: {response.StatusCode}. Reason: {stringResponse}");
+                    }
+
+                    return response;
+                }
             }
             catch (Exception ex)
             {

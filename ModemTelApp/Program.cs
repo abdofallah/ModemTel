@@ -35,6 +35,12 @@ namespace ModemTelApp
 
             var builder = WebApplication.CreateBuilder(args);
 
+            // HTTP Client
+            builder.Services.AddHttpClient("WebhookClient", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
+
             await InitalizeBuilder(builder);
 
             // Add services to the container.
@@ -164,7 +170,8 @@ namespace ModemTelApp
             // INIT Managers
             WebhookManager webhookManager = new WebhookManager(
                 phoneNumberRepository,
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<WebhookManager>>()
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<WebhookManager>>(),
+                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>()
             );
             builder.Services.AddSingleton<WebhookManager>(webhookManager);
 
@@ -334,8 +341,8 @@ namespace ModemTelApp
                     {
                         // Extract call ID and token from path/query
                         var path = context.Request.Path.Value;
-                        var callId = path.Split('/').Last();
-                        var token = context.Request.Query["token"];
+                        var callId = path.Split('/').Last(); // could be that the url ends with / so check that TODO
+                        var token = context.Request.Headers.Authorization.FirstOrDefault()?.Split(' ')[1];
 
                         if (string.IsNullOrEmpty(callId) || string.IsNullOrEmpty(token))
                         {

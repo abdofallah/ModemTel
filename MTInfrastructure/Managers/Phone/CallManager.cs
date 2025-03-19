@@ -21,7 +21,6 @@ namespace MTInfrastructure.Managers.Phone
         private readonly ModemPortsManager _modemPortsManager;
         private readonly WebhookManager _webhookManager;
         private readonly ILogger<CallManager> _logger;
-        private readonly string _mediaServerUrl;
         private readonly int _mediaTokenExpiryMinutes;
         private readonly Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>> _audioSubscriptions;
 
@@ -38,7 +37,6 @@ namespace MTInfrastructure.Managers.Phone
             _modemPortsManager = modemPortsManager;
             _webhookManager = webhookManager;
             _logger = logger;
-            _mediaServerUrl = configuration["MediaServer:BaseUrl"] ?? "wss://media.example.com";
             _mediaTokenExpiryMinutes = int.Parse(configuration["MediaServer:TokenExpiryMinutes"] ?? "60");
 
             _audioSubscriptions = new Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>>();
@@ -184,8 +182,7 @@ namespace MTInfrastructure.Managers.Phone
                     MediaSession = new MediaSessionModel
                     {
                         Id = callSession.MediaSessionId,
-                        Token = callSession.MediaAuthToken,
-                        WebSocketUrl = $"{_mediaServerUrl}/ws/calls/{callSession.Id}"
+                        Token = callSession.MediaAuthToken
                     }
                 };
 
@@ -795,8 +792,7 @@ namespace MTInfrastructure.Managers.Phone
                 var mediaSession = new MediaSessionModel
                 {
                     Id = call.MediaSessionId,
-                    Token = call.MediaAuthToken,
-                    WebSocketUrl = $"{_mediaServerUrl}/ws/calls/{call.Id}"
+                    Token = call.MediaAuthToken
                 };
 
                 result.Success = true;
@@ -862,7 +858,6 @@ namespace MTInfrastructure.Managers.Phone
                     callSession.Id,
                     phoneNumber,
                     $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
-                    $"{_mediaServerUrl}/ws/calls/{callSession.Id}",
                     callSession.MediaAuthToken);
 
                 _logger.LogInformation($"Processed incoming call from {phoneNumber} to modem {modemImei}");
@@ -1024,8 +1019,7 @@ namespace MTInfrastructure.Managers.Phone
                 model.MediaSession = new MediaSessionModel
                 {
                     Id = call.MediaSessionId,
-                    Token = call.MediaAuthToken,
-                    WebSocketUrl = $"{_mediaServerUrl}/ws/calls/{call.Id}"
+                    Token = call.MediaAuthToken
                 };
             }
 
