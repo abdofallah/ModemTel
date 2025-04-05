@@ -206,7 +206,7 @@ namespace MTInfrastructure.Managers.Modem
             try
             {
                 // Try method 1: ATI command
-                var (success, response) = await _commandProcessor!.SendCommand("ATI", 5000, true, disableLogging: disableLogging);
+                var (success, response) = await _commandProcessor!.SendCommand("ATI", null, null, 5000, true, disableLogging: disableLogging);
                 if (success && response.Count > 0)
                 {
                     // Parse IMEI from the response
@@ -221,7 +221,7 @@ namespace MTInfrastructure.Managers.Modem
                 }
 
                 // Try method 2: AT+GSN command (often more reliable for just the IMEI)
-                var imeiResult = await _commandProcessor.SendCommand("AT+GSN", 5000, true, disableLogging: disableLogging);
+                var imeiResult = await _commandProcessor.SendCommand("AT+GSN", null, null, 5000, true, disableLogging: disableLogging);
                 if (imeiResult.success && imeiResult.response.Count > 0)
                 {
                     // The IMEI should be on its own line
@@ -237,7 +237,7 @@ namespace MTInfrastructure.Managers.Modem
                 }
 
                 // Try method 3: AT+CGSN command (another way to get IMEI)
-                var cgsn = await _commandProcessor.SendCommand("AT+CGSN", 5000, true, disableLogging: disableLogging);
+                var cgsn = await _commandProcessor.SendCommand("AT+CGSN", null, null, 5000, true, disableLogging: disableLogging);
                 if (cgsn.success && cgsn.response.Count > 0)
                 {
                     foreach (var line in cgsn.response)
@@ -473,7 +473,7 @@ namespace MTInfrastructure.Managers.Modem
                 await _modemLogger!.LogEvent(ModemLogTypeEnum.Information, "Restarting modem");
 
                 // Reset the modem
-                var success = (await _commandProcessor.SendCommand("AT+CFUN=1,1", 10000)).success;
+                var success = (await _commandProcessor.SendCommand("AT+CFUN=1,1", timeout: 10000)).success;
                 if (success)
                 {
                     // Wait for modem to restart
@@ -504,6 +504,9 @@ namespace MTInfrastructure.Managers.Modem
 
             return await _commandProcessor.SendCommand(
                 command,
+                // todo we do not ask function parent for success responses or failuter responses
+                null, 
+                null,
                 timeout,
                 isMultiLine,
                 disableLogging,

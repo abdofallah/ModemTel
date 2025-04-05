@@ -256,7 +256,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     try
                     {
                         buffer = _audioSerialPort.ReadBytes(_settings.AudioReadBufferSize, 1000);
-                        Console.WriteLine($"Read {buffer.Length} bytes from audio port");
                     }
                     catch (Exception ex)
                     {
@@ -348,7 +347,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                         if (stopwatch.ElapsedMilliseconds > 50)
                         {
-                            Console.WriteLine($"Combined buffer size: {combinedBuffer.Count} bytes had to wait {stopwatch.ElapsedMilliseconds}ms");
                             break;
                         }
                     }
@@ -368,7 +366,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                         combinedBuffer.RemoveRange(0, bytesToWrite);
 
                         _audioSerialPort.WriteBytes(writeBuffer, 1000);
-                        Console.WriteLine($"Wrote {bytesToWrite} bytes to audio port");
                         totalBytesWritten += bytesToWrite;               
                     }   
 

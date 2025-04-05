@@ -59,7 +59,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 try
                 {
                     // Check for call status using AT+CLCC
-                    var result = await _commandProcessor.SendCommand("AT+CLCC", 5000, true, true);
+                    var result = await _commandProcessor.SendCommand("AT+CLCC", null, null, 5000, true, true);
 
                     if (result.success)
                     {

@@ -16,8 +16,16 @@
             Name = name;
         }
 
+        public ModemCommandTransaction AddCommand(ModemATCommandData atCommand)
+        {
+            _commands.Add(atCommand);
+            return this;
+        }
+
         public ModemCommandTransaction AddCommand(
             string command,
+            List<string> expectedSuccessResponses,
+            List<string> expectedFailureResponses,
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
@@ -25,6 +33,8 @@
         {
             var cmdData = new ModemATCommandData(
                 command,
+                expectedSuccessResponses,
+                expectedFailureResponses,
                 timeout,
                 isMultiLine,
                 disableLogging,

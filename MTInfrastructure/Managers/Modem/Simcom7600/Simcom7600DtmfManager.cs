@@ -1,9 +1,5 @@
-﻿using MTCore.Entities.Modem.Log;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using MTCore.Entities.Modem.Events;
+using MTCore.Entities.Modem.Log;
 
 namespace MTInfrastructure.Managers.Modem.Simcom7600
 {
@@ -32,48 +28,21 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         }
 
         // Events
-        public event EventHandler<MTCore.Entities.Modem.Events.DtmfEventArgs>? OnDtmfReceived;
+        public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
 
         // Properties
         public bool IsDtmfEnabled => _isDtmfEnabled;
 
         public async Task<bool> EnableDtmf()
         {
-            try
-            {
-                // Enable DTMF detection
-                var success = (await _commandProcessor.SendCommand("AT+DDET=1")).success;
-                if (success)
-                {
-                    _isDtmfEnabled = true;
-                    await _logger.LogEvent(ModemLogTypeEnum.Information, "DTMF detection enabled");
-                }
-                return success;
-            }
-            catch (Exception ex)
-            {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error enabling DTMF detection: {ex.Message}");
-                return false;
-            }
+            // todo SIMCOM7600g doesnt have enabling disabling capability
+            return true;
         }
 
         public async Task<bool> DisableDtmf()
         {
-            try
-            {
-                var success = (await _commandProcessor.SendCommand("AT+DDET=0")).success;
-                if (success)
-                {
-                    _isDtmfEnabled = false;
-                    await _logger.LogEvent(ModemLogTypeEnum.Information, "DTMF detection disabled");
-                }
-                return success;
-            }
-            catch (Exception ex)
-            {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error disabling DTMF detection: {ex.Message}");
-                return false;
-            }
+            // todo SIMCOM7600g doesnt have enabling disabling capability
+            return true;
         }
 
         public async Task<bool> SendDtmf(string digits)

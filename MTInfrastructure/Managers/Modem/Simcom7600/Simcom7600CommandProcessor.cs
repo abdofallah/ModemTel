@@ -33,6 +33,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         // Properties
         public bool IsPortOpen => _serialPort.IsOpen;
 
+        // Defaults
+        private static List<string> DefaultSuccessResponses = new List<string>() { "OK" };
+        private static List<string> DefaultFailureResponses = new List<string>() { "ERROR" };
+
         public Simcom7600CommandProcessor(
         ILogger systemLogger,
         ModemSettings settings)
@@ -133,6 +137,31 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         public async Task<(bool success, List<string> response)> SendCommand(
             string command,
+            List<string>? successResponses = null,
+            List<string>? failureResponses = null,
+            uint timeout = 1000,
+            bool isMultiLine = false,
+            bool disableLogging = false,
+            string commandSource = "system")
+        {
+            var atCommand = CreateCommand(
+                command,
+                successResponses,
+                failureResponses,
+                timeout,
+                isMultiLine,
+                disableLogging,
+                commandSource
+            );
+
+            _commandQueue.Enqueue(atCommand);
+            return await atCommand.WaitForResponse();
+        }
+
+        public ModemATCommandData CreateCommand(
+            string command,
+            List<string>? successResponses = null,
+            List<string>? failureResponses = null,
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
@@ -141,15 +170,14 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             if (timeout < 0)
                 timeout = _settings.CommandTimeoutMs;
 
-            var atCommand = new ModemATCommandData(
+            return new ModemATCommandData(
                 command,
+                successResponses ?? DefaultSuccessResponses,
+                failureResponses ?? DefaultFailureResponses,
                 timeout,
                 isMultiLine,
                 disableLogging,
                 commandSource);
-
-            _commandQueue.Enqueue(atCommand);
-            return await atCommand.WaitForResponse();
         }
 
         public async Task<(bool success, List<List<string>> responses)> ExecuteTransaction(ModemCommandTransaction transaction)
@@ -265,12 +293,17 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
+                string flushReciever = Encoding.UTF8.GetString(_serialPort.ReadBytes(1024, 10)).Trim();
+                if (!string.IsNullOrWhiteSpace(flushReciever))
+                {
+                    await CheckForUnsolicitedResponse(flushReciever);
+                }
                 _serialPort.FlushReceiver();
                 _serialPort.WriteString(command.Command + "\r\n");
 
                 if (command.IsMultiLine)
                 {
-                    string? firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                    string? firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout).Trim();
 
                     // Check for unsolicited responses
                     if (!string.IsNullOrEmpty(firstLine))
@@ -296,7 +329,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     if (firstLine.Contains(command.Command))
                     {
                         // Skip the echo line and start reading response
-                        firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                        firstLine = _serialPort.ReadString('\n', 1024, (uint)command.Timeout).Trim();
 
                         if (!string.IsNullOrEmpty(firstLine))
                         {
@@ -321,10 +354,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     // Add first line if it's not empty and not an unsolicited response
                     if (!string.IsNullOrWhiteSpace(firstLine) && !IsUnsolicitedResponse(firstLine))
                     {
-                        responseLines.Add(firstLine.Trim());
+                        responseLines.Add(firstLine);
                     }
 
-                    if (firstLine.Contains("OK") || firstLine.Contains("READY"))
+                    if (command.ExpectedSuccessResponses.Any((d) => firstLine.Contains(d)))
                     {
                         await LogEvent(
                             ModemLogTypeEnum.ATResponse,
@@ -333,11 +366,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                         responseLines.Add(firstLine);
 
+                        // todo check if it was last line in (might have more unsolicited responses)
+
                         success = true;
                         return (success, responseLines);
                     }
 
-                    if (firstLine.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
+                    if (command.ExpectedFailureResponses.Any((d) => firstLine.Contains(d)) || firstLine.Contains("NO CARRIER")) // todo is no carrier required here? (should be handled by unsolicited)
                     {
                         await LogEvent(
                             ModemLogTypeEnum.Error,
@@ -346,13 +381,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                         responseLines.Add(firstLine);
 
+                        // todo check if it was last line in (might have more unsolicited responses)
+
                         return (success, responseLines);
                     }
 
                     // Keep reading until we get "OK" or "ERROR"
                     while (true)
                     {
-                        var line = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                        var line = _serialPort.ReadString('\n', 1024, (uint)command.Timeout).Trim();
 
                         if (string.IsNullOrWhiteSpace(line))
                             continue;
@@ -374,8 +411,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                         // Check for unsolicited responses
                         await CheckForUnsolicitedResponse(line);
 
-                        line = line.Trim();
-                        if (line.Contains("OK") || line.Contains("READY"))
+                        if (command.ExpectedSuccessResponses.Any((d) => line.Contains(d) == true))
                         {
                             await LogEvent(
                                 ModemLogTypeEnum.ATResponse,
@@ -384,10 +420,12 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                             responseLines.Add(line);
 
+                            // todo check if it was last line in (might have more unsolicited responses)
+
                             success = true;
                             return (success, responseLines);
                         }
-                        else if (line.Contains("ERROR") || firstLine.Contains("NO CARRIER"))
+                        else if (command.ExpectedFailureResponses.Any((d) => line.Contains(d)) || line.Contains("NO CARRIER")) // todo is no carrier required here? (should be handled by unsolicited)
                         {
                             await LogEvent(
                                 ModemLogTypeEnum.Error,
@@ -395,6 +433,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                                 command);
 
                             responseLines.Add(line);
+
+                            // todo check if it was last line in (might have more unsolicited responses)
 
                             return (success, responseLines);
                         }
@@ -408,7 +448,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 else
                 {
-                    var response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                    var response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout).Trim();
 
                     // Check for unsolicited responses
                     if (!string.IsNullOrEmpty(response))
@@ -432,7 +472,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                     if (response.Contains(command.Command))
                     {
-                        response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout);
+                        response = _serialPort.ReadString('\n', 1024, (uint)command.Timeout).Trim();
 
                         if (!string.IsNullOrEmpty(response))
                         {
@@ -453,13 +493,12 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             return (success, responseLines);
                         }
 
-                        success = response.Contains("OK") || response.Contains("READY");
+                        success = (command.ExpectedSuccessResponses.Any((d) => response.Contains(d)));
                     }
                     else
                     {
-                        success = response.Contains("OK") || response.Contains("READY");
+                        success = (command.ExpectedSuccessResponses.Any((d) => response.Contains(d)));
                     }
-
 
                     if (!success)
                     {
@@ -475,6 +514,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             string.Join("\n", responseLines),
                             command);
                     }
+
+                    // todo check if it was last line in (might have more unsolicited responses)
+
+                    return (success, responseLines);
                 }
             }
             catch (Exception ex)
@@ -483,9 +526,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     ModemLogTypeEnum.Error,
                     $"Command execution failed: {ex.Message}",
                     command);
-            }
 
-            return (success, responseLines);
+                return (success, responseLines);
+            }
         }
 
         private bool IsUnsolicitedResponse(string line)

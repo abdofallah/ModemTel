@@ -23,6 +23,7 @@ namespace MTInfrastructure.Managers.Phone
         private readonly ILogger<CallManager> _logger;
         private readonly int _mediaTokenExpiryMinutes;
         private readonly Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>> _audioSubscriptions;
+        private readonly Dictionary<string, List<(Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>> _dtmfSubscriptions;
 
         public CallManager(
             CallSessionRepository callSessionRepository,
@@ -40,6 +41,7 @@ namespace MTInfrastructure.Managers.Phone
             _mediaTokenExpiryMinutes = int.Parse(configuration["MediaServer:TokenExpiryMinutes"] ?? "60");
 
             _audioSubscriptions = new Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>>();
+            _dtmfSubscriptions = new Dictionary<string, List<(Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>>();
         }
 
         public async Task<FunctionReturnResult<CallResponseModel>> InitiateCall(string apiKeyId, CallInitiateModel model)
@@ -199,7 +201,7 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(string phoneNumberId = null, string status = null, int limit = 100)
+        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(string? phoneNumberId = null, string? status = null, int limit = 100)
         {
             var result = new FunctionReturnResult<List<CallResponseModel>>();
 
@@ -337,7 +339,7 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 // Check if call is active
-                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
+                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "SubscribeToCallAudioByData:2";
                     result.Message = "Call is not active";
@@ -429,6 +431,64 @@ namespace MTInfrastructure.Managers.Phone
                 _logger.LogError(ex, "Error unsubscribing from call audio");
                 result.Code = "UnsubscribeFromCallAudio:1";
                 result.Message = "Error unsubscribing from call audio";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult<IObservable<string>?>> SubscribeToCallDTMFByData(CallSessionData call)
+        {
+            var result = new FunctionReturnResult<IObservable<string>?>();
+
+            try
+            {
+                // Check if call is active
+                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
+                {
+                    result.Code = "SubscribeToDTMFByData:2";
+                    result.Message = "Call is not active";
+                    return result;
+                }
+
+                // Get the modem
+                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                if (modem == null)
+                {
+                    result.Code = "SubscribeToDTMFByData:3";
+                    result.Message = "Modem not found";
+                    return result;
+                }
+
+                // Create observable wrapper for DTMF events
+                var dtmfStream = new System.Reactive.Subjects.Subject<string>();
+
+                // Store the subscription in a dictionary to be able to unsubscribe later
+                if (!_dtmfSubscriptions.TryGetValue(call.Id, out var subscriptions))
+                {
+                    subscriptions = new List<(System.Reactive.Subjects.Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>();
+                    _dtmfSubscriptions[call.Id] = subscriptions;
+                }
+
+                // Create the handler
+                EventHandler<DtmfEventArgs> dtmfHandler = (sender, args) =>
+                {
+                    dtmfStream.OnNext(args.Digit);
+                };
+
+                // Subscribe to the modem's DTMF events
+                modem.ModemManager.OnDtmfReceived += dtmfHandler;
+
+                // Store the subscription
+                subscriptions.Add((dtmfStream, dtmfHandler));
+
+                result.Success = true;
+                result.Data = dtmfStream;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error subscribing to DTMF");
+                result.Code = "SubscribeToDTMFByData:-1";
+                result.Message = "Error subscribing to DTMF";
                 return result;
             }
         }
@@ -534,7 +594,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Update call status
                 var now = DateTime.UtcNow;
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.InProgress)
+                    .Set(c => c.Status, CallStatusEnum.CallInProgress)
                     .Set(c => c.AnsweredTime, now);
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
@@ -570,7 +630,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Verify call is in progress or ringing
-                if (call.Status != CallStatusEnum.InProgress || call.Status != CallStatusEnum.RingingIncoming || call.Status != CallStatusEnum.RingingOutgoing)
+                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingIncoming && call.Status != CallStatusEnum.RingingOutgoing)
                 {
                     result.Code = "EndCall:2";
                     result.Message = "Call is not active";
@@ -588,7 +648,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 // End the call via modem
                 var ended = false;
-                if (call.Status == CallStatusEnum.InProgress)
+                if (call.Status == CallStatusEnum.CallInProgress)
                 {
                     ended = await modem.ModemManager.EndActiveCall();
                     if (!ended)
@@ -608,15 +668,11 @@ namespace MTInfrastructure.Managers.Phone
                         return result;
                     }
                 }
-                else
-                {
-                    throw new Exception("EndCall: Should not have happened");
-                }
 
                 // Update call status
                 var now = DateTime.UtcNow;
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.Completed)
+                    .Set(c => c.Status, CallStatusEnum.CallEndedByCallee)
                     .Set(c => c.EndTime, now);
 
                 // Calculate duration if call was answered
@@ -629,7 +685,13 @@ namespace MTInfrastructure.Managers.Phone
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
 
                 // Send webhook notification
-                await _webhookManager.SendCallEndedEvent(call.PhoneNumberId, call.Id, call.From, call.To);
+                // we delay because EndCall is called by the v1/api/hangup function which some users use to end session on their side without waiting for confirmation from webhook
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(100);
+                    await _webhookManager.SendCallEndedEvent(call.PhoneNumberId, call.Id, call.From, call.To);
+                });
+                
 
                 result.Success = true;
                 result.Data = true;
@@ -659,7 +721,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Verify call is in progress
-                if (call.Status != CallStatusEnum.InProgress)
+                if (call.Status != CallStatusEnum.CallInProgress)
                 {
                     result.Code = "SendDtmf:2";
                     result.Message = "Call is not active";
@@ -713,7 +775,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Check if call is active
-                if (call.Status != CallStatusEnum.InProgress)
+                if (call.Status != CallStatusEnum.CallInProgress)
                 {
                     result.Code = "MuteCall:2";
                     result.Message = "Call is not active";
@@ -766,7 +828,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Verify call is active
-                if (call.Status != CallStatusEnum.InProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
+                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "GetMediaSession:2";
                     result.Message = "Call is not active";
@@ -887,7 +949,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Update call status
                 var now = DateTime.UtcNow;
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.InProgress)
+                    .Set(c => c.Status, CallStatusEnum.CallInProgress)
                     .Set(c => c.AnsweredTime, now);
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
@@ -921,7 +983,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Update call status
                 var now = DateTime.UtcNow;
                 var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.Completed)
+                    .Set(c => c.Status, CallStatusEnum.CallEndedByCaller)
                     .Set(c => c.EndTime, now);
 
                 // Calculate duration if call was answered
@@ -1014,7 +1076,7 @@ namespace MTInfrastructure.Managers.Phone
             }
 
             // Only include media session for active calls
-            if (call.Status == CallStatusEnum.InProgress || call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
+            if (call.Status == CallStatusEnum.CallInProgress || call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
             {
                 model.MediaSession = new MediaSessionModel
                 {

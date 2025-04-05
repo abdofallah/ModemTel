@@ -46,8 +46,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 // Create a transaction for SMS sending
                 var transaction = _commandProcessor.CreateTransaction("SendSMS")
-                    .AddCommand("AT+CMGF=1") // Set SMS text mode
-                    .AddCommand($"AT+CMGS=\"{phoneNumber}\"", 5000); // Initiate SMS sending
+                    .AddCommand(_commandProcessor.CreateCommand("AT+CMGF=1")) // Set SMS text mode
+                    .AddCommand(_commandProcessor.CreateCommand($"AT+CMGS=\"{phoneNumber}\"", timeout: 5000)); // Initiate SMS sending
 
                 var result = await _commandProcessor.ExecuteTransaction(transaction);
 
@@ -88,7 +88,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                 // Read messages
                 var command = unreadOnly ? "AT+CMGL=\"REC UNREAD\"" : "AT+CMGL=\"ALL\"";
-                var result = await _commandProcessor.SendCommand(command, 10000, true);
+                var result = await _commandProcessor.SendCommand(command, null, null, 10000, true);
 
                 if (result.success && result.response.Count > 0)
                 {

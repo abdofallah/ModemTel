@@ -43,7 +43,8 @@ namespace Serialib_Port
         {
             var buffer = new StringBuilder((int)maxBytes);
             int result = SerialPortNative.ReadString(_handle, buffer, finalChar, maxBytes, timeout);
-            return result > 0 ? buffer.ToString() : $"NATIVERROR: {result}";
+            string finalResult = result > 0 ? buffer.ToString() : $"NATIVERROR: {result}";            
+            return finalResult;
         }
 
         public int WriteBytes(byte[] data, uint timeout)

@@ -36,6 +36,14 @@ namespace ModemTelApp.WebSockets
                 return;
             }
 
+            // Subscribe to dtmf events for this call
+            var callDtmfSubscription = await _callManager.SubscribeToCallDTMFByData(mediaSessionResult.Data);
+            if (!callDtmfSubscription.Success)
+            {
+                await CloseWebSocketWithError(webSocket, "Failed to subscribe to call DTMF");
+                return;
+            }
+
             // Set up cancellation
             var cancellationTokenSource = new CancellationTokenSource();
             var cancellationToken = cancellationTokenSource.Token;
@@ -44,6 +52,7 @@ namespace ModemTelApp.WebSockets
             {
                 // Start listening for audio from the modem and forward to client
                 _ = ForwardAudioToClient(webSocket, audioSubscription.Data, cancellationToken);
+                _ = ForwardDtmfToClient(webSocket, callDtmfSubscription.Data, cancellationToken);
 
                 // Process messages from client
                 var buffer = new byte[4096];
@@ -125,6 +134,35 @@ namespace ModemTelApp.WebSockets
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error forwarding audio to client");
+            }
+        }
+
+        private async Task ForwardDtmfToClient(WebSocket webSocket, IObservable<string> dtmfStream, CancellationToken cancellationToken)
+        {
+            try
+            {
+                // Subscribe to DTMF events and forward to client
+                dtmfStream.Subscribe(
+                    async dtmfData =>
+                    {
+                        if (webSocket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+                        {
+                            await webSocket.SendAsync(
+                                new ArraySegment<byte>(Encoding.UTF8.GetBytes($"DTMF:{dtmfData}")),
+                                WebSocketMessageType.Text,
+                                true,
+                                cancellationToken);
+                        }
+                    },
+                    ex =>
+                    {
+                        _logger.LogError(ex, "Error in DTMF stream");
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error forwarding DTMF to client");
             }
         }
 

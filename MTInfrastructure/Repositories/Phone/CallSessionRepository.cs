@@ -56,7 +56,7 @@ namespace MTInfrastructure.Repositories.Phone
 
         public async Task<CallSessionData> GetActiveCallSessionByModemIMEI(string imei)
         {
-            var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing, CallStatusEnum.InProgress };
+            var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing, CallStatusEnum.CallInProgress };
             var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
                         Builders<CallSessionData>.Filter.In(c => c.Status, statuses);
 
@@ -98,7 +98,7 @@ namespace MTInfrastructure.Repositories.Phone
             await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.RingingOutgoing), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.NoAnswerOutgoing));
 
             // Set all ongoing calls as completed
-            await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.InProgress), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Completed));
+            await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.CallInProgress), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Unknown));
         }
     }
 }

@@ -41,8 +41,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 // Create a transaction for USSD
                 var transaction = _commandProcessor.CreateTransaction("SendUSSD")
-                    .AddCommand("AT+CSCS=\"GSM\"") // Set GSM character set
-                    .AddCommand($"AT+CUSD=1,\"{code}\",15", 30000, true, false, commandSource); // Send USSD code
+                    .AddCommand(_commandProcessor.CreateCommand("AT+CSCS=\"GSM\"")) // Set GSM character set
+                    .AddCommand(_commandProcessor.CreateCommand($"AT+CUSD=1,\"{code}\",15", null, null, 30000, true, false, commandSource)); // Send USSD code
 
                 var result = await _commandProcessor.ExecuteTransaction(transaction);
 

@@ -108,7 +108,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                var result = await _commandProcessor.SendCommand("AT+COPS?", 5000, true, true);
+                var result = await _commandProcessor.SendCommand("AT+COPS?", null, null, 5000, true, true);
 
                 if (result.success && result.response.Count > 0)
                 {
@@ -145,7 +145,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                var result = await _commandProcessor.SendCommand("AT+CSQ", 1000, true, true);
+                var result = await _commandProcessor.SendCommand("AT+CSQ", null, null, 1000, true, true);
 
                 if (result.success && result.response.Count > 0)
                 {
@@ -185,7 +185,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             try
             {
-                var result = await _commandProcessor.SendCommand("AT+CPIN?", 1000, true, true);
+                var result = await _commandProcessor.SendCommand("AT+CPIN?", null, null, 1000, true, true);
 
                 if (result.success && result.response.Count > 0)
                 {

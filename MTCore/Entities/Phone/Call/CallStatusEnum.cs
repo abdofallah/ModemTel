@@ -2,10 +2,10 @@
 {
     public enum CallStatusEnum
     {
+        Unknown,
         Failed,
         Queued,
-        InProgress,
-        Completed,
+        CallInProgress,
         Canceled,
 
         RingingIncoming,
@@ -14,5 +14,8 @@
         RingingOutgoing,
         BusyOutgoing,
         NoAnswerOutgoing,  
+
+        CallEndedByCaller,
+        CallEndedByCallee
     }
 }
