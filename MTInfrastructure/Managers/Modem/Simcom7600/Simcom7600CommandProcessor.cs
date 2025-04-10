@@ -30,6 +30,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
 
+        public event EventHandler<object?>? OnVoiceCallBeginRecieved;
+        public event EventHandler<object?>? OnVoiceCallEndRecieved;
+
         // Properties
         public bool IsPortOpen => _serialPort.IsOpen;
 
@@ -38,8 +41,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private static List<string> DefaultFailureResponses = new List<string>() { "ERROR" };
 
         public Simcom7600CommandProcessor(
-        ILogger systemLogger,
-        ModemSettings settings)
+            ILogger systemLogger,
+            ModemSettings settings
+        )
         {
             _systemLogger = systemLogger;
             _settings = settings;
@@ -537,7 +541,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                    line.Contains("NO CARRIER") ||
                    line.Contains("CMT:") ||
                    line.Contains("DTMF:") ||
-                   line.Contains("CUSD:");
+                   line.Contains("CUSD:") ||
+                   line.Contains("VOICE CALL: BEGIN") ||
+                   line.Contains("VOICE CALL: END");
         }
 
         private async Task<bool> CheckForUnsolicitedResponse(string line)
@@ -557,13 +563,25 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             // Handle incoming call notification: RING
             if (response.Contains("RING"))
             {
+                // do nothing
                 await LogEvent(ModemLogTypeEnum.Information, $"Incoming call: RING");
+                return;
+            }
+
+            // Hanlde call started notificaiton VOICE CALL: BEGIN
+            if (response.Contains("VOICE CALL: BEGIN"))
+            {
+                OnVoiceCallBeginRecieved?.Invoke(this, null);
+                await LogEvent(ModemLogTypeEnum.Information, "Call started");
+                return;
             }
 
             // Handle call end: NO CARRIER
             if (response.Contains("NO CARRIER"))
             {
+                OnVoiceCallEndRecieved?.Invoke(this, null);
                 await LogEvent(ModemLogTypeEnum.Information, "Call ended (carrier dropped)");
+                return;
             }
 
             // Handle new SMS notification: +CMT
@@ -586,6 +604,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 {
                     await LogEvent(ModemLogTypeEnum.Error, $"Error handling incoming SMS: {ex.Message}");
                 }
+                return;
             }
 
             // Handle DTMF detection
@@ -602,6 +621,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 {
                     await LogEvent(ModemLogTypeEnum.Error, $"Error handling DTMF: {ex.Message}");
                 }
+                return;
             }
 
             // Handle USSD response
@@ -622,6 +642,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 {
                     await LogEvent(ModemLogTypeEnum.Error, $"Error handling USSD response: {ex.Message}");
                 }
+                return;
             }
         }
 

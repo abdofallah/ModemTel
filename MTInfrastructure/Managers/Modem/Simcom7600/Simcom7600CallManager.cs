@@ -12,8 +12,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private readonly Simcom7600AudioProcessor _audioProcessor;
         private readonly CancellationTokenSource _cts;
         private Task? _callMonitorTask;
+        private bool _callMonitorProcessing;
+        private bool _callMonitorPaused;
         private bool _disposed;
-        private CancellationTokenSource _currentCallCts;
 
         private string? _currentIncomingNumber;
         private string? _currentOutgoingNumber;
@@ -54,213 +55,235 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         private async Task MonitorCallStatus()
         {
-            while (!_cts.Token.IsCancellationRequested)
+            while (true)
             {
-                try
+                if (_callMonitorPaused)
                 {
-                    // Check for call status using AT+CLCC
-                    var result = await _commandProcessor.SendCommand("AT+CLCC", null, null, 5000, true, true);
-
-                    if (result.success)
-                    {
-                        bool foundActiveCall = false;
-                        bool foundIncomingCall = false;
-                        bool foundDialingCall = false;
-                        string? incomingNumber = null;
-
-                        foreach (var line in result.response)
-                        {
-                            if (line.StartsWith("+CLCC:"))
-                            {
-                                var parts = line.Split(',');
-                                if (parts.Length >= 6)
-                                {
-                                    // Extract call state
-                                    // <dir>: 0=MO, 1=MT
-                                    // <stat>: 0=active, 1=held, 2=dialing, 3=alerting, 4=incoming, 5=waiting, 6=disconnect
-                                    if (int.TryParse(parts[1].Trim(), out int direction) &&
-                                        int.TryParse(parts[2].Trim(), out int status))
-                                    {
-                                        // Extract phone number if present and not empty
-                                        string? phoneNumber = null;
-                                        if (parts.Length >= 6 && parts[5].Contains("\""))
-                                        {
-                                            phoneNumber = parts[5].Trim('"', ' ');
-                                        }
-
-                                        if (string.IsNullOrWhiteSpace(phoneNumber)) continue;
-
-                                        // Outgoing call processing
-                                        if (direction == 0) // MO = Mobile Originated (outgoing)
-                                        {
-                                            if (status == 2) // dialing
-                                            {
-                                                foundDialingCall = true;
-                                                if (_currentOutgoingNumber == null)
-                                                {
-                                                    // Detected a new outgoing call
-                                                    _currentOutgoingNumber = phoneNumber;
-                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                                        $"Detected outgoing call to {phoneNumber}");
-                                                }
-                                            }
-                                            else if (status == 3) // alerting/ringing
-                                            {
-                                                foundDialingCall = true; // Still consider it "dialing" from our perspective
-                                                if (_currentOutgoingNumber != null)
-                                                {
-                                                    // Call is now ringing on recipient's end
-                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                                        $"Call to {_currentOutgoingNumber} is ringing");
-                                                }
-                                            }
-                                            else if (status == 0) // active
-                                            {
-                                                foundActiveCall = true;
-                                                if (_currentOutgoingNumber != null && !_callAnswered)
-                                                {
-                                                    // Outgoing call was answered
-                                                    _callAnswered = true;
-                                                    OnCallAnswered?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Active, true));
-                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                                        $"Call to {_currentOutgoingNumber} was answered");
-
-                                                    // Enable audio for the call
-                                                    _currentCallCts = new CancellationTokenSource();
-                                                    await _audioProcessor.StartAudioProcessing(_currentCallCts);
-                                                }
-                                            }
-                                        }
-                                        else if (direction == 1)
-                                        {
-                                            // Check for incoming call (MT + incoming or waiting)
-                                            if (status == 4 || status == 5)
-                                            {
-                                                foundIncomingCall = true;
-                                                incomingNumber = phoneNumber;
-                                            }
-
-                                            // Already active call detection
-                                            if (status == 0 || status == 1)
-                                            {
-                                                foundActiveCall = true;
-                                                // If this was our incoming call, mark it as answered
-                                                if (_currentIncomingNumber != null && !_callAnswered)
-                                                {
-                                                    _callAnswered = true;
-                                                    OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Active, false));
-                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                                        $"Call from {_currentIncomingNumber} was answered");
-                                                }
-                                            }
-
-                                            // Check for disconnected call
-                                            if (status == 6)
-                                            {
-                                                // If we had an active call that is now disconnected
-                                                if (_stateManager.IsInCall)
-                                                {
-                                                    string number = _currentIncomingNumber ?? phoneNumber;
-                                                    await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                                        $"Call with {number} ended");
-
-                                                    // Reset call state
-                                                    await ResetCallState();
-                                                }
-                                            }
-                                        }
-                                        
-                                    }
-                                }
-                            }
-                        }
-
-                        // Update the state manager
-                        if (foundActiveCall && !_stateManager.IsInCall)
-                        {
-                            _stateManager.SetInCallState(true);
-                        }
-
-                        if (!foundActiveCall && !foundDialingCall && !foundIncomingCall && _stateManager.IsInCall)
-                        {
-                            await ResetCallState();
-                        }
-
-                        // Process new incoming call
-                        if (foundIncomingCall && incomingNumber != null && _currentIncomingNumber != incomingNumber)
-                        {
-                            await ProcessIncomingCall(incomingNumber);
-                        }
-
-                        // Check if an incoming call was missed
-                        if (!foundIncomingCall && _currentIncomingNumber != null && !_callAnswered)
-                        {
-                            // Call is no longer ringing and wasn't answered
-                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed, false));
-                            await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                $"Missed call from {_currentIncomingNumber}");
-
-                            // Reset call state
-                            _currentIncomingNumber = null;
-                            _ringStartTime = null;
-                        }
-
-                        // Check if outgoing call was unsuccessful
-                        if (!foundDialingCall && !foundActiveCall && _currentOutgoingNumber != null && !_callAnswered)
-                        {
-                            // Call is no longer dialing and wasn't answered - it failed or was canceled
-                            await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                $"Call to {_currentOutgoingNumber} was unsuccessful");
-
-                            await ResetCallState();
-                        }
-                    }
-
-                    // Check for ring/dialing timeout
-                    if (_ringStartTime.HasValue)
-                    {
-                        TimeSpan ringDuration = DateTime.Now - _ringStartTime.Value;
-
-                        // Check for incoming call timeout
-                        if (_currentIncomingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 60)
-                        {
-                            // Incoming call timed out
-                            OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed, false));
-                            await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                $"Call from {_currentIncomingNumber} timed out");
-
-                            // Reset call state
-                            _currentIncomingNumber = null;
-                            _ringStartTime = null;
-                        }
-
-                        // Check for outgoing call timeout
-                        if (_currentOutgoingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 90)
-                        {
-                            // Outgoing call timed out
-                            await _logger.LogEvent(ModemLogTypeEnum.Information,
-                                $"Call to {_currentOutgoingNumber} timed out after 90 seconds");
-
-                            // Try to explicitly hang up the call
-                            await _commandProcessor.SendCommand("ATH");
-
-                            await ResetCallState();
-                        }
-                    }
-
-                    // Use different intervals based on call state
-                    int delay = (_currentIncomingNumber != null || _currentOutgoingNumber != null || _stateManager.IsInCall) ? 1000 : 3000;
-                    await Task.Delay(delay, _cts.Token);
+                    await Task.Delay(100, _cts.Token);
+                    continue;
                 }
-                catch (OperationCanceledException)
+
+                if (_cts.Token.IsCancellationRequested)
                 {
                     break;
                 }
-                catch (Exception ex)
+
+                bool shouldContinue = await UpdateCallStatus();
+                if (!shouldContinue)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error monitoring call status: {ex.Message}");
-                    await Task.Delay(5000, _cts.Token);
+                    break;
                 }
+
+                await Task.Delay(100, _cts.Token);
+            }
+        }
+
+        public async Task<bool> UpdateCallStatus()
+        {
+            try
+            {
+                _callMonitorProcessing = true;
+
+                // Check for call status using AT+CLCC
+                var result = await _commandProcessor.SendCommand("AT+CLCC", null, null, 5000, true, true);
+                if (result.success)
+                {
+                    bool foundActiveCall = false;
+                    bool foundIncomingCall = false;
+                    bool foundDialingCall = false;
+                    string? incomingNumber = null;
+
+                    foreach (var line in result.response)
+                    {
+                        if (line.StartsWith("+CLCC:"))
+                        {
+                            var parts = line.Split(',');
+                            if (parts.Length >= 6)
+                            {
+                                // Extract call state
+                                // <dir>: 0=MO, 1=MT
+                                // <stat>: 0=active, 1=held, 2=dialing, 3=alerting, 4=incoming, 5=waiting, 6=disconnect
+                                if (int.TryParse(parts[1].Trim(), out int direction) &&
+                                    int.TryParse(parts[2].Trim(), out int status))
+                                {
+                                    // Extract phone number if present and not empty
+                                    string? phoneNumber = null;
+                                    if (parts.Length >= 6 && parts[5].Contains("\""))
+                                    {
+                                        phoneNumber = parts[5].Trim('"', ' ');
+                                    }
+
+                                    if (string.IsNullOrWhiteSpace(phoneNumber)) continue;
+
+                                    // Outgoing call processing
+                                    if (direction == 0) // MO = Mobile Originated (outgoing)
+                                    {
+                                        if (status == 2) // dialing
+                                        {
+                                            foundDialingCall = true;
+                                            if (_currentOutgoingNumber == null)
+                                            {
+                                                // Detected a new outgoing call
+                                                _currentOutgoingNumber = phoneNumber;
+                                                await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                    $"Detected outgoing call to {phoneNumber}");
+                                            }
+                                        }
+                                        else if (status == 3) // alerting/ringing
+                                        {
+                                            foundDialingCall = true; // Still consider it "dialing" from our perspective
+                                            if (_currentOutgoingNumber != null)
+                                            {
+                                                // Call is now ringing on recipient's end
+                                                await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                    $"Call to {_currentOutgoingNumber} is ringing");
+                                            }
+                                        }
+                                        else if (status == 0) // active
+                                        {
+                                            foundActiveCall = true;
+                                            if (_currentOutgoingNumber != null && !_callAnswered)
+                                            {
+                                                // Outgoing call was answered
+                                                _callAnswered = true;
+                                                OnCallAnswered?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Active, true));
+                                                await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                    $"Call to {_currentOutgoingNumber} was answered");
+                                            }
+                                        }
+                                    }
+                                    else if (direction == 1)
+                                    {
+                                        // Check for incoming call (MT + incoming or waiting)
+                                        if (status == 4 || status == 5)
+                                        {
+                                            foundIncomingCall = true;
+                                            incomingNumber = phoneNumber;
+                                        }
+
+                                        // Already active call detection
+                                        if (status == 0 || status == 1)
+                                        {
+                                            foundActiveCall = true;
+                                            // If this was our incoming call, mark it as answered
+                                            if (_currentIncomingNumber != null && !_callAnswered)
+                                            {
+                                                _callAnswered = true;
+                                                OnCallAnswered?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Active, false));
+                                                await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                    $"Call from {_currentIncomingNumber} was answered");
+                                            }
+                                        }
+
+                                        // Check for disconnected call
+                                        if (status == 6)
+                                        {
+                                            // If we had an active call that is now disconnected
+                                            if (_stateManager.IsInCall)
+                                            {
+                                                string number = _currentIncomingNumber ?? phoneNumber;
+                                                await _logger.LogEvent(ModemLogTypeEnum.Information,
+                                                    $"Call with {number} ended");
+
+                                                // Reset call state
+                                                await ResetCallState();
+                                            }
+                                        }
+                                    }
+
+                                }
+                            }
+                        }
+                    }
+
+                    // Update the state manager
+                    if (foundActiveCall && !_stateManager.IsInCall)
+                    {
+                        _stateManager.SetInCallState(true);
+                    }
+
+                    if (!foundActiveCall && !foundDialingCall && !foundIncomingCall && _stateManager.IsInCall)
+                    {
+                        await ResetCallState();
+                    }
+
+                    // Process new incoming call
+                    if (foundIncomingCall && incomingNumber != null && _currentIncomingNumber != incomingNumber)
+                    {
+                        await ProcessIncomingCall(incomingNumber);
+                    }
+
+                    // Check if an incoming call was missed
+                    if (!foundIncomingCall && _currentIncomingNumber != null && !_callAnswered)
+                    {
+                        // Call is no longer ringing and wasn't answered
+                        OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed, false));
+                        await _logger.LogEvent(ModemLogTypeEnum.Information,
+                            $"Missed call from {_currentIncomingNumber}");
+
+                        // Reset call state
+                        _currentIncomingNumber = null;
+                        _ringStartTime = null;
+                    }
+
+                    // Check if outgoing call was unsuccessful
+                    if (!foundDialingCall && !foundActiveCall && _currentOutgoingNumber != null && !_callAnswered)
+                    {
+                        // Call is no longer dialing and wasn't answered - it failed or was canceled
+                        await _logger.LogEvent(ModemLogTypeEnum.Information,
+                            $"Call to {_currentOutgoingNumber} was unsuccessful");
+
+                        await ResetCallState();
+                    }
+                }
+
+                // Check for ring/dialing timeout
+                if (_ringStartTime.HasValue)
+                {
+                    TimeSpan ringDuration = DateTime.Now - _ringStartTime.Value;
+
+                    // Check for incoming call timeout
+                    if (_currentIncomingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 60)
+                    {
+                        // Incoming call timed out
+                        OnCallMissed?.Invoke(this, new CallEventArgs(_currentIncomingNumber, ModemCallStateEnum.Missed, false));
+                        await _logger.LogEvent(ModemLogTypeEnum.Information,
+                            $"Call from {_currentIncomingNumber} timed out");
+
+                        // Reset call state
+                        _currentIncomingNumber = null;
+                        _ringStartTime = null;
+                    }
+
+                    // Check for outgoing call timeout
+                    if (_currentOutgoingNumber != null && !_callAnswered && ringDuration.TotalSeconds > 90)
+                    {
+                        // Outgoing call timed out
+                        await _logger.LogEvent(ModemLogTypeEnum.Information,
+                            $"Call to {_currentOutgoingNumber} timed out after 90 seconds");
+
+                        // Try to explicitly hang up the call
+                        await _commandProcessor.SendCommand("ATH");
+
+                        await ResetCallState();
+                    }
+                }
+
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error monitoring call status: {ex.Message}");
+                await Task.Delay(5000, _cts.Token);
+                return true;
+            }
+            finally
+            {
+                _callMonitorProcessing = false;
             }
         }
 
@@ -279,15 +302,17 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        private async Task ResetCallState()
+        private async Task ResetCallState(bool sendEndCallEvent = true)
         {
             if (_stateManager.IsInCall)
             {
-                string phoneNumber = _currentOutgoingNumber != null ? _currentOutgoingNumber : _currentIncomingNumber;
-                OnCallEnded?.Invoke(this, new CallEventArgs(phoneNumber, ModemCallStateEnum.Ended, _currentOutgoingNumber != null));
-                _stateManager.SetInCallState(false);
+                string? phoneNumber = _currentOutgoingNumber != null ? _currentOutgoingNumber : _currentIncomingNumber;
+                if (sendEndCallEvent)
+                {
+                    OnCallEnded?.Invoke(this, new CallEventArgs(phoneNumber, ModemCallStateEnum.Ended, _currentOutgoingNumber != null));
+                }  
 
-                await _audioProcessor.StopAudioProcessing();
+                _stateManager.SetInCallState(false);
             }
 
             _currentIncomingNumber = null;
@@ -322,10 +347,19 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var (success, response) = (await _commandProcessor.SendCommand($"ATD{phoneNumber};"));
                 if (success)
                 {
+                    _callMonitorPaused = true;
+                    while (_callMonitorProcessing)
+                    {
+                        await Task.Delay(100, _cts.Token);
+                    }
+
                     await ResetCallState();
                     _currentOutgoingNumber = phoneNumber;
                     _ringStartTime = DateTime.Now;
+
                     await _logger.LogEvent(ModemLogTypeEnum.Information, $"Call initiated to {phoneNumber}");
+
+                    _callMonitorPaused = false;
                 }
                 return success;
             }
@@ -349,11 +383,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var (success, response) = (await _commandProcessor.SendCommand("ATA", isMultiLine: true));
                 if (success)
                 {
-                    _currentCallCts = new CancellationTokenSource();
-
-                    // Enable audio for the call
-                    await _audioProcessor.StartAudioProcessing(_currentCallCts);
-
                     _callAnswered = true;
                     _stateManager.SetInCallState(true);
 
@@ -373,15 +402,21 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             try
             {
-                // Disable audio for the call
-                await _audioProcessor.StopAudioProcessing();
+                _callMonitorPaused = true;
+                while (_callMonitorProcessing)
+                {
+                    await Task.Delay(100, _cts.Token);
+                }
 
-                // End Call
-                await _commandProcessor.SendCommand("AT+CVHU=0");
+                var enableEndCall = (await _commandProcessor.SendCommand("AT+CVHU=0")).success;
+                if (!enableEndCall)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Error enabling end call because CVHU command failed");
+                    return false;
+                }
                 var success = (await _commandProcessor.SendCommand("ATH")).success;
                 if (success)
                 {
-                    // Reset all call state
                     await ResetCallState();
                     await _logger.LogEvent(ModemLogTypeEnum.Information, "Call ended");
                 }
@@ -392,20 +427,25 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error ending call: {ex.Message}");
                 return false;
             }
+            finally
+            {
+                _callMonitorPaused = false;
+            }
         }
 
         public async Task<bool> EndRingingCalls()
         {
             try
             {
-                // Disable audio for the call
-                await _audioProcessor.StopAudioProcessing();
+                _callMonitorPaused = true;
+                while (_callMonitorProcessing)
+                {
+                    await Task.Delay(100, _cts.Token);
+                }
 
-                // End Call
                 var success = (await _commandProcessor.SendCommand("AT+CHUP")).success;
                 if (success)
                 {
-                    // Reset all call state
                     await ResetCallState();
                     await _logger.LogEvent(ModemLogTypeEnum.Information, "Ringing calls ended");
                 }
@@ -415,6 +455,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error ending call: {ex.Message}");
                 return false;
+            }
+            finally
+            {
+                _callMonitorPaused = false;
             }
         }
 

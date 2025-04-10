@@ -155,14 +155,26 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
 
         }
-        public async Task<bool> StartAudioProcessing(CancellationTokenSource cancellationTokenSource)
+        public async Task<bool> StartAudioProcessing()
         {
             if (_audioProcessingTask != null)
             {
-                return false;
+                _callAudioCTS.Cancel();
+                try
+                {
+                    _audioProcessingTask.Wait(1000);
+                }
+                catch (OperationCanceledException)
+                {
+                    // expected
+                }
+                catch
+                {
+                    throw;
+                }
             }
 
-            _callAudioCTS = cancellationTokenSource;
+            _callAudioCTS = new CancellationTokenSource();
 
             if (!(await EnableAudio())){
                 return false;

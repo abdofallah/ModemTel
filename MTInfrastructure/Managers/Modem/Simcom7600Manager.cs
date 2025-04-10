@@ -171,6 +171,12 @@ namespace MTInfrastructure.Managers.Modem
                 _stateManager.OnNetworkStateChanged += (sender, args) => OnNetworkStateChanged?.Invoke(this, args);
             }
 
+            if (_commandProcessor != null)
+            {
+                _commandProcessor.OnVoiceCallBeginRecieved += OnVoiceCallBeginRecieved;
+                _commandProcessor.OnVoiceCallEndRecieved += OnVoiceCallEndRecieved;
+            }
+
             if (_audioProcessor != null)
             {
                 _audioProcessor.OnAudioDataReceived += (sender, args) => OnAudioDataReceived?.Invoke(this, args);
@@ -257,6 +263,22 @@ namespace MTInfrastructure.Managers.Modem
             {
                 _logger.LogError($"Error retrieving modem information: {ex.Message}");
                 return false;
+            }
+        }
+
+        // Call Unsoclicated Responses
+        public async void OnVoiceCallBeginRecieved(object sender, object? data)
+        {
+            if (_audioProcessor != null)
+            {
+                await _audioProcessor.StartAudioProcessing();
+            }
+        }
+        public async void OnVoiceCallEndRecieved(object sender, object? data)
+        {
+            if (_audioProcessor != null)
+            {
+                await _audioProcessor.StopAudioProcessing();
             }
         }
 
