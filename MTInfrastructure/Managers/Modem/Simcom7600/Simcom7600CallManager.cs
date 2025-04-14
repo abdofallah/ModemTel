@@ -74,7 +74,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     break;
                 }
 
-                await Task.Delay(100, _cts.Token);
+                await Task.Delay(10, _cts.Token);
             }
         }
 
@@ -278,7 +278,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             catch (Exception ex)
             {
                 await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error monitoring call status: {ex.Message}");
-                await Task.Delay(5000, _cts.Token);
+                await Task.Delay(1000, _cts.Token);
                 return true;
             }
             finally

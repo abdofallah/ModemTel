@@ -217,9 +217,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     if (!_isProcessingTransaction && _commandQueue.TryDequeue(out var command))
                     {
                         await ExecuteCommand(command);
+                        continue;
                     }
 
-                    await Task.Delay(100, _cts.Token);
+                    // just run an at command as keep-alive and for unsocilanted responses
+                    await ExecuteCommand(CreateCommand("AT", null, null, 1000, false, true));
                 }
                 catch (OperationCanceledException)
                 {

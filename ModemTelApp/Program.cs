@@ -29,7 +29,7 @@ namespace ModemTelApp
 #if DEBUG
             if (!args.Any(s => s.Contains("--skip-attach-debugger")))
             {
-                AttachDebuggerForLinux();
+                WaitForAttachDebuggerForLinux();
             }
 #endif
 
@@ -61,7 +61,7 @@ namespace ModemTelApp
             app.Run();
         }
  
-        private static void AttachDebuggerForLinux()
+        private static void WaitForAttachDebuggerForLinux()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
