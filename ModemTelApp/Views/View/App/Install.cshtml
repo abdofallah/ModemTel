@@ -19,7 +19,7 @@
         {
             width: 800px;
             max-width: 100%;
-            padding: 20px 40px;
+            padding: 40px 40px;
             background-color: #2a2a2a;
             border-radius: 5px;
             box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
@@ -52,10 +52,9 @@
 </head>
 
 <body>
-    <div class="container d-flex justify-content-center align-items-center vh-100 main-container">
+    <div class="container d-flex flex-column justify-content-center align-items-center vh-100 main-container">
         <!-- Install Container-->
-        <div class="install-container">
-
+        <div class="py-4">
             <div class="text-center mb-3">
                 <img src="~/img/logo/logo-light.png" alt="Logo" class="logo">
             </div>
@@ -63,8 +62,13 @@
                 <h1 class="text-center mb-0">ModemTel</h1>
                 <h6 class="text-center mb-4" style="font-weight: 400; opacity: 0.7;">Cellular Module Telephony</h6>
             </div>
+        </div>
+        <div class="install-container">
+            <div class="mb-4 text-center">
+                <h3 class="mb-1" style="letter-spacing: 2px;">Install | <span style="opacity: 0.3;">Register your details</span></h3>
+            </div>
 
-            <form id="installForm">
+            <form id="installForm" class="mb-0">
                 <div class="d-flex flex-row">
                     <div class="mb-3 me-3 w-100">
                         <label for="firstname" class="form-label">First Name</label>
@@ -96,7 +100,7 @@
                 </button>
 
                 <div class="d-flex flex-row justify-content-start align-items-center">
-                    <p class="m-0 me-2 d-inline-block">Share telemetry data to improve the application? </p>
+                    <p class="m-0 me-2 d-inline-block" style="opacity: 0.5">Share telemetry data to improve the application? </p>
                     <input class="form-check-input form-check-inline m-0" type="checkbox" id="shareTelemetry" checked>
                 </div>
             </form>

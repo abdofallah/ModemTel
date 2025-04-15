@@ -18,7 +18,7 @@ namespace ModemTelApp.Controllers
         public IActionResult Install()
         {
             var appInformationData = _appManager.GetAppInformationData();
-            if (appInformationData.IsInitalized)
+            if (false)
             {
                 return RedirectToAction("App");
             }
