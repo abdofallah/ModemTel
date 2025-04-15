@@ -168,11 +168,13 @@ body {
      margin-bottom: var(--logo-margin-bottom);
 }
 
-.l-navbar .nav .nav_logo img {
-     height: 50px;
-     transition: 450ms all, 450ms transform, 900ms rotate, 700ms filter;
-     rotate: 0deg;
-}
+    .l-navbar .nav .nav_logo img
+    {
+        height: auto;
+        transition: 450ms all, 450ms transform, 900ms rotate, 700ms filter;
+        rotate: 0deg;
+        width: calc(var(--nav-width) * 0.7);
+    }
 
 .l-navbar:not(.show) .nav .nav_logo img:hover {
      rotate: 360deg;
@@ -300,6 +302,14 @@ body {
      transition: padding-left 10ms, opacity 300ms;
      transition-delay: padding-left 10ms, opacity 10ms;
      opacity: 1;
+}
+
+.l-navbar.show .nav .nav_logo img
+{
+    height: auto;
+    transition: 450ms all, 450ms transform, 900ms rotate, 700ms filter;
+    rotate: 0deg;
+    width: calc((var(--nav-width) + var(--nav-show-width)) / 3)
 }
 
 .nav-category-label {
