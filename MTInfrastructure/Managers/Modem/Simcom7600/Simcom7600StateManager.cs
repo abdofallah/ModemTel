@@ -187,7 +187,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 var result = await _commandProcessor.SendCommand("AT+CPIN?", null, null, 1000, true, true);
 
-                if (result.success && result.response.Count > 0)
+                if (result.response.Count > 0)
                 {
                     var response = result.response[0];
                     var newStatus = ParseSimStatus(response);
@@ -230,11 +230,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                 try
                 {
-                    _monitoringTask?.Wait(1000);
+                    _monitoringTask?.Wait(5000);
                 }
-                catch { }
+                catch (OperationCanceledException) { /* ignore */ }
 
-                _cts.Dispose();
+                try
+                {
+                    _cts.Dispose();
+                }
+                catch (ObjectDisposedException) { /* ignore */ }
             }
         }
     }

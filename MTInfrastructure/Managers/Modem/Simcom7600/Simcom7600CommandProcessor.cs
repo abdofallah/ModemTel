@@ -675,11 +675,21 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                 try
                 {
-                    _processingTask?.Wait(1000);
+                    _processingTask?.Wait(5000);
+                }
+                catch (OperationCanceledException) { /* ignore */ }
+
+                try
+                {
+                    ClosePort();
                 }
                 catch { }
 
-                _cts.Dispose();
+                try
+                {
+                    _cts.Dispose();
+                }
+                catch (ObjectDisposedException) { /* ignore */ }
             }
         }
     }

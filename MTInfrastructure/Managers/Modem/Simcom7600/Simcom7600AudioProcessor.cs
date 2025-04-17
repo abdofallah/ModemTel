@@ -19,12 +19,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private bool _isAudioEnabled;
         private bool _disposed;
 
-        private CancellationTokenSource _callAudioCTS;
+        private CancellationTokenSource? _callAudioCTS;
 
         private readonly ConcurrentQueue<byte[]> _audioBuffer = new ConcurrentQueue<byte[]>();
         private readonly SemaphoreSlim _bufferSemaphore = new SemaphoreSlim(0);
         private Task? _audioWriteTask;
         private bool _isWritingAudio;
+        private bool _isReadingAudio;
         private readonly int _bytesPerSecond;
 
         // Events
@@ -180,6 +181,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 return false;
             }
 
+            _isReadingAudio = true;
             _audioProcessingTask = Task.Run(ProcessAudioStream, _callAudioCTS.Token);
 
             _isWritingAudio = true;
@@ -215,13 +217,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         public async Task StopAudioProcessing()
         {
-            if (_audioProcessingTask == null && _audioWriteTask == null)
-            {
-                return;
-            }
-
-            _callAudioCTS.Cancel();
+            _callAudioCTS?.Cancel();
             _isWritingAudio = false;
+            _isReadingAudio = false;
 
             try
             {
@@ -232,7 +230,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                 if (tasks.Count > 0)
                 {
-                    await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(1000));
+                    await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(5000));
                 }
             }
             catch { }
@@ -240,19 +238,21 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             // Clear any remaining data in the buffer
             while (_audioBuffer.TryDequeue(out _)) { }
 
-            if (_audioSerialPort.IsOpen)
+            try
             {
-                _audioSerialPort.FlushReceiver();
+                await DisableAudio();
             }
-
-            await DisableAudio();
+            catch
+            {
+                // ignored
+            }
 
             _audioProcessingTask = null;
         }
 
         private async Task ProcessAudioStream()
         {
-            while (true)
+            while (_isReadingAudio)
             {
                 if (_callAudioCTS.IsCancellationRequested || _cts.Token.IsCancellationRequested) break;
 
@@ -447,29 +447,31 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             if (!_disposed)
             {
                 _disposed = true;
+
+                StopAudioProcessing().GetAwaiter().GetResult();
+
                 _cts.Cancel();
-                _isWritingAudio = false;
+                _bufferSemaphore.Dispose();
 
                 try
                 {
-                    // Wait for tasks to complete with timeout
-                    var tasks = new List<Task>();
-                    if (_audioProcessingTask != null) tasks.Add(_audioProcessingTask);
-                    if (_audioWriteTask != null) tasks.Add(_audioWriteTask);
-
-                    if (tasks.Count > 0)
-                    {
-                        Task.WhenAny(Task.WhenAll(tasks), Task.Delay(1000)).Wait();
-                    }
+                    CloseAudioPort();
                 }
-                catch { }
+                catch
+                {
+                    // ignore
+                }
 
-                // Clean up resources
-                while (_audioBuffer.TryDequeue(out _)) { }
-                _bufferSemaphore.Dispose();
-
-                CloseAudioPort();
-                _cts.Dispose();
+                try
+                {
+                    _cts.Dispose();
+                }
+                catch (ObjectDisposedException) { /* ignore */ }               
+                try
+                {
+                    _callAudioCTS?.Dispose();
+                }
+                catch (ObjectDisposedException) { /* ignore */ }
 
                 _disposed = true;
             }

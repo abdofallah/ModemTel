@@ -3,13 +3,12 @@ using MTCore.Entities.Modem.Log;
 
 namespace MTInfrastructure.Managers.Modem.Simcom7600
 {
-    public class Simcom7600DtmfManager : IDisposable
+    public class Simcom7600DtmfManager
     {
         private readonly ModemLogger _logger;
         private readonly Simcom7600CommandProcessor _commandProcessor;
         private readonly Simcom7600StateManager _stateManager;
         private bool _isDtmfEnabled;
-        private bool _disposed;
 
         public Simcom7600DtmfManager(
             ModemLogger logger,
@@ -67,15 +66,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error sending DTMF tones {digits}: {ex.Message}");
                 return false;
-            }
-        }
-
-        public void Dispose()
-        {
-            if (!_disposed)
-            {
-                _disposed = true;
-                // Clean up any resources if needed
             }
         }
     }

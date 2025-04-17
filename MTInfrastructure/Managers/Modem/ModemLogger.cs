@@ -61,7 +61,8 @@ namespace MTInfrastructure.Managers.Modem
                 case ModemLogTypeEnum.Information:
                 case ModemLogTypeEnum.ATCommand:
                 case ModemLogTypeEnum.ATResponse:
-                    _logger.LogInformation($"Modem {_imei}: {message}");
+                    // disabled info logging
+                    //_logger.LogInformation($"Modem {_imei}: {message}");
                     break;
                 default:
                     _logger.LogDebug($"Modem {_imei}: {message}");

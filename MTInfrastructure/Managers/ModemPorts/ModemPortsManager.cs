@@ -10,7 +10,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private readonly ModemPortsService _modemPortsService;
         private Task? _taskRunner;
         private bool _isScanningModems;
-        private CancellationTokenSource _cancellationTokenSource;
+        private CancellationTokenSource? _cancellationTokenSource;
 
         public ModemPortsManager(
             ILogger<ModemPortsManager> logger,
@@ -22,45 +22,58 @@ namespace MTInfrastructure.Managers.ModemPorts
 
         public void StartAsync(CancellationTokenSource cancellationTokenSource)
         {
-            if (_taskRunner != null)
+            if (_taskRunner != null && !_taskRunner.IsCompleted)
             {
-                _logger.LogDebug("Task already exists, skipping");
                 return;
             }
 
             _cancellationTokenSource = cancellationTokenSource;
-            _taskRunner = Task.Run(() =>
+            var token = _cancellationTokenSource.Token;
+
+            _taskRunner = Task.Run(async () =>
             {
-                ScanModems();
-            }, _cancellationTokenSource.Token);
+                while (!token.IsCancellationRequested)
+                {
+                    await ScanModemsCycle(token);
+
+                    try
+                    {
+                        await Task.Delay(500, token);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }, token);
         }
 
-        private async void ScanModems()
+        private async Task ScanModemsCycle(CancellationToken cancellationToken) // Pass token for internal waits
         {
-            if (_cancellationTokenSource.IsCancellationRequested)
+            if (_isScanningModems)
             {
-                _isScanningModems = false;
                 return;
             }
 
-            if (_isScanningModems)
-            {
-                _logger.LogDebug("Modem scan already in progress, skipping this iteration");
-                return;
-            }
+            _isScanningModems = true;
 
             try
             {
-                await _modemPortsService.ScanForModems();
+                await _modemPortsService.ScanForModems(cancellationToken);
             }
+            catch (OperationCanceledException) { /* Ignore */ }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error during modem scan");
+                _logger.LogError(ex, "Error during modem scan cycle");
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+                }
+                catch (TaskCanceledException) { /* Ignore */ }
             }
             finally
             {
                 _isScanningModems = false;
-                ScanModems();
             }
         }
 
@@ -78,19 +91,29 @@ namespace MTInfrastructure.Managers.ModemPorts
 
         public async Task StopAsync(CancellationToken cancellationToken)
         {
-            _cancellationTokenSource.Cancel();
-
-            while (_isScanningModems)
+            if (_cancellationTokenSource == null || _taskRunner == null)
             {
-                await Task.Delay(100, cancellationToken);
-            }  
+                return; 
+            }
 
-            _taskRunner = null;
-        }
+            try
+            {
+                _cancellationTokenSource.Cancel();
 
-        public void Dispose()
-        {
-            _taskRunner?.Dispose();
+                await _taskRunner.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+            catch (OperationCanceledException) { /* Ignore */ }
+            catch (TimeoutException) { /* Ignore */ }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while stopping the scanning task.");
+            }
+            finally
+            {
+                _taskRunner = null;
+                _cancellationTokenSource?.Dispose();
+                _cancellationTokenSource = null;
+            }
         }
     }
 }

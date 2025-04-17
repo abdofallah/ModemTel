@@ -473,9 +473,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 {
                     _callMonitorTask?.Wait(1000);
                 }
-                catch { }
+                catch (OperationCanceledException) { }
 
-                _cts.Dispose();
+                try
+                {
+                    _cts.Dispose();
+                }
+                catch (ObjectDisposedException) { /* ignore */ }
             }
         }
     }

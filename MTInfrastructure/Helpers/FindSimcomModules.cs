@@ -4,125 +4,184 @@ using System.Runtime.InteropServices;
 
 namespace MTInfrastructure.Helpers
 {
-    public class FindSimcomModules
-    {
-        private readonly IntPtr udev;
+    public class FindSimcomModules : IDisposable
+    {  
+        private bool disposedValue;
+
         public FindSimcomModules()
         {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                _usbHUBInstances = new List<DeviceInstance>();
+                foreach (var device in DeviceInstance.GetList().ToList())
+                {
+                    if (device.Class != "USB" || !device.Manufacturer.Contains("Standard USB HUBs")) continue;
+
+                    device.Refresh();
+
+                    if ((device.Status & requiredStatus) != requiredStatus) continue;
+
+                    _usbHUBInstances.Add(device);
+                }
+
+                return;
+            }
+
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
                 udev = LinuxNativeMethods.udev_new();
+                if (udev == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException("Failed to initialize udev context for FindSimcomModules.");
+                }
+
+                return;
             }
         }
 
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!disposedValue)
+            {
+                if (disposing)
+                {
+                    // Nothing managed specific to this class needing disposal currently.
+                }
+
+                if (udev != IntPtr.Zero)
+                {
+                    LinuxNativeMethods.udev_unref(udev);
+                }
+
+                disposedValue = true;
+            }
+        }
+        ~FindSimcomModules()
+        {
+            Dispose(disposing: false);
+        }
+
+        public void Dispose()
+        {
+            Dispose(disposing: true);
+            GC.SuppressFinalize(this);
+        }
+
+        // WINDOWS
         private static DeviceStatus requiredStatus = DeviceStatus.DriverLoaded | DeviceStatus.Started;
+        private readonly List<DeviceInstance> _usbHUBInstances;
 
         [SupportedOSPlatform("windows")]
         public List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesWindows()
         {
             var result = new List<(string parentPort, string AudioPort, string ATPort)>();
 
-            IList<DeviceInstance> deviceInstances = DeviceInstance.GetList();
-            foreach (var device in deviceInstances)
+            foreach (var usbHUBDevice in _usbHUBInstances)
             {
-                string deviceManufacturer = device.Manufacturer.ToLower();
-                string deviceDescription = device.DeviceDescription.ToLower();
+                usbHUBDevice.Refresh();
+                if ((usbHUBDevice.Status & requiredStatus) != requiredStatus) continue;
 
-                if (
-                    device.Class == "USB"
-                    &&
-                    device.HardwareIds.Any(d => d.Contains("VID_1E0E&PID_9001"))
-                    &&
-                    (deviceManufacturer.Contains("qualcomm") || deviceManufacturer.Contains("simtech") || deviceManufacturer.Contains("simcom"))
-                    &&
-                    ((deviceDescription.Contains("simcom") || deviceDescription.Contains("simtech")) && deviceDescription.Contains("9001"))
-                )
+                foreach (var usbHubChild in usbHUBDevice.Children)
                 {
-                    device.Refresh();
+                    if (usbHubChild.Class != "USB") continue;
 
-                    if ((device.Status & requiredStatus) != requiredStatus)
+                    usbHubChild.Refresh();
+                    if ((usbHubChild.Status & requiredStatus) != requiredStatus) continue;
+
+                    string deviceManufacturer = usbHubChild.Manufacturer.ToLower();
+                    string deviceDescription = usbHubChild.DeviceDescription.ToLower();
+
+                    if (
+                        usbHubChild.HardwareIds.Any(d => d.Contains("VID_1E0E&PID_9001"))
+                        &&
+                        (deviceManufacturer.Contains("qualcomm") || deviceManufacturer.Contains("simtech") || deviceManufacturer.Contains("simcom"))
+                        &&
+                        ((deviceDescription.Contains("simcom") || deviceDescription.Contains("simtech")) && deviceDescription.Contains("9001"))
+                    )
                     {
-                        continue;
-                    }
+                        string parentPort = usbHubChild.HardwareIds[0];
+                        string ATPort = "";
+                        string AudioPort = "";
 
-                    string parentPort = device.HardwareIds[0];
-                    string ATPort = "";
-                    string AudioPort = "";
-
-                    foreach (var children in device.Children)
-                    {
-                        children.Refresh();
-
-                        if (children.Class == "Ports")
+                        foreach (var children in usbHubChild.Children)
                         {
-                            string? portName = children.GetDeviceProperty<string?>("PortName");
-                            if (string.IsNullOrEmpty(portName))
-                            {
-                                continue;
-                            }
+                            children.Refresh();
 
-                            string childrenDescription = children.DeviceDescription.ToLower();
-
-                            if (childrenDescription.Contains("at port 9001") || childrenDescription.Contains("at 9001"))
+                            if (children.Class == "Ports")
                             {
-                                ATPort = portName;
-                                continue;
-                            }
+                                string? portName = children.GetDeviceProperty<string?>("PortName");
+                                if (string.IsNullOrEmpty(portName))
+                                {
+                                    continue;
+                                }
 
-                            if (childrenDescription.Contains("audio port 9001") || childrenDescription.Contains("audio 9001"))
-                            {
-                                AudioPort = portName;
-                                continue;
+                                string childrenDescription = children.DeviceDescription.ToLower();
+
+                                if (childrenDescription.Contains("at port 9001") || childrenDescription.Contains("at 9001"))
+                                {
+                                    ATPort = portName;
+                                    continue;
+                                }
+
+                                if (childrenDescription.Contains("audio port 9001") || childrenDescription.Contains("audio 9001"))
+                                {
+                                    AudioPort = portName;
+                                    continue;
+                                }
                             }
                         }
-                    }
 
-                    if (string.IsNullOrWhiteSpace(AudioPort) || string.IsNullOrWhiteSpace(ATPort))
-                    {
-                        continue;
-                    }
+                        if (string.IsNullOrWhiteSpace(AudioPort) || string.IsNullOrWhiteSpace(ATPort))
+                        {
+                            continue;
+                        }
 
-                    result.Add((parentPort, AudioPort, ATPort));
+                        result.Add((parentPort, AudioPort, ATPort));
+                    }
                 }
+
+                
             }
 
             return result;
         }
 
+        // LINUX
+        private readonly IntPtr udev = IntPtr.Zero;
+
         [SupportedOSPlatform("linux")]
         public List<(string parentPort, string AudioPort, string ATPort)> FindSimcomModulesLinux()
         {
             var result = new List<(string parentPort, string AudioPort, string ATPort)>();
+            if (udev == IntPtr.Zero)
+            {
+                return result;
+            }
+
+            IntPtr enumerate = IntPtr.Zero;
+            IntPtr devices = IntPtr.Zero;
+
+            Dictionary<string, (string parent, List<(string node, string port, string type)> ports)> modemDevices =
+                new Dictionary<string, (string, List<(string, string, string)>)>();
 
             // Create a native memory-based implementation using libudev
             unsafe
             {
-                // Initialize libudev
-                if (udev == IntPtr.Zero)
-                {
-                    Console.WriteLine("Failed to create udev context");
-                    return result;
-                }
-
-                // Create an enumerate object to scan devices
-                var enumerate = LinuxNativeMethods.udev_enumerate_new(udev);
+                enumerate = LinuxNativeMethods.udev_enumerate_new(udev);
                 if (enumerate == IntPtr.Zero)
                 {
-                    Console.WriteLine("Failed to create udev enumerate object");
                     return result;
                 }
 
                 // Add subsystem filters - we're interested in tty ports
                 LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty");
 
-                // Scan for devices
                 LinuxNativeMethods.udev_enumerate_scan_devices(enumerate);
-
-                // Get the device list
-                var devices = LinuxNativeMethods.udev_enumerate_get_list_entry(enumerate);
-
-                Dictionary<string, (string parent, List<(string node, string port, string type)> ports)> modemDevices =
-                    new Dictionary<string, (string, List<(string, string, string)>)>();
+                devices = LinuxNativeMethods.udev_enumerate_get_list_entry(enumerate);
+                if (devices == IntPtr.Zero)
+                {
+                    return result;
+                }
 
                 // Loop through all tty devices
                 var entry = devices;

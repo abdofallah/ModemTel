@@ -312,7 +312,6 @@ namespace ModemTelApp
             // Start Ports Service
             var modemScanTask = Task.Run(async () =>
             {
-                await Task.Delay(2500);
                 modemPortsManager.StartAsync(new CancellationTokenSource());
             });
         }

@@ -556,7 +556,6 @@ namespace MTInfrastructure.Managers.Modem
                 _disposed = true;
 
                 // Dispose components in reverse order of creation
-                _dtmfManager?.Dispose();
                 _audioProcessor?.Dispose();
                 _callManager?.Dispose();
                 _stateManager?.Dispose();
