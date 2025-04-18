@@ -1,5 +1,4 @@
 ﻿using MTCore.Entities.ModemPorts;
-using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.Modem;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
@@ -9,6 +8,7 @@ using System.Diagnostics;
 using MTCore.Entities.Modem;
 using MTCore.Entities.Modem.Log;
 using System.Collections.Concurrent;
+using MTInfrastructure.Helpers.FindSimcomModules;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -21,8 +21,6 @@ namespace MTInfrastructure.Managers.ModemPorts
         private PhoneNumberManager _phoneNumberManager;
         private CallManager _callManager;
         private MessageManager _messageManager;
-
-        private static FindSimcomModules FindSimcomModuleHelper = new FindSimcomModules();
 
         private Dictionary<string, ModemPortInfo> _detectedModems;
         private Dictionary<string, Simcom7600Manager> _detectedModemsManagers;
@@ -367,11 +365,11 @@ namespace MTInfrastructure.Managers.ModemPorts
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                return FindSimcomModuleHelper.FindSimcomModulesWindows();
+                return FindSimcomModulesWindows.FindModules();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                return FindSimcomModuleHelper.FindSimcomModulesLinux();
+                return FindSimcomModulesLinux.FindModules();
             }
 
             throw new PlatformNotSupportedException("Only Windows and Linux are supported to find modems.");

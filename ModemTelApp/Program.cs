@@ -18,6 +18,7 @@ using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MTInfrastructure.Helpers.FindSimcomModules;
 
 namespace ModemTelApp
 {
@@ -308,6 +309,15 @@ namespace ModemTelApp
                         .AllowCredentials();
                 });
             });
+
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                FindSimcomModulesWindows.Initalize();
+            }
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                FindSimcomModulesLinux.Initalize();
+            }
 
             // Start Ports Service
             var modemScanTask = Task.Run(async () =>
