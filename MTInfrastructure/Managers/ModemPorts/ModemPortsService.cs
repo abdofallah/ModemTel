@@ -24,7 +24,9 @@ namespace MTInfrastructure.Managers.ModemPorts
 
         private static FindSimcomModules FindSimcomModuleHelper = new FindSimcomModules();
 
-        private Dictionary<string, ModemPortInfo<Simcom7600Manager>> _detectedModems;
+        private Dictionary<string, ModemPortInfo> _detectedModems;
+        private Dictionary<string, Simcom7600Manager> _detectedModemsManagers;
+
         private readonly ConcurrentDictionary<string, DateTime> _newlyDetectedPortsWaitingInitialization;
         private const int InitializationDelaySeconds = 15;
 
@@ -38,7 +40,9 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
 
-            _detectedModems = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
+            _detectedModems = new Dictionary<string, ModemPortInfo>();
+            _detectedModemsManagers = new Dictionary<string, Simcom7600Manager>();
+
             _newlyDetectedPortsWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
 
             // set offline status all modems when app launch
@@ -49,7 +53,8 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        public IReadOnlyDictionary<string, ModemPortInfo<Simcom7600Manager>> DetectedModems => _detectedModems;
+        public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModems;
+        public IReadOnlyDictionary<string, Simcom7600Manager> DetectedModemsManagers => _detectedModemsManagers;
 
         public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager)
         {
@@ -64,7 +69,9 @@ namespace MTInfrastructure.Managers.ModemPorts
             {
                 var simcomPorts = FindSimcomPorts();
                 var currentPhysicalPorts = simcomPorts.Select(p => (p.parentPort + p.ATPort)).ToHashSet();
-                var currentDetectedList = new Dictionary<string, ModemPortInfo<Simcom7600Manager>>();
+
+                var currentDetectedList = new Dictionary<string, ModemPortInfo>();
+                var currentDetectedListManagers = new Dictionary<string, Simcom7600Manager>();
 
                 var portsToRemoveFromWaiting = _newlyDetectedPortsWaitingInitialization.Keys
                     .Where(waitingPort => !currentPhysicalPorts.Contains(waitingPort))
@@ -82,18 +89,21 @@ namespace MTInfrastructure.Managers.ModemPorts
 
                     if (existingModem != null)
                     {
-                        if (existingModem.ModemManager.State == ModemStateEnum.Ready)
+                        var existingModemManager = _detectedModemsManagers[existingModem.IMEI];
+                        if (existingModemManager.State == ModemStateEnum.Ready)
                         {
                             var previousImei = existingModem.IMEI;
-                            await existingModem.ModemManager.UpdateModemInformation();
+                            await existingModemManager.UpdateModemInformation();
 
-                            if (existingModem.ModemManager.IMEI != previousImei)
+                            if (existingModemManager.IMEI != previousImei)
                             {
-                                await existingModem.ModemManager.LogEvent(ModemLogTypeEnum.Warning, $"IMEI change detected for modem at port {modemPorts.parentPort} with at port {modemPorts.ATPort}. Restarting modem manager.");
-                                await existingModem.ModemManager.Restart();
+                                await existingModemManager.LogEvent(ModemLogTypeEnum.Warning, $"IMEI change detected for modem at port {modemPorts.parentPort} with at port {modemPorts.ATPort}. Restarting modem manager.");
+                                await existingModemManager.Restart();
                                 continue;
                             }
+
                             currentDetectedList.TryAdd(existingModem.IMEI, existingModem);
+                            currentDetectedListManagers.TryAdd(existingModem.IMEI, existingModemManager);
                         }
                     }
                     else
@@ -104,14 +114,14 @@ namespace MTInfrastructure.Managers.ModemPorts
                             {
                                 if (_newlyDetectedPortsWaitingInitialization.TryRemove((modemPorts.parentPort + modemPorts.ATPort), out _))
                                 {
-                                    var modemInfo = await InitializeModem(modemPorts);
+                                    var (modemInfo, modemManager) = await InitializeModem(modemPorts);
                                     if (modemInfo != null)
                                     {
                                         Stopwatch stopwatch = Stopwatch.StartNew();
                                         bool imeiReceived = false;
                                         while (stopwatch.ElapsedMilliseconds < 5000)
                                         {
-                                            if (!string.IsNullOrWhiteSpace(modemInfo.ModemManager.IMEI))
+                                            if (!string.IsNullOrWhiteSpace(modemManager.IMEI))
                                             {
                                                 imeiReceived = true;
                                                 break;
@@ -121,14 +131,14 @@ namespace MTInfrastructure.Managers.ModemPorts
                                         }
                                         stopwatch.Stop();
 
-                                        if (!imeiReceived || string.IsNullOrWhiteSpace(modemInfo.ModemManager.IMEI))
+                                        if (!imeiReceived || string.IsNullOrWhiteSpace(modemManager.IMEI))
                                         {
-                                            modemInfo.ModemManager.Dispose();
-                                            await modemInfo.ModemManager.LogEvent(ModemLogTypeEnum.Error, $"Modem initialized but IMEI detection timed out at port {modemPorts.parentPort}");
+                                            modemManager.Dispose();
+                                            await modemManager.LogEvent(ModemLogTypeEnum.Error, $"Modem initialized but IMEI detection timed out at port {modemPorts.parentPort}");
                                             continue;
                                         }
 
-                                        modemInfo.IMEI = modemInfo.ModemManager.IMEI;
+                                        modemInfo.IMEI = modemManager.IMEI;
 
                                         var modemWithImeiInDatabase = await _modemRepository.GetModemByIMEI(modemInfo.IMEI);
                                         if (modemWithImeiInDatabase == null)
@@ -149,9 +159,13 @@ namespace MTInfrastructure.Managers.ModemPorts
                                             await UpdateModemStatus(modemInfo.IMEI, isConnected: true, isReady: false);
                                         }
 
+                                        // todo make sure both added
                                         currentDetectedList.TryAdd(modemInfo.IMEI, modemInfo);
-                                        RegisterModemEvents(modemInfo);
-                                        await modemInfo.ModemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initalized and ready!");
+                                        currentDetectedListManagers.TryAdd(modemInfo.IMEI, modemManager);
+
+                                        RegisterModemEvents(modemInfo, modemManager);
+
+                                        await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initalized and ready!");
                                     }
                                 }
                             }
@@ -172,8 +186,11 @@ namespace MTInfrastructure.Managers.ModemPorts
                     if (!_newlyDetectedPortsWaitingInitialization.ContainsKey(kvp.Value.ParentPort) &&
                         !currentPhysicalPorts.Contains((kvp.Value.ParentPort + kvp.Value.ATPort)))
                     {
-                        kvp.Value.ModemManager.Dispose();
-                        await kvp.Value.ModemManager.LogEvent(ModemLogTypeEnum.Information, $"Modem disconnected.");
+                        var modemManager = _detectedModemsManagers[kvp.Key];
+                        modemManager.Dispose();
+
+                        // should this call be after dispose?
+                        await modemManager.LogEvent(ModemLogTypeEnum.Information, $"Modem disconnected.");
                     }
                 }
 
@@ -185,10 +202,10 @@ namespace MTInfrastructure.Managers.ModemPorts
                     string? parentPort = null;
                     string? atPort = null;
 
-                    if (currentDetectedList.TryGetValue(dbModem.IMEI, out var activeModemInfo))
+                    if (currentDetectedList.TryGetValue(dbModem.IMEI, out var activeModemInfo) && currentDetectedListManagers.TryGetValue(dbModem.IMEI, out var activeModemManager))
                     {
                         isConnected = true;
-                        isReady = activeModemInfo.ModemManager.State == ModemStateEnum.Ready;
+                        isReady = activeModemManager.State == ModemStateEnum.Ready;
                         parentPort = activeModemInfo.ParentPort;
                         atPort = activeModemInfo.ATPort;
                     }
@@ -232,6 +249,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 }
 
                 _detectedModems = currentDetectedList;
+                _detectedModemsManagers = currentDetectedListManagers;
 
             }
             catch (OperationCanceledException) { /* Ignore */ }
@@ -270,7 +288,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        private async Task<ModemPortInfo<Simcom7600Manager>?> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
+        private async Task<(ModemPortInfo? portModemInfo, Simcom7600Manager? portModemManager)> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
         {
             Simcom7600Manager modemManager = new Simcom7600Manager(_logger, _modemLogsRepository, ports.parentPort, ports.ATPort, ports.AudioPort);
 
@@ -279,70 +297,69 @@ namespace MTInfrastructure.Managers.ModemPorts
                 var initResult = await modemManager.Initialize();
                 if (initResult)
                 {
-                    var modemInfo = new ModemPortInfo<Simcom7600Manager>
+                    var modemInfo = new ModemPortInfo
                     {
                         IMEI = modemManager.IMEI,
                         ParentPort = ports.parentPort,
                         AudioPort = ports.AudioPort,
-                        ATPort = ports.ATPort,
-                        ModemManager = modemManager
+                        ATPort = ports.ATPort
                     };
-                    return modemInfo;
+                    return (modemInfo, modemManager);
                 }
                 else
                 {
                     modemManager.Dispose();
-                    return null;
+                    return (null, null);
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception during modem initialization for AT port {ATPort}", ports.ATPort);
                 modemManager.Dispose();
-                return null;
+                return (null, null);
             }
         }
 
-        private void RegisterModemEvents(ModemPortInfo<Simcom7600Manager> modem)
+        private void RegisterModemEvents(ModemPortInfo modemInfo, Simcom7600Manager modemManager)
         {
-            if (modem == null || modem.ModemManager == null)
+            if (modemInfo == null || modemManager == null)
                 return;
 
             // Incoming call events
-            modem.ModemManager.OnIncomingCall += async (sender, args) =>
+            modemManager.OnIncomingCall += async (sender, args) =>
             {
                 // Get the phone number associated with this modem
-                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modem.IMEI);
+                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemInfo.IMEI);
                 if (phoneNumber == null)
                 {
                     return;
                 }
 
-                await _callManager.HandleIncomingCall(modem.IMEI, args.PhoneNumber);
+                await _callManager.HandleIncomingCall(modemInfo.IMEI, args.PhoneNumber);
             };
 
             // Call answered events
-            modem.ModemManager.OnCallAnswered += async (sender, args) =>
+            modemManager.OnCallAnswered += async (sender, args) =>
             {
-                await _callManager.HandleCallAnswered(modem.IMEI);
+                await _callManager.HandleCallAnswered(modemInfo.IMEI);
             };
 
             // Call ended events
-            modem.ModemManager.OnCallEnded += async (sender, args) =>
+            modemManager.OnCallEnded += async (sender, args) =>
             {
-                await _callManager.HandleCallEnded(modem.IMEI);
+                await _callManager.HandleCallEnded(modemInfo.IMEI);
             };
 
             // Call missed events
-            modem.ModemManager.OnCallMissed += async (sender, args) =>
+            modemManager.OnCallMissed += async (sender, args) =>
             {
-                await _callManager.HandleCallMissed(modem.IMEI, args.PhoneNumber);
+                await _callManager.HandleCallMissed(modemInfo.IMEI, args.PhoneNumber);
             };
 
             // Incoming message events
-            modem.ModemManager.OnIncomingMessage += async (sender, args) =>
+            modemManager.OnIncomingMessage += async (sender, args) =>
             {
-                await _messageManager.HandleIncomingMessage(modem.IMEI, args.PhoneNumber, args.Message);
+                await _messageManager.HandleIncomingMessage(modemInfo.IMEI, args.PhoneNumber, args.Message);
             };
         }
 

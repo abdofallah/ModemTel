@@ -95,7 +95,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem for this phone number
-                var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "SendMessage:8";
@@ -104,7 +104,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Check if modem is ready
-                if (modem.ModemManager.State != MTCore.Entities.Modem.ModemStateEnum.Ready)
+                if (modemManager.State != MTCore.Entities.Modem.ModemStateEnum.Ready)
                 {
                     result.Code = "SendMessage:9";
                     result.Message = "Modem is not in ready state";
@@ -139,7 +139,7 @@ namespace MTInfrastructure.Managers.Phone
                 await _messageRepository.UpdateMessage(message.Id,
                     Builders<MessageData>.Update.Set(m => m.Status, MessageStatusEnum.Sending));
 
-                var sendSuccess = await modem.ModemManager.SendMessage(model.To, model.Body);
+                var sendSuccess = await modemManager.SendMessage(model.To, model.Body);
                 if (!sendSuccess)
                 {
                     // Update message status to Failed

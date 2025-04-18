@@ -110,25 +110,24 @@ namespace MTInfrastructure.Managers.Modem
                     LastSeenReady = dbModem.LastSeenReady
                 };
 
-                var currentDetectedModem = currentDetectedModems.FirstOrDefault(x => x.IMEI == dbModem.IMEI);
-                if (currentDetectedModem != null)
+                if (currentDetectedModems.TryGetValue(dbModem.IMEI, out var currentDetectedModem))
                 {
-                    currentModemModel.PortId = currentDetectedModem.ParentPort;
-                    currentModemModel.State = currentDetectedModem.ModemManager.State;
-                    currentModemModel.SimState = currentDetectedModem.ModemManager.SimState;
+                    currentModemModel.PortId = currentDetectedModem.modemInfo.ParentPort;
+                    currentModemModel.State = currentDetectedModem.modemManager.State;
+                    currentModemModel.SimState = currentDetectedModem.modemManager.SimState;
 
                     if (currentModemModel.State == ModemStateEnum.Ready)
                     {
                         if (currentModemModel.SimState != ModemSimStateEnum.Unknown || currentModemModel.State != ModemStateEnum.Error)
                         {
-                            currentModemModel.OperatorName = currentDetectedModem.ModemManager.NetworkOperator;
-                            currentModemModel.SignalStrength = currentDetectedModem.ModemManager.SignalStrength;
+                            currentModemModel.OperatorName = currentDetectedModem.modemManager.NetworkOperator;
+                            currentModemModel.SignalStrength = currentDetectedModem.modemManager.SignalStrength;
                         }
 
                         if (currentModemModel.SimState == ModemSimStateEnum.Ready)
                         {
-                            currentModemModel.IsInCall = currentDetectedModem.ModemManager.IsInCall;
-                            currentModemModel.IsUSSDSessionActive = currentDetectedModem.ModemManager.IsUSSDSessionActive;
+                            currentModemModel.IsInCall = currentDetectedModem.modemManager.IsInCall;
+                            currentModemModel.IsUSSDSessionActive = currentDetectedModem.modemManager.IsUSSDSessionActive;
                         }
                     }
                 }
@@ -188,7 +187,7 @@ namespace MTInfrastructure.Managers.Modem
             try
             {
                 // Get modem from ModemPortsManager
-                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
                 if (modem == null)
                 {
                     result.Code = "1";
@@ -196,7 +195,7 @@ namespace MTInfrastructure.Managers.Modem
                     return result;
                 }
 
-                if (modem.ModemManager.State != ModemStateEnum.Ready)
+                if (modemManager.State != ModemStateEnum.Ready)
                 {
                     result.Code = "2";
                     result.Message = "Modem is not in ready state";
@@ -215,7 +214,7 @@ namespace MTInfrastructure.Managers.Modem
                         return result;
                     }
 
-                    var response = await modem.ModemManager.SendCommand(request.Command, 5000, true, false, "user");
+                    var response = await modemManager.SendCommand(request.Command, 5000, true, false, "user");
                     commandResult = response;
                 }
                 else if (request.Type == "ussd")
@@ -229,7 +228,7 @@ namespace MTInfrastructure.Managers.Modem
                         return result;
                     }
 
-                    commandResult = await modem.ModemManager.SendUssdCode(ussdCode, "user");
+                    commandResult = await modemManager.SendUssdCode(ussdCode, "user");
                 }
                 else
                 {
@@ -263,7 +262,7 @@ namespace MTInfrastructure.Managers.Modem
 
             try
             {
-                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
                 if (modem == null)
                 {
                     result.Code = "1";
@@ -271,14 +270,14 @@ namespace MTInfrastructure.Managers.Modem
                     return result;
                 }
 
-                if (!modem.ModemManager.IsInCall)
+                if (!modemManager.IsInCall)
                 {
                     result.Code = "2";
                     result.Message = "Modem is not in a call";
                     return result;
                 }
 
-                var success = await modem.ModemManager.EndActiveCall();
+                var success = await modemManager.EndActiveCall();
                 if (!success)
                 {
                     result.Code = "3";
@@ -303,7 +302,7 @@ namespace MTInfrastructure.Managers.Modem
 
             try
             {
-                var modem = _modemPortsManager.GetModemByIMEI(imei);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
                 if (modem == null)
                 {
                     result.Code = "1";
@@ -311,14 +310,14 @@ namespace MTInfrastructure.Managers.Modem
                     return result;
                 }
 
-                if (!modem.ModemManager.IsUSSDSessionActive)
+                if (!modemManager.IsUSSDSessionActive)
                 {
                     result.Code = "2";
                     result.Message = "Modem is not in a USSD session";
                     return result;
                 }
 
-                var success = await modem.ModemManager.CancelUssdSession();
+                var success = await modemManager.CancelUssdSession();
                 if (!success)
                 {
                     result.Code = "3";

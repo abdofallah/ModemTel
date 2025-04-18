@@ -77,16 +77,23 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        public ModemPortInfo<Simcom7600Manager>? GetModemByIMEI(string imei)
+        public (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager) GetModemByIMEI(string imei)
         {
-            if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo))
-                return modemInfo;
-            return null;
+            if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo) && _modemPortsService.DetectedModemsManagers.TryGetValue(imei, out var modemManager))
+                return (modemInfo, modemManager);
+            return (null, null);
         }
 
-        public IReadOnlyList<ModemPortInfo<Simcom7600Manager>> GetAllModems()
+        public Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager)> GetAllModems()
         {
-            return _modemPortsService.DetectedModems.Values.ToList();
+            var result = new Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager)>();
+
+            foreach (var modem in _modemPortsService.DetectedModems)
+            {
+                if (_modemPortsService.DetectedModemsManagers.TryGetValue(modem.Key, out var modemManager))
+                    result.Add(modem.Key, (modem.Value, modemManager));
+            }
+            return result;
         }
 
         public async Task StopAsync(CancellationToken cancellationToken)

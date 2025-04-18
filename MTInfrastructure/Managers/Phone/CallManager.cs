@@ -99,7 +99,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem for this phone number
-                var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "InitiateCall:7";
@@ -108,7 +108,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Check if modem is ready
-                if (modem.ModemManager.State != ModemStateEnum.Ready)
+                if (modemManager.State != ModemStateEnum.Ready)
                 {
                     result.Code = "InitiateCall:8";
                     result.Message = "Modem is not in ready state";
@@ -116,7 +116,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Check if modem is already in a call
-                if (modem.ModemManager.IsInCall)
+                if (modemManager.IsInCall)
                 {
                     result.Code = "InitiateCall:9";
                     result.Message = "Modem is already in a call";
@@ -150,7 +150,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Initiate call via modem
-                var dialSuccess = await modem.ModemManager.MakeCall(model.To);
+                var dialSuccess = await modemManager.MakeCall(model.To);
                 if (!dialSuccess)
                 {
                     // Update call status to Failed
@@ -347,7 +347,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "SubscribeToCallAudioByData:3";
@@ -372,7 +372,7 @@ namespace MTInfrastructure.Managers.Phone
                 };
 
                 // Subscribe to the modem's audio events
-                modem.ModemManager.OnAudioDataReceived += audioHandler;
+                modemManager.OnAudioDataReceived += audioHandler;
 
                 // Store the subscription
                 subscriptions.Add((audioStream, audioHandler));
@@ -408,13 +408,13 @@ namespace MTInfrastructure.Managers.Phone
                 if (call != null)
                 {
                     // Get the modem
-                    var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                    var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                     if (modem != null)
                     {
                         // Unsubscribe all handlers
                         foreach (var sub in subscriptions)
                         {
-                            modem.ModemManager.OnAudioDataReceived -= sub.Handler;
+                            modemManager.OnAudioDataReceived -= sub.Handler;
                             sub.Subject.OnCompleted();
                         }
                     }
@@ -450,7 +450,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "SubscribeToDTMFByData:3";
@@ -475,7 +475,7 @@ namespace MTInfrastructure.Managers.Phone
                 };
 
                 // Subscribe to the modem's DTMF events
-                modem.ModemManager.OnDtmfReceived += dtmfHandler;
+                modemManager.OnDtmfReceived += dtmfHandler;
 
                 // Store the subscription
                 subscriptions.Add((dtmfStream, dtmfHandler));
@@ -523,7 +523,7 @@ namespace MTInfrastructure.Managers.Phone
             var result = new FunctionReturnResult();
 
             // Get the modem
-            var modem = _modemPortsManager.GetModemByIMEI(modemImei);
+            var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(modemImei);
             if (modem == null)
             {
                 result.Code = "SendAudioToCallDirectlyToModem:1";
@@ -531,7 +531,7 @@ namespace MTInfrastructure.Managers.Phone
                 return result;
             }
 
-            if (!modem.ModemManager.IsInCall)
+            if (!modemManager.IsInCall)
             {
                 result.Code = "SendAudioToCallDirectlyToModem:2";
                 result.Message = "Modem is not in call";
@@ -539,7 +539,7 @@ namespace MTInfrastructure.Managers.Phone
             }
 
             // Send audio data to modem
-            var sent = await modem.ModemManager.SendAudioData(audioData);
+            var sent = await modemManager.SendAudioData(audioData);
             if (!sent.Success)
             {
                 result.Code = "SendAudioToCallDirectlyToModem:" + sent.Code;
@@ -574,7 +574,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "AnswerCall:3";
@@ -583,7 +583,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Answer the call via modem
-                var answered = await modem.ModemManager.AnswerCall();
+                var answered = await modemManager.AnswerCall();
                 if (!answered)
                 {
                     result.Code = "AnswerCall:4";
@@ -638,7 +638,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "EndCall:3";
@@ -650,7 +650,7 @@ namespace MTInfrastructure.Managers.Phone
                 var ended = false;
                 if (call.Status == CallStatusEnum.CallInProgress)
                 {
-                    ended = await modem.ModemManager.EndActiveCall();
+                    ended = await modemManager.EndActiveCall();
                     if (!ended)
                     {
                         result.Code = "EndCall:4";
@@ -660,7 +660,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
                 else if (call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
                 {
-                    ended = await modem.ModemManager.EndRingingCalls();
+                    ended = await modemManager.EndRingingCalls();
                     if (!ended)
                     {
                         result.Code = "EndCall:4";
@@ -729,7 +729,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "SendDtmf:3";
@@ -738,7 +738,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Send DTMF via modem
-                var sent = await modem.ModemManager.SendDtmf(digits);
+                var sent = await modemManager.SendDtmf(digits);
                 if (!sent)
                 {
                     result.Code = "SendDtmf:4";
@@ -783,7 +783,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem
-                var modem = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(call.ModemIMEI);
                 if (modem == null)
                 {
                     result.Code = "MuteCall:3";
@@ -793,7 +793,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 // Set audio volume to 0 (mute) or 90 (unmute)
                 int volume = mute ? 0 : 90;
-                var success = await modem.ModemManager.SetAudioVolume(volume);
+                var success = await modemManager.SetAudioVolume(volume);
                 if (!success)
                 {
                     result.Code = "MuteCall:4";

@@ -300,10 +300,10 @@ namespace MTInfrastructure.Managers.Phone
 
             if (!string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
             {
-                var modem = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
                 if (modem != null)
                 {
-                    model.IsInUse = modem.ModemManager.IsInCall;
+                    model.IsInUse = modemManager.IsInCall;
                 }
             }
 
