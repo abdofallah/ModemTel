@@ -30,14 +30,12 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
             if (udev == IntPtr.Zero) return result;
 
             IntPtr enumerate = IntPtr.Zero;
-            IntPtr devices = IntPtr.Zero;
 
             Dictionary<string, (string parent, List<(string node, string port, string type)> ports)> modemDevices =
                 new Dictionary<string, (string, List<(string, string, string)>)>();
 
             try
             {
-                // Create a native memory-based implementation using libudev
                 unsafe
                 {
                     enumerate = LinuxNativeMethods.udev_enumerate_new(udev);
@@ -46,28 +44,27 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                         return result;
                     }
 
-                    // Add subsystem filters - we're interested in tty ports
-                    LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty");
+                    if (LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty") <= 0)
+                    {
+                        return result;
+                    }
 
-                    LinuxNativeMethods.udev_enumerate_scan_devices(enumerate);
-                    devices = LinuxNativeMethods.udev_enumerate_get_list_entry(enumerate);
-                    // No need to check devices for Zero here, the loop condition handles it
+                    if (LinuxNativeMethods.udev_enumerate_scan_devices(enumerate) <= 0)
+                    {
+                        return result;
+                    }
 
-                    // Loop through all tty devices
-                    var entry = devices;
-                    while (entry != IntPtr.Zero)
+                    IntPtr entry;
+                    for (entry = LinuxNativeMethods.udev_enumerate_get_list_entry(enumerate); entry != IntPtr.Zero; entry = LinuxNativeMethods.udev_list_entry_get_next(entry))
                     {
                         IntPtr device = IntPtr.Zero; // Initialize to Zero
                         try
                         {
-                            // Get the path directly as a string
                             string? path = LinuxNativeMethods.udev_list_entry_get_name(entry);
                             if (string.IsNullOrEmpty(path))
                             {
-                                Console.WriteLine("Warning: Got null or empty path from udev_list_entry_get_name."); // Log warning
-                                                                                                                     // Update entry before continuing the loop
                                 entry = LinuxNativeMethods.udev_list_entry_get_next(entry);
-                                continue; // Skip to next entry
+                                continue;
                             }
 
                             // Get the device from the path
@@ -76,7 +73,6 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                             {
                                 // Get device node (like /dev/ttyUSB0)
                                 var devNodePtr = LinuxNativeMethods.udev_device_get_devnode(device);
-                                // No need to Marshal if null, check first
                                 if (devNodePtr != IntPtr.Zero)
                                 {
                                     var devNode = Marshal.PtrToStringAnsi(devNodePtr);
@@ -110,11 +106,11 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                                                 }
 
                                                 // Get interface attributes from the device
-                                                var interface_parent = LinuxNativeMethods.udev_device_get_parent(device); // Parent references usually don't need unref
+                                                var interface_parent = LinuxNativeMethods.udev_device_get_parent(device);
                                                 if (interface_parent != IntPtr.Zero)
                                                 {
                                                     // Get port description/type from the device metadata
-                                                    var portType = DeterminePortType(device); // Assuming this doesn't allocate new udev resources
+                                                    var portType = DeterminePortType(device);
 
                                                     // Extract port name from devNode (e.g., ttyUSB0 from /dev/ttyUSB0)
                                                     var portName = Path.GetFileName(devNode);
@@ -143,9 +139,6 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                                 LinuxNativeMethods.udev_device_unref(device);
                             }
                         }
-
-                        // Move to next device
-                        entry = LinuxNativeMethods.udev_list_entry_get_next(entry);
                     } // End While
 
                     // Process the collected devices (outside the unsafe block is fine)
@@ -158,7 +151,6 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
             }
             finally
             {
-                // *** FIXED: Release the enumerator handle ***
                 if (enumerate != IntPtr.Zero)
                 {
                     LinuxNativeMethods.udev_enumerate_unref(enumerate);
