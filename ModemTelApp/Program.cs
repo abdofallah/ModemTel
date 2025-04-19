@@ -320,7 +320,7 @@ namespace ModemTelApp
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                FindSimcomModulesLinux.Initalize();
+                // nothing
             }
 
             // Start Ports Service

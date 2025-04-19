@@ -32,6 +32,7 @@ namespace MTInfrastructure.Managers.ModemPorts
 
             _taskRunner = Task.Run(async () =>
             {
+                _logger.LogInformation("Starting the scanning modems task.");
                 while (!token.IsCancellationRequested)
                 {
                     await ScanModemsCycle(token);

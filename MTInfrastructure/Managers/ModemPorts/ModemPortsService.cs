@@ -9,6 +9,7 @@ using MTCore.Entities.Modem;
 using MTCore.Entities.Modem.Log;
 using System.Collections.Concurrent;
 using MTInfrastructure.Helpers.FindSimcomModules;
+using System.Text.Json;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
