@@ -162,7 +162,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             {
                                 SignalStrength = newSignalStrength;
                                 OnNetworkStateChanged?.Invoke(this, new NetworkEventArgs(NetworkOperator, SignalStrength));
-                                await _logger.LogEvent(ModemLogTypeEnum.Information, $"Signal strength: {SignalStrength}%");
+
+                                // if signal difference is plus or minux 10 only then log else there is a huge spam
+                                // could just use rssi scaling for 1/2/3/4 bars representation as in phones
+                                if (Math.Abs(newSignalStrength - SignalStrength) >= 10)
+                                {
+                                    await _logger.LogEvent(ModemLogTypeEnum.Information, $"Signal strength: {SignalStrength}%");
+                                }
                             }
                         }
                     }
