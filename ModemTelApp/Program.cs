@@ -68,7 +68,11 @@ namespace ModemTelApp
             {
                 if (!System.Diagnostics.Debugger.IsAttached)
                 {
-                    while (true) { System.Threading.Thread.Sleep(100); if (Debugger.IsAttached) { break; } }
+                    bool youchangethiswhendebuggerhitstobreakloop = true;
+                    while (youchangethiswhendebuggerhitstobreakloop) {
+                        System.Threading.Thread.Sleep(100);
+                        if (Debugger.IsAttached) { break; }
+                    }
 
                     var currentDirectory = Directory.GetCurrentDirectory();
                     var currentAppLocation = new FileInfo(Assembly.GetExecutingAssembly().Location).DirectoryName;

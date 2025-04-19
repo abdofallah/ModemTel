@@ -44,12 +44,12 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                         return result;
                     }
 
-                    if (LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty") <= 0)
+                    if (LinuxNativeMethods.udev_enumerate_add_match_subsystem(enumerate, "tty") != 0)
                     {
                         return result;
                     }
 
-                    if (LinuxNativeMethods.udev_enumerate_scan_devices(enumerate) <= 0)
+                    if (LinuxNativeMethods.udev_enumerate_scan_devices(enumerate) != 0)
                     {
                         return result;
                     }
@@ -63,7 +63,6 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                             string? path = LinuxNativeMethods.udev_list_entry_get_name(entry);
                             if (string.IsNullOrEmpty(path))
                             {
-                                entry = LinuxNativeMethods.udev_list_entry_get_next(entry);
                                 continue;
                             }
 
@@ -139,11 +138,12 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                                 LinuxNativeMethods.udev_device_unref(device);
                             }
                         }
-                    } // End While
+                    }
 
-                    // Process the collected devices (outside the unsafe block is fine)
-
-                } // End unsafe block
+                    // seems like when all are used up, enumerate is already freed
+                    // removing below causes free(): double free detected in tcache 2
+                    enumerate = IntPtr.Zero;
+                }
             }
             catch (Exception ex)
             {
@@ -151,6 +151,7 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
             }
             finally
             {
+
                 if (enumerate != IntPtr.Zero)
                 {
                     LinuxNativeMethods.udev_enumerate_unref(enumerate);
