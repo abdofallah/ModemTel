@@ -4,11 +4,13 @@
     {
         public string Message { get; }
         public DateTime Timestamp { get; }
+        public bool IsSessionActive { get; }
 
-        public UssdEventArgs(string message)
+        public UssdEventArgs(string message, bool sessionActive)
         {
             Message = message;
             Timestamp = DateTime.UtcNow;
+            IsSessionActive = sessionActive;
         }
     }
 }

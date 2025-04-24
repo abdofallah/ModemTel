@@ -1,0 +1,78 @@
+﻿using MTCore.Entities.Enums;
+using MTCore.Entities.Helpers;
+using MTCore.Entities.Modem.Events;
+using MTCore.Entities.Modem.Log;
+using MTCore.Entities.Modem.Manager;
+using MTCore.Entities.Modem;
+
+namespace MTCore.Interfaces.Modem
+{
+    public interface IModemManager : IDisposable
+    {
+        // Properties
+        string IMEI { get; }
+        ModemStateEnum State { get; }
+        ModemSimStateEnum SimState { get; }
+        string NetworkOperator { get; }
+        int SignalStrength { get; }
+        bool IsInCall { get; }
+        bool IsAudioEnabled { get; } 
+        int AudioSampleRate { get; }
+        int AudioBitsPerSample { get; }
+        int AudioChannels { get; }
+        bool IsInitialized { get; }
+        ModemTypeEnum ModemType { get; }
+
+        // Events
+        event EventHandler<CallEventArgs>? OnIncomingCall;
+        event EventHandler<CallEventArgs>? OnCallAnswered;
+        event EventHandler<CallEventArgs>? OnCallEnded;
+        event EventHandler<CallEventArgs>? OnCallMissed;
+        event EventHandler<MessageEventArgs>? OnIncomingMessage;
+        event EventHandler<ModemStateEventArgs>? OnStateChanged;
+        event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
+        event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
+        event EventHandler<DtmfEventArgs>? OnDtmfReceived;
+        event EventHandler<UssdEventArgs>? OnUssdResponse;
+
+        // Core Methods
+        Task<bool> InitializeAsync();
+        Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false);
+        Task<bool> UpdateModemInformationAsync(bool disableLogging = true);
+
+        // Call Management
+        Task<bool> MakeCallAsync(string phoneNumber);
+        Task<bool> AnswerCallAsync();
+        Task<bool> EndActiveCallAsync();
+        Task<bool> EndRingingCallsAsync();
+
+        // SMS Management
+        Task<bool> SendMessageAsync(string phoneNumber, string message);
+        Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false);
+        Task<bool> DeleteMessageAsync(int index);
+        Task<bool> DeleteAllMessagesAsync();
+
+        // Audio Management
+        Task<bool> StartAudioStreamAsync();
+        Task<bool> StopAudioStreamAsync(); 
+        Task<FunctionReturnResult> SendAudioDataAsync(byte[] data);
+
+        // DTMF Management
+        Task<bool> SendDtmfAsync(string digits);
+
+        // USSD Management
+        Task<(bool success, List<string>? response)> SendUssdCodeAsync(string code, string commandSource = "system");
+        Task<bool> CancelUssdSessionAsync();
+
+        // General Control & Diagnostics
+        Task<(bool success, List<string> response)> SendCommandAsync(
+            string command,
+            uint timeout = 1000,
+            bool isMultiLine = false,
+            bool disableLogging = false,
+            string commandSource = "user");
+        Task<bool> EnableAsync();
+        Task<bool> DisableAsync();
+        Task<bool> RestartAsync();
+    }
+}

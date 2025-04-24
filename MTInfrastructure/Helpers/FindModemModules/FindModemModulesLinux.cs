@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 namespace MTInfrastructure.Helpers.FindSimcomModules
 {
     [SupportedOSPlatform("linux")]
-    public static class FindSimcomModulesLinux
+    public static class FindModemModulesLinux
     {
         public static List<(string parentPort, string AudioPort, string ATPort)> FindModules()
         {

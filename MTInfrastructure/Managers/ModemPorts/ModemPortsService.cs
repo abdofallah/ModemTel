@@ -1,5 +1,4 @@
 ﻿using MTCore.Entities.ModemPorts;
-using MTInfrastructure.Managers.Modem;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
@@ -10,6 +9,7 @@ using MTCore.Entities.Modem.Log;
 using System.Collections.Concurrent;
 using MTInfrastructure.Helpers.FindSimcomModules;
 using System.Text.Json;
+using MTInfrastructure.Managers.Modem.Simcom7600;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -24,7 +24,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private MessageManager _messageManager;
 
         private Dictionary<string, ModemPortInfo> _detectedModems;
-        private Dictionary<string, Simcom7600Manager> _detectedModemsManagers;
+        private Dictionary<string, Simcom7600ModemManager> _detectedModemsManagers;
 
         private readonly ConcurrentDictionary<string, DateTime> _newlyDetectedPortsWaitingInitialization;
         private const int InitializationDelaySeconds = 15;
@@ -40,7 +40,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemLogsRepository = modemLogsRepository;
 
             _detectedModems = new Dictionary<string, ModemPortInfo>();
-            _detectedModemsManagers = new Dictionary<string, Simcom7600Manager>();
+            _detectedModemsManagers = new Dictionary<string, Simcom7600ModemManager>();
 
             _newlyDetectedPortsWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
 
@@ -53,7 +53,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         }
 
         public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModems;
-        public IReadOnlyDictionary<string, Simcom7600Manager> DetectedModemsManagers => _detectedModemsManagers;
+        public IReadOnlyDictionary<string, Simcom7600ModemManager> DetectedModemsManagers => _detectedModemsManagers;
 
         public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager)
         {
@@ -70,7 +70,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 var currentPhysicalPorts = simcomPorts.Select(p => (p.parentPort + p.ATPort)).ToHashSet();
 
                 var currentDetectedList = new Dictionary<string, ModemPortInfo>();
-                var currentDetectedListManagers = new Dictionary<string, Simcom7600Manager>();
+                var currentDetectedListManagers = new Dictionary<string, Simcom7600ModemManager>();
 
                 var portsToRemoveFromWaiting = _newlyDetectedPortsWaitingInitialization.Keys
                     .Where(waitingPort => !currentPhysicalPorts.Contains(waitingPort))
@@ -287,9 +287,9 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        private async Task<(ModemPortInfo? portModemInfo, Simcom7600Manager? portModemManager)> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
+        private async Task<(ModemPortInfo? portModemInfo, Simcom7600ModemManager? portModemManager)> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
         {
-            Simcom7600Manager modemManager = new Simcom7600Manager(_logger, _modemLogsRepository, ports.parentPort, ports.ATPort, ports.AudioPort);
+            Simcom7600ModemManager modemManager = new Simcom7600ModemManager(_logger, _modemLogsRepository, ports.parentPort, ports.ATPort, ports.AudioPort);
 
             try
             {
@@ -319,7 +319,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        private void RegisterModemEvents(ModemPortInfo modemInfo, Simcom7600Manager modemManager)
+        private void RegisterModemEvents(ModemPortInfo modemInfo, Simcom7600ModemManager modemManager)
         {
             if (modemInfo == null || modemManager == null)
                 return;
@@ -366,11 +366,11 @@ namespace MTInfrastructure.Managers.ModemPorts
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                return FindSimcomModulesWindows.FindModules();
+                return FindModemModulesWindows.FindModules();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                return FindSimcomModulesLinux.FindModules();
+                return FindModemModulesLinux.FindModules();
             }
 
             throw new PlatformNotSupportedException("Only Windows and Linux are supported to find modems.");

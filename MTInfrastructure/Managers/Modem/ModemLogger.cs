@@ -2,10 +2,11 @@
 using MTCore.Entities.Modem.Manager;
 using MTInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
+using MTCore.Interfaces.Modem;
 
 namespace MTInfrastructure.Managers.Modem
 {
-    public class ModemLogger
+    public class ModemLogger : IModemLogger
     {
         private readonly ILogger _logger;
         private readonly ModemLogsRepository _logsRepository;
@@ -32,7 +33,7 @@ namespace MTInfrastructure.Managers.Modem
                     Type = type,
                     Message = message,
                     Timestamp = DateTime.UtcNow,
-                    RelatedCommand = relatedCommand?.Command ?? "NO COMMAND",
+                    RelatedCommand = relatedCommand?.Command ?? "SYSTEM",
                     IsUserGenerated = isUserGenerated
                 };
 
@@ -61,7 +62,7 @@ namespace MTInfrastructure.Managers.Modem
                 case ModemLogTypeEnum.Information:
                 case ModemLogTypeEnum.ATCommand:
                 case ModemLogTypeEnum.ATResponse:
-                    // disabled info logging
+                    // todo disabled info logging, enable if only user wants
                     //_logger.LogInformation($"Modem {_imei}: {message}");
                     break;
                 default:

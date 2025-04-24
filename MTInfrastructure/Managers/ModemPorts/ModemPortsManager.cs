@@ -1,6 +1,6 @@
 ﻿using MTCore.Entities.ModemPorts;
-using MTInfrastructure.Managers.Modem;
 using Microsoft.Extensions.Logging;
+using MTInfrastructure.Managers.Modem.Simcom7600;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -78,16 +78,16 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        public (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager) GetModemByIMEI(string imei)
+        public (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager) GetModemByIMEI(string imei)
         {
             if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo) && _modemPortsService.DetectedModemsManagers.TryGetValue(imei, out var modemManager))
                 return (modemInfo, modemManager);
             return (null, null);
         }
 
-        public Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager)> GetAllModems()
+        public Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager)> GetAllModems()
         {
-            var result = new Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600Manager? modemManager)>();
+            var result = new Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager)>();
 
             foreach (var modem in _modemPortsService.DetectedModems)
             {

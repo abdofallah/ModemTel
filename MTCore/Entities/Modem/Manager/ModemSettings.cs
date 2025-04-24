@@ -2,16 +2,24 @@
 {
     public class ModemSettings
     {
-        public string ParentPort { get; set; } = string.Empty;
-        public string AtPort { get; set; } = string.Empty;
-        public string AudioPort { get; set; } = string.Empty;
-        public uint CommandTimeoutMs { get; set; } = 1000;
-        public uint AudioReadBufferSize { get; set; } = 4096;
-        public uint AudioWriteBufferSize { get; set; } = 4096;
-        public int AudioSampleRate { get; set; } = 16000;
-        public int AudioBitsPerSample { get; set; } = 16;
-        public int AudioChannels { get; set; } = 1;
-        public int MonitoringIntervalMs { get; set; } = 1000;
-        public int CommandRetryCount { get; set; } = 3;
+        // Port Information (May become part of DetectedModemHardwareInfo mostly)
+        public string ParentPort { get; set; } = string.Empty; // Unique identifier for the hardware device
+        public string AtPort { get; set; } = string.Empty;     // Serial port for AT commands
+        public string? AudioPort { get; set; } // Serial port for audio (Simcom style) - Nullable now
+
+        // Communication Timeouts & Buffers
+        public uint CommandTimeoutMs { get; set; } = 1000;    // Default timeout for most AT commands
+        public uint AudioReadBufferSize { get; set; } = 4096; // Buffer size for reading audio data (if applicable)
+
+        // Audio Configuration (Defaults, might be overridden by specific modem caps)
+        public int AudioSampleRate { get; set; } = 8000;  // Defaulting to 8kHz as it's more common base
+        public int AudioBitsPerSample { get; set; } = 16; // Common standard
+        public int AudioChannels { get; set; } = 1;      // Mono is typical for modem calls
+
+        // Monitoring & Behavior
+        public int MonitoringIntervalMs { get; set; } = 1500; // Interval for status checks (SIM, Signal, etc.)
+        public int CommandRetryCount { get; set; } = 2;       // Default retry count for failed commands (optional usage)
+        public int IncomingCallTimeoutSec { get; set; } = 60; // Seconds before considering an unanswered incoming call missed
+        public int OutgoingCallTimeoutSec { get; set; } = 90; // Seconds before considering an unanswered outgoing call failed
     }
 }

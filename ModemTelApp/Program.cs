@@ -316,7 +316,7 @@ namespace ModemTelApp
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                FindSimcomModulesWindows.Initalize();
+                FindModemModulesWindows.Initalize();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {

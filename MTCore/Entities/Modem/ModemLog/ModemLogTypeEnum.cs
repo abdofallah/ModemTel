@@ -9,6 +9,7 @@
         ATResponse,
         UserInput,
         USSDCommand,
-        USSDResponse
+        USSDResponse,
+        Unsolicited
     }
 }

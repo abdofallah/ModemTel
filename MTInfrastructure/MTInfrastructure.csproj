@@ -32,4 +32,8 @@
     <ProjectReference Include="..\MTCore\MTCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Managers\Modem\QuectelEG25\" />
+  </ItemGroup>
+
 </Project>

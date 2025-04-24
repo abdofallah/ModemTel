@@ -1,72 +1,89 @@
-﻿using MTCore.Entities.Helpers;
+﻿using Microsoft.Extensions.Logging;
+using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
+using MTCore.Interfaces.Modem;
+using MTInfrastructure.Helpers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Threading;
 using SerialPortInternal = Serialib_Port.SerialPort;
 
 namespace MTInfrastructure.Managers.Modem.Simcom7600
 {
-    public class Simcom7600AudioProcessor : IDisposable
+    public class Simcom7600AudioProcessor : IAudioProcessor
     {
         private readonly SerialPortInternal _audioSerialPort;
         private readonly ModemLogger _logger;
-        private readonly Simcom7600CommandProcessor _commandProcessor;
+        private readonly ICommandProcessor _commandProcessor;
         private readonly ModemSettings _settings;
-        private readonly CancellationTokenSource _cts;
-        private Task? _audioProcessingTask;
-        private bool _isAudioEnabled;
+        private readonly ILogger _systemLogger;
+        private readonly CancellationTokenSource _instanceCts;
+        private bool _isAudioConfigured;
         private bool _disposed;
 
-        private CancellationTokenSource? _callAudioCTS;
+        // Read Task related
+        private Task? _audioReadTask;
+        private bool _isReadingAudio;
 
-        private readonly ConcurrentQueue<byte[]> _audioBuffer = new ConcurrentQueue<byte[]>();
-        private readonly SemaphoreSlim _bufferSemaphore = new SemaphoreSlim(0);
+        // Write Task related
+        private readonly ConcurrentQueue<byte[]> _audioWriteBuffer = new ConcurrentQueue<byte[]>();
+        private readonly SemaphoreSlim _writeBufferSemaphore = new SemaphoreSlim(0);
         private Task? _audioWriteTask;
         private bool _isWritingAudio;
-        private bool _isReadingAudio;
-        private readonly int _bytesPerSecond;
+        private int _bytesPerSecond;
+
+        private CancellationTokenSource? _callAudioCts;
+        
+        // Properties
+        public bool IsAudioEnabled => _isAudioConfigured && IsAudioPathActive;
+        public bool IsAudioPathActive => _audioSerialPort.IsOpen;
+        public int AudioSampleRate  { get; private set; }
+        public int AudioBitsPerSample { get; private set; }
+        public int AudioChannels { get; private set; }
 
         // Events
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
 
-        // Properties
-        public bool IsAudioPortOpen => _audioSerialPort.IsOpen;
-        public bool IsAudioEnabled => _isAudioEnabled;
-        public int AudioSampleRate => _settings.AudioSampleRate;
-        public int AudioBitsPerSample { get; private set; }
-        public int AudioChannels { get; private set; }
-        public bool IsAudioProcessing => _audioProcessingTask != null && !_audioProcessingTask.IsCompleted;
-
         public Simcom7600AudioProcessor(
-            ModemLogger logger,
-            Simcom7600CommandProcessor commandProcessor,
-            ModemSettings settings)
+            ModemLogger modemLogger,
+            ICommandProcessor commandProcessor,
+            ModemSettings settings,
+            ILogger systemLogger
+        )
         {
-            _logger = logger;
+            _logger = modemLogger;
+            _systemLogger = systemLogger;
+
             _commandProcessor = commandProcessor;
             _settings = settings;
             
             _audioSerialPort = new SerialPortInternal();
+            _instanceCts = new CancellationTokenSource();
 
-            _cts = new CancellationTokenSource();
-
+            AudioSampleRate = settings.AudioSampleRate;
             AudioBitsPerSample = settings.AudioBitsPerSample;
             AudioChannels = settings.AudioChannels;
 
-            _bytesPerSecond = settings.AudioSampleRate * (settings.AudioBitsPerSample / 8) * settings.AudioChannels;
+            _bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
         }
 
-        public async Task<bool> OpenAudioPort()
+        public async Task<bool> OpenAudioPortAsync()
         {
-            if (IsAudioPortOpen) return true;
+            if (IsAudioPathActive) return true;
 
             try
             {
-                _audioSerialPort.Open(_settings.AudioPort, 115200);
-
-                return true;
+                if (_audioSerialPort.Open(_settings.AudioPort, 115200))
+                {
+                    return true;
+                }
+                else
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Failed to open audio port (native error).");
+                    return false;
+                }
             }
             catch (Exception ex)
             {
@@ -77,49 +94,52 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         public void CloseAudioPort()
         {
-            if (IsAudioPortOpen)
+            if (IsAudioPathActive)
             {
-                _audioSerialPort.Close();
+                try
+                {
+                    _audioSerialPort.Close();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogEvent(ModemLogTypeEnum.Error, $"Error closing audio port: {ex.Message}").FireAndForget(_systemLogger);
+                }
             }
         }
 
-        public async Task<bool> InitializeAudio()
+        public async Task<bool> InitializeAudioAsync()
         {
-            try
-            {
-                if (!(await OpenAudioPort()))
-                {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to open audio port");
-                    return false;
-                }
+            if (_isAudioConfigured) return true;
 
-                if (!await ConfigureAudioParameters())
-                {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to configure audio parameters");
-                    return false;
-                }
-
-                _isAudioEnabled = true;
-                await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio initialized successfully");
-                return true;
-            }
-            catch (Exception ex)
+            if (!await ConfigureAudioParameters())
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error initializing audio: {ex.Message}");
+                await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to configure audio parameters");
                 return false;
             }
+
+            _isAudioConfigured = true;
+            return true;
         }
 
         private async Task<bool> ConfigureAudioParameters()
         {
             try
             {
-                // Disable Audio by default (will be enabled during calls)
-                if (!(await _commandProcessor.SendCommand("AT+CPCMREG=0")).success)
-                    return false;
+                var transaction = _commandProcessor.CreateTransaction("ConfigureAudio");
 
-                // Set sample rate based on settings
-                await SetModuleBitRate(_settings.AudioSampleRate);
+                // Disable Audio by default (AT+CPCMREG=0)
+                transaction.AddCommand(_commandProcessor.CreateCommand("AT+CPCMREG=0"));
+
+                // Set sample rate (AT+CPCMFRM)
+                string sampleRateParam = AudioSampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
+                transaction.AddCommand(_commandProcessor.CreateCommand($"AT+CPCMFRM={sampleRateParam}"));
+
+                var (success, _) = await _commandProcessor.ExecuteTransactionAsync(transaction);
+                if (!success)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Audio parameter configuration transaction failed.");
+                    return false;
+                }
 
                 return true;
             }
@@ -130,80 +150,43 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
   
-        private async Task<bool> EnableAudio()
+        private async Task<bool> EnablePcmStreamAsync()
         {
-            if (!IsAudioPortOpen)
-            {
-                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Cannot enable audio: Audio port not open");
-                return false;
-            }
-
             try
             {
-                await _commandProcessor.SendCommand("AT+CPCMREG=1"); // Enable PCM audio
-                await _commandProcessor.SendCommand("AT+CECH=0x500");
-                await _commandProcessor.SendCommand("AT+CECM=1");
-                await SetModuleBitRate(16000); 
+                var (success, _) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
+                if (!success)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=1");
+                    return false;
+                }
 
-                _isAudioEnabled = true;
-                await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio enabled");
                 return true;
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error enabling audio: {ex.Message}");
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Exception enabling PCM stream: {ex.Message}");
                 return false;
             }
 
         }
-        public async Task<bool> StartAudioProcessing()
-        {
-            if (_audioProcessingTask != null)
-            {
-                _callAudioCTS.Cancel();
-                try
-                {
-                    _audioProcessingTask.Wait(1000);
-                }
-                catch (OperationCanceledException)
-                {
-                    // expected
-                }
-                catch
-                {
-                    throw;
-                }
-            }
 
-            _callAudioCTS = new CancellationTokenSource();
-
-            if (!(await EnableAudio())){
-                return false;
-            }
-
-            _isReadingAudio = true;
-            _audioProcessingTask = Task.Run(ProcessAudioStream, _callAudioCTS.Token);
-
-            _isWritingAudio = true;
-            _audioWriteTask = Task.Run(ProcessAudioWriteAsync);
-
-            return true;
-        }
-
-        private async Task<bool> DisableAudio()
+        private async Task<bool> DisablePcmStreamAsync()
         {
             try
             {
                 if (_audioSerialPort.IsOpen)
                 {
-                    _audioSerialPort.FlushReceiver();
+                    try { _audioSerialPort.FlushReceiver(); } catch { }
                 }
 
-                // Disable PCM audio
-                if (!(await _commandProcessor.SendCommand("AT+CPCMREG=0,1")).success)
-                    return false;
+                // AT+CPCMREG=0 disables PCM data transfer
+                var (success, _) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=0");
+                if (!success)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=0");
+                }
 
-                _isAudioEnabled = false;
                 await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio disabled");
                 return true;
             }
@@ -214,76 +197,130 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-
-        public async Task StopAudioProcessing()
+        public async Task<bool> StartAudioProcessingAsync()
         {
-            _callAudioCTS?.Cancel();
-            _isWritingAudio = false;
-            _isReadingAudio = false;
-
-            try
+            if (_isReadingAudio || _isWritingAudio)
             {
-                // Wait for tasks to complete with timeout
-                var tasks = new List<Task>();
-                if (_audioProcessingTask != null) tasks.Add(_audioProcessingTask);
-                if (_audioWriteTask != null) tasks.Add(_audioWriteTask);
-
-                if (tasks.Count > 0)
-                {
-                    await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(5000));
-                }
-            }
-            catch { }
-
-            // Clear any remaining data in the buffer
-            while (_audioBuffer.TryDequeue(out _)) { }
-
-            try
-            {
-                await DisableAudio();
-            }
-            catch
-            {
-                // ignored
+                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Audio processing already started. Stopping previous instance first.");
+                await StopAudioProcessingAsync();
             }
 
-            _audioProcessingTask = null;
+            if (!_isAudioConfigured)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Audio not initialized/configured.");
+                return false;
+            }
+
+            if (!await OpenAudioPortAsync())
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to open audio port.");
+                return false;
+            }
+
+            if (!await EnablePcmStreamAsync())
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream.");
+                CloseAudioPort();
+                return false;
+            }
+
+            _callAudioCts = CancellationTokenSource.CreateLinkedTokenSource(_instanceCts.Token);
+
+            _isReadingAudio = true;
+            _audioReadTask = Task.Run(() => ProcessAudioReadAsync(_callAudioCts.Token), _callAudioCts.Token);
+
+            _isWritingAudio = true;
+            _audioWriteTask = Task.Run(() => ProcessAudioWriteAsync(_callAudioCts.Token), _callAudioCts.Token);
+
+            return true;
         }
 
-        private async Task ProcessAudioStream()
-        {
-            while (_isReadingAudio)
-            {
-                if (_callAudioCTS.IsCancellationRequested || _cts.Token.IsCancellationRequested) break;
 
+        public async Task<bool> StopAudioProcessingAsync()
+        {
+            if (!_isReadingAudio && !_isWritingAudio)
+            {
+                return true;
+            }
+
+            _callAudioCts?.Cancel();
+            _isReadingAudio = false;
+            _isWritingAudio = false;
+            _writeBufferSemaphore.Release();
+
+            // Wait for Tasks to Finish (with timeout)
+            var tasksToWait = new List<Task>();
+            if (_audioReadTask != null) tasksToWait.Add(_audioReadTask);
+            if (_audioWriteTask != null) tasksToWait.Add(_audioWriteTask);
+            if (tasksToWait.Count > 0)
+            {
                 try
                 {
-                    if (!IsAudioPortOpen)
+                    // Wait for max 2 seconds for tasks to complete
+                    await Task.WhenAll(tasksToWait).WaitAsync(TimeSpan.FromSeconds(2));
+                }
+                catch (TimeoutException)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Warning, "Timeout waiting for audio tasks to stop.");
+                }
+                catch (OperationCanceledException) { /* ignore */ }
+                catch (Exception ex)
+                {
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Exception waiting for audio tasks: {ex.Message}");
+                }
+            }
+
+            // Clear any remaining data in the buffer
+            while (_audioWriteBuffer.TryDequeue(out _)) { }
+
+            // Disable PCM Stream on Modem
+            await DisablePcmStreamAsync();
+
+            // Close Audio Port
+            CloseAudioPort();
+
+            // Clean up resources
+            _callAudioCts?.Dispose();
+            _callAudioCts = null;
+            _audioReadTask = null;
+            _audioWriteTask = null;
+
+            return true;
+        }
+
+        private async Task ProcessAudioReadAsync(CancellationToken cancellationToken)
+        {
+            var readBuffer = new byte[_settings.AudioReadBufferSize];
+
+            while (_isReadingAudio && !cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    if (!IsAudioPathActive)
                     {
-                        await Task.Delay(100, _cts.Token);
+                        // todo maybe throw error? seems critical, should break out of loop
+                        await Task.Delay(100, cancellationToken);
                         continue;
                     }
 
-                    byte[] buffer = new byte[0];
                     try
                     {
-                        buffer = _audioSerialPort.ReadBytes(_settings.AudioReadBufferSize, 1000);
+                        readBuffer = _audioSerialPort.ReadBytes((uint)readBuffer.Length, 100);
+                    }
+                    catch (TimeoutException)
+                    {
+                        continue;
                     }
                     catch (Exception ex)
                     {
-                        if (ex.GetType() == typeof(TimeoutException))
-                        {
-                            await _logger.LogEvent(ModemLogTypeEnum.Error, "Timeout reading audio data: " + ex.Message);
-                        }
-                        else
-                        {
-                            await _logger.LogEvent(ModemLogTypeEnum.Error, "Error reading audio data: " + ex.Message);
-                        }
+                        await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Exception: {ex.GetType().Name} - {ex.Message}");
+                        await Task.Delay(500, cancellationToken);
+                        continue;
                     }
 
-                    if (buffer.Length > 0)
+                    if (readBuffer.Length > 0)
                     {
-                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(buffer));
+                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(readBuffer));
                     }
                 }
                 catch (OperationCanceledException)
@@ -292,122 +329,151 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 catch (Exception ex)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error processing audio stream: {ex.Message}");
-                    await Task.Delay(1000, _cts.Token); // Delay before retry
+                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Unhandled loop exception: {ex.Message}");
+                    await Task.Delay(100, cancellationToken); // Delay before retry
                 }
             }
         }
 
-        public async Task<FunctionReturnResult> SendAudioData(byte[] data)
+        public async Task<FunctionReturnResult> SendAudioDataAsync(byte[] data)
         {
             var result = new FunctionReturnResult();
 
-            if (!_isAudioEnabled || !IsAudioPortOpen && _isWritingAudio)
+            if (data == null || data.Length == 0)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Cannot send audio data: Audio not enabled or port not open");
-                result.Code = "SendAudioData:1";
-                result.Message = "Audio not enabled or port not open";
+                result.Code = "SendAudioData:NoData";
+                result.Message = "No audio data provided.";
+                return result;
+            }
+
+            if (!_isWritingAudio || !IsAudioPathActive || _callAudioCts == null || _callAudioCts.IsCancellationRequested)
+            {
+                result.Code = "SendAudioData:NotActive";
+                result.Message = "Audio writing not active or port closed.";
                 return result;
             }
 
             try
             {
-                // Copy data to ensure it doesn't get modified elsewhere
-                byte[] dataCopy = new byte[data.Length];
-                Array.Copy(data, dataCopy, data.Length);
-
-                // Add data to buffer instead of writing directly
-                _audioBuffer.Enqueue(dataCopy);
-
-                // Signal that data is available
-                _bufferSemaphore.Release();
+                _audioWriteBuffer.Enqueue(data);
+                _writeBufferSemaphore.Release();
 
                 result.Success = true;
                 return result;
             }
+            catch (ObjectDisposedException)
+            {
+                result.Code = "SendAudioData:Disposed";
+                result.Message = "Semaphore was disposed.";
+                return result;
+            }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error buffering audio data: {ex.Message}");
-                result.Code = "SendAudioData:3";
-                result.Message = "Failed to buffer audio data: " + ex.Message;
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error queueing audio data: {ex.Message}");
+                result.Code = "SendAudioData:QueueError";
+                result.Message = "Failed to queue audio data: " + ex.Message;
                 return result;
             }
         }
 
-        private async Task ProcessAudioWriteAsync()
+        private async Task ProcessAudioWriteAsync(CancellationToken cancellationToken)
         {
-            const int maxChunkSize = 16384;
-            const int targetWriteSize = 32000;
-            const double waitFactor = 0.5;
+            const int MaxChunkSize = 4096; // Max bytes per serial write call
+            const int TargetLatencyMs = 40; // Try to send data in chunks covering this duration
+            int bytesPerLatencyPeriod = (_bytesPerSecond * TargetLatencyMs) / 1000;
+
+            var combinedBuffer = new List<byte>();
+            var stopwatch = new Stopwatch();
 
             try
             {
-                List<byte> combinedBuffer = new List<byte>();
-
-                while (_isWritingAudio && !_cts.Token.IsCancellationRequested && !_callAudioCTS.Token.IsCancellationRequested)
+                while (_isWritingAudio && !cancellationToken.IsCancellationRequested)
                 {
-                    await _bufferSemaphore.WaitAsync(_callAudioCTS.Token);
-                    Stopwatch stopwatch = Stopwatch.StartNew();
-                    while (_audioBuffer.TryDequeue(out byte[] dataChunk))
+                    await _writeBufferSemaphore.WaitAsync(cancellationToken);
+                    if (!_isWritingAudio || cancellationToken.IsCancellationRequested) break;
+
+                    stopwatch.Restart();
+                    while (_audioWriteBuffer.TryDequeue(out byte[]? dataChunk) && dataChunk != null)
                     {
                         combinedBuffer.AddRange(dataChunk);
 
-                        if (combinedBuffer.Count > targetWriteSize)
-                        {
-                            break;
-                        }
-
-                        if (stopwatch.ElapsedMilliseconds > 50)
+                        if (combinedBuffer.Count > _bytesPerSecond || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
                         {
                             break;
                         }
                     }
+                    stopwatch.Stop();
 
-                    double combinedBufferDurationMs = (combinedBuffer.Count * 1000.0) / _bytesPerSecond;
-
-                    int totalBytesWritten = 0;
-                    int bytesToWriteTotal = Math.Min(combinedBuffer.Count, targetWriteSize);
-
+                    int totalBytesToWrite = combinedBuffer.Count;
+                    int bytesWritten = 0;
                     stopwatch.Restart();
 
-                    while (combinedBuffer.Count > 0 && totalBytesWritten < bytesToWriteTotal)
+                    while (bytesWritten < totalBytesToWrite && !cancellationToken.IsCancellationRequested)
                     {
-                        int bytesToWrite = Math.Min(maxChunkSize, combinedBuffer.Count);
+                        if (!IsAudioPathActive)
+                        {
+                            await _logger.LogEvent(ModemLogTypeEnum.Error, "Audio Write: Port closed unexpectedly during write.");
+                            combinedBuffer.Clear(); // Discard remaining data
+                            break; // Exit inner write loop
+                        }
 
-                        byte[] writeBuffer = combinedBuffer.GetRange(0, bytesToWrite).ToArray();
-                        combinedBuffer.RemoveRange(0, bytesToWrite);
+                        int currentChunkSize = Math.Min(MaxChunkSize, totalBytesToWrite - bytesWritten);
+                        byte[] writeChunk = combinedBuffer.GetRange(bytesWritten, currentChunkSize).ToArray(); // Consider using Spans if possible later
 
-                        _audioSerialPort.WriteBytes(writeBuffer, 1000);
-                        totalBytesWritten += bytesToWrite;               
-                    }   
-
-                    var timeToWaitForCombinedBuffer = (combinedBufferDurationMs * waitFactor);
-
-                    var currentElapsedTime = stopwatch.ElapsedMilliseconds;
-                    if (currentElapsedTime < timeToWaitForCombinedBuffer)
-                    {
-                        int waitTime = (int)(timeToWaitForCombinedBuffer - currentElapsedTime);
-                        await Task.Delay(waitTime, _callAudioCTS.Token);
+                        try
+                        {
+                            // WriteBytes returns 1 on success, -1 on error/timeout
+                            int writeResult = _audioSerialPort.WriteBytes(writeChunk, 100); // 100ms timeout per chunk write
+                            if (writeResult == 1) // Success
+                            {
+                                bytesWritten += currentChunkSize;
+                            }
+                            else // Error or Timeout
+                            {
+                                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: WriteBytes failed (returned {writeResult}).");
+                                // Optionally break or retry? Breaking is safer.
+                                combinedBuffer.RemoveRange(0, bytesWritten); // Remove successfully written parts if any before error
+                                break;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Exception writing chunk: {ex.Message}");
+                            combinedBuffer.RemoveRange(0, bytesWritten);
+                            break; // Stop writing this batch on other errors
+                        }
                     }
 
-                    // If we still have data in the buffer, signal for another processing cycle
-                    if (combinedBuffer.Count > 0)
+                    if (bytesWritten > 0 && bytesWritten <= combinedBuffer.Count)
                     {
-                        _bufferSemaphore.Release();
+                        combinedBuffer.RemoveRange(0, bytesWritten);
+                    }
+
+                    if (combinedBuffer.Count > 0 && _isWritingAudio)
+                    {
+                        _writeBufferSemaphore.Release();
                     }
                 }
             }
             catch (OperationCanceledException)
             {
-                // Normal cancellation, no need to log
+                // Normal cancellation
+            }
+            catch (ObjectDisposedException)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Audio Write: Semaphore disposed during operation.");
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error in audio write process: {ex.Message}");
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Unhandled loop exception: {ex.Message}");
+            }
+            finally
+            {
+                combinedBuffer.Clear(); // Ensure buffer is cleared on exit
             }
         }
 
-        public async Task<bool> SetAudioVolume(int volume)
+        public async Task<bool> SetAudioVolumeAsync(int volume)
         {
             if (volume < 0 || volume > 100)
             {
@@ -419,7 +485,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 // Convert 0-100 range to modem's volume range (usually 0-5)
                 int modemVolume = (volume * 5) / 100;
-                return (await _commandProcessor.SendCommand($"AT+CLVL={modemVolume}")).success;
+                var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CLVL={modemVolume}");
+                return success;
             }
             catch (Exception ex)
             {
@@ -428,51 +495,61 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
-        public async Task<bool> SetModuleBitRate(int audioSampleRate)
+        public async Task<bool> SetAudioSampleRateAsync(int sampleRate)
         {
-            if (audioSampleRate != 8000 && audioSampleRate != 16000)
+            if (sampleRate != 8000 && sampleRate != 16000)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Unsupported sample rate: {sampleRate}. Only 8000 or 16000 Hz supported.");
                 return false;
+            }
 
-            _settings.AudioSampleRate = audioSampleRate;
-
-            string sampleRateParam = AudioSampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
-            if (!(await _commandProcessor.SendCommand($"AT+CPCMFRM={sampleRateParam}")).success)
+            if (_isReadingAudio || _isWritingAudio)
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot change sample rate while audio is active.");
                 return false;
+            }
 
-            return true;
+            if (sampleRate == AudioSampleRate) return true;
+
+            string sampleRateParam = sampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
+            var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CPCMFRM={sampleRateParam}");
+
+            if (success)
+            {
+                AudioSampleRate = sampleRate;
+                _bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
+            }
+            else
+            {
+                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Failed to set audio sample rate to {sampleRate} Hz.");
+            }
+
+            return success;
         }
 
         public void Dispose()
         {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
             if (!_disposed)
             {
-                _disposed = true;
-
-                StopAudioProcessing().GetAwaiter().GetResult();
-
-                _cts.Cancel();
-                _bufferSemaphore.Dispose();
-
-                try
+                if (disposing)
                 {
-                    CloseAudioPort();
-                }
-                catch
-                {
-                    // ignore
-                }
+                    // Signal instance cancellation
+                    _instanceCts.Cancel();
 
-                try
-                {
-                    _cts.Dispose();
-                }
-                catch (ObjectDisposedException) { /* ignore */ }               
-                try
-                {
-                    _callAudioCTS?.Dispose();
-                }
-                catch (ObjectDisposedException) { /* ignore */ }
+                    // Stop any active processing (this handles task cancellation and port closing)
+                    StopAudioProcessingAsync().GetAwaiter().GetResult();
 
+                    // Dispose Semaphore and CTS
+                    _writeBufferSemaphore.Dispose();
+                    _instanceCts.Dispose();
+                    _callAudioCts?.Dispose(); // Dispose call-specific CTS if it exists
+                }
                 _disposed = true;
             }
         }
