@@ -15,7 +15,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
     public class Simcom7600AudioProcessor : IAudioProcessor
     {
         private readonly SerialPortInternal _audioSerialPort;
-        private readonly ModemLogger _logger;
+        private IModemLogger? _modemLogger;
         private readonly ICommandProcessor _commandProcessor;
         private readonly ModemSettings _settings;
         private readonly ILogger _systemLogger;
@@ -32,7 +32,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private readonly SemaphoreSlim _writeBufferSemaphore = new SemaphoreSlim(0);
         private Task? _audioWriteTask;
         private bool _isWritingAudio;
-        private int _bytesPerSecond;
 
         private CancellationTokenSource? _callAudioCts;
         
@@ -47,13 +46,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
 
         public Simcom7600AudioProcessor(
-            ModemLogger modemLogger,
+            IModemLogger? modemLogger,
             ICommandProcessor commandProcessor,
             ModemSettings settings,
             ILogger systemLogger
         )
         {
-            _logger = modemLogger;
+            _modemLogger = modemLogger;
             _systemLogger = systemLogger;
 
             _commandProcessor = commandProcessor;
@@ -65,8 +64,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             AudioSampleRate = settings.AudioSampleRate;
             AudioBitsPerSample = settings.AudioBitsPerSample;
             AudioChannels = settings.AudioChannels;
+        }
 
-            _bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
+        public void SetModemLogger(IModemLogger modemLogger)
+        {
+            _modemLogger = modemLogger;
         }
 
         public async Task<bool> OpenAudioPortAsync()
@@ -81,13 +83,13 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 else
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Failed to open audio port (native error).");
+                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to open audio port (native error).");
                     return false;
                 }
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error opening audio port: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error opening audio port: {ex.Message}");
                 return false;
             }            
         }
@@ -102,7 +104,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogEvent(ModemLogTypeEnum.Error, $"Error closing audio port: {ex.Message}").FireAndForget(_systemLogger);
+                    _modemLogger.LogEvent(ModemLogTypeEnum.Error, $"Error closing audio port: {ex.Message}").FireAndForget(_systemLogger);
                 }
             }
         }
@@ -113,7 +115,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             if (!await ConfigureAudioParameters())
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to configure audio parameters");
+                await LogEvent(ModemLogTypeEnum.Error, "Failed to configure audio parameters");
                 return false;
             }
 
@@ -137,15 +139,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var (success, _) = await _commandProcessor.ExecuteTransactionAsync(transaction);
                 if (!success)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Audio parameter configuration transaction failed.");
-                    return false;
+                    await LogEvent(ModemLogTypeEnum.Error, "Audio parameter configuration transaction failed.");
+                    //return false;
                 }
 
                 return true;
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error configuring audio parameters: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error configuring audio parameters: {ex.Message}");
                 return false;
             }
         }
@@ -157,7 +159,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var (success, _) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
                 if (!success)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=1");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=1");
                     return false;
                 }
 
@@ -165,7 +167,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Exception enabling PCM stream: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Exception enabling PCM stream: {ex.Message}");
                 return false;
             }
 
@@ -184,15 +186,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var (success, _) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=0");
                 if (!success)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=0");
+                    await LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=0");
                 }
 
-                await _logger.LogEvent(ModemLogTypeEnum.Information, "Audio disabled");
+                await LogEvent(ModemLogTypeEnum.Information, "Audio disabled");
                 return true;
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error disabling audio: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error disabling audio: {ex.Message}");
                 return false;
             }
         }
@@ -201,25 +203,25 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             if (_isReadingAudio || _isWritingAudio)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Audio processing already started. Stopping previous instance first.");
+                await LogEvent(ModemLogTypeEnum.Warning, "Audio processing already started. Stopping previous instance first.");
                 await StopAudioProcessingAsync();
             }
 
             if (!_isAudioConfigured)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Audio not initialized/configured.");
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Audio not initialized/configured.");
                 return false;
             }
 
             if (!await OpenAudioPortAsync())
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to open audio port.");
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to open audio port.");
                 return false;
             }
 
             if (!await EnablePcmStreamAsync())
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream.");
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream.");
                 CloseAudioPort();
                 return false;
             }
@@ -261,12 +263,12 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 catch (TimeoutException)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Warning, "Timeout waiting for audio tasks to stop.");
+                    await LogEvent(ModemLogTypeEnum.Warning, "Timeout waiting for audio tasks to stop.");
                 }
                 catch (OperationCanceledException) { /* ignore */ }
                 catch (Exception ex)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Exception waiting for audio tasks: {ex.Message}");
+                    await LogEvent(ModemLogTypeEnum.Error, $"Exception waiting for audio tasks: {ex.Message}");
                 }
             }
 
@@ -313,7 +315,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     }
                     catch (Exception ex)
                     {
-                        await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Exception: {ex.GetType().Name} - {ex.Message}");
+                        await LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Exception: {ex.GetType().Name} - {ex.Message}");
                         await Task.Delay(500, cancellationToken);
                         continue;
                     }
@@ -329,7 +331,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 }
                 catch (Exception ex)
                 {
-                    await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Unhandled loop exception: {ex.Message}");
+                    await LogEvent(ModemLogTypeEnum.Error, $"Audio Read: Unhandled loop exception: {ex.Message}");
                     await Task.Delay(100, cancellationToken); // Delay before retry
                 }
             }
@@ -369,7 +371,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error queueing audio data: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error queueing audio data: {ex.Message}");
                 result.Code = "SendAudioData:QueueError";
                 result.Message = "Failed to queue audio data: " + ex.Message;
                 return result;
@@ -378,9 +380,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         private async Task ProcessAudioWriteAsync(CancellationToken cancellationToken)
         {
-            const int MaxChunkSize = 4096; // Max bytes per serial write call
+            const int MaxChunkSize = 16384; // Max bytes per serial write call
             const int TargetLatencyMs = 40; // Try to send data in chunks covering this duration
-            int bytesPerLatencyPeriod = (_bytesPerSecond * TargetLatencyMs) / 1000;
+            int bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
+            int bytesPerLatencyPeriod = (bytesPerSecond * TargetLatencyMs) / 1000;
 
             var combinedBuffer = new List<byte>();
             var stopwatch = new Stopwatch();
@@ -397,7 +400,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     {
                         combinedBuffer.AddRange(dataChunk);
 
-                        if (combinedBuffer.Count > _bytesPerSecond || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
+                        if (combinedBuffer.Count > bytesPerSecond || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
                         {
                             break;
                         }
@@ -412,7 +415,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     {
                         if (!IsAudioPathActive)
                         {
-                            await _logger.LogEvent(ModemLogTypeEnum.Error, "Audio Write: Port closed unexpectedly during write.");
+                            await LogEvent(ModemLogTypeEnum.Error, "Audio Write: Port closed unexpectedly during write.");
                             combinedBuffer.Clear(); // Discard remaining data
                             break; // Exit inner write loop
                         }
@@ -430,7 +433,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             }
                             else // Error or Timeout
                             {
-                                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: WriteBytes failed (returned {writeResult}).");
+                                await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: WriteBytes failed (returned {writeResult}).");
                                 // Optionally break or retry? Breaking is safer.
                                 combinedBuffer.RemoveRange(0, bytesWritten); // Remove successfully written parts if any before error
                                 break;
@@ -438,7 +441,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                         }
                         catch (Exception ex)
                         {
-                            await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Exception writing chunk: {ex.Message}");
+                            await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Exception writing chunk: {ex.Message}");
                             combinedBuffer.RemoveRange(0, bytesWritten);
                             break; // Stop writing this batch on other errors
                         }
@@ -461,11 +464,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
             catch (ObjectDisposedException)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Warning, "Audio Write: Semaphore disposed during operation.");
+                await LogEvent(ModemLogTypeEnum.Warning, "Audio Write: Semaphore disposed during operation.");
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Unhandled loop exception: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Unhandled loop exception: {ex.Message}");
             }
             finally
             {
@@ -477,7 +480,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             if (volume < 0 || volume > 100)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Warning, $"Invalid volume level: {volume}");
+                await LogEvent(ModemLogTypeEnum.Warning, $"Invalid volume level: {volume}");
                 return false;
             }
 
@@ -490,7 +493,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
             catch (Exception ex)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Error setting audio volume: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error setting audio volume: {ex.Message}");
                 return false;
             }
         }
@@ -499,13 +502,19 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             if (sampleRate != 8000 && sampleRate != 16000)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Unsupported sample rate: {sampleRate}. Only 8000 or 16000 Hz supported.");
+                await LogEvent(ModemLogTypeEnum.Error, $"Unsupported sample rate: {sampleRate}. Only 8000 or 16000 Hz supported.");
+                return false;
+            }
+
+            if (sampleRate == 8000 && AudioSampleRate == 16000)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot change sample rate from 16k to 8k.");
                 return false;
             }
 
             if (_isReadingAudio || _isWritingAudio)
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, "Cannot change sample rate while audio is active.");
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot change sample rate while audio is active.");
                 return false;
             }
 
@@ -517,14 +526,34 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             if (success)
             {
                 AudioSampleRate = sampleRate;
-                _bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
             }
             else
             {
-                await _logger.LogEvent(ModemLogTypeEnum.Error, $"Failed to set audio sample rate to {sampleRate} Hz.");
+                await LogEvent(ModemLogTypeEnum.Error, $"Failed to set audio sample rate to {sampleRate} Hz.");
             }
 
             return success;
+        }
+
+        private async Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? command = null, bool isUserGenerated = false)
+        {
+            // No logging if command requests it or no command
+            if (command?.DisableLogging ?? false) return;
+
+            if (_modemLogger != null)
+            {
+                await _modemLogger.LogEvent(type, message, command, isUserGenerated);
+            }
+            else
+            {
+                var logLevel = type switch
+                {
+                    ModemLogTypeEnum.Error => LogLevel.Error,
+                    ModemLogTypeEnum.Warning => LogLevel.Warning,
+                    _ => LogLevel.Information,
+                };
+                _systemLogger.Log(logLevel, $"[{_settings?.ParentPort ?? "N/A"}] {message}");
+            }
         }
 
         public void Dispose()

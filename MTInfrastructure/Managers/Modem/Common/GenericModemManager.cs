@@ -261,7 +261,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
-        public void SetModemLogger(IModemLogger modemLogger)
+        public virtual void SetModemLogger(IModemLogger modemLogger)
         {
             _modemLogger = modemLogger;
             _commandProcessor.SetModemLogger(modemLogger);

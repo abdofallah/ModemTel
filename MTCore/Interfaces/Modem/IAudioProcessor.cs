@@ -14,6 +14,7 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<AudioDataEventArgs>? OnAudioDataReceived; // Data FROM modem TO application
 
         Task<bool> InitializeAudioAsync();
+        void SetModemLogger(IModemLogger modemLogger);
         Task<bool> StartAudioProcessingAsync(); // Start OS/Hardware capture/playback paths
         Task<bool> StopAudioProcessingAsync();    // Stop OS/Hardware capture/playback paths
         Task<FunctionReturnResult> SendAudioDataAsync(byte[] data); // Data FROM application TO modem

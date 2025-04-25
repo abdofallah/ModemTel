@@ -39,6 +39,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         }
 
         // Implement Abstract Methods
+        public override void SetModemLogger(IModemLogger modemLogger)
+        {
+            base.SetModemLogger(modemLogger);
+            _simcomAudioProcessor.SetModemLogger(modemLogger);
+        }
 
         protected override Task<bool> InitializeAudioHardwareAsync()
         {
