@@ -512,8 +512,19 @@ namespace MTInfrastructure.Managers.ModemPorts
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                FindModemModulesWindows.Initialize();
-                return FindModemModulesWindows.FindModules();
+                return new List<DetectedModemHardwareInfo>()
+                {
+                    new DetectedModemHardwareInfo()
+                    {
+                        AtPort = "COM43",
+                        AudioPort = "COM41",
+                        ModemType = ModemTypeEnum.Simcom7600,
+                        ParentIdentifier = "SJIHUIAFUHIAFUIASFUIASUFI"
+                    }
+                };
+                //FindModemModulesWindows.Initialize();
+                // MEMORY LEAK WARNING
+                //return FindModemModulesWindows.FindModules();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {

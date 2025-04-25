@@ -381,6 +381,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private async Task ProcessAudioWriteAsync(CancellationToken cancellationToken)
         {
             const int MaxChunkSize = 16384; // Max bytes per serial write call
+            // 4096 makes the audio sound way cracked, maybe try 8096 but 16384 is very smooth for now with enough buffer to stop fast
             const int TargetLatencyMs = 40; // Try to send data in chunks covering this duration
             int bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
             int bytesPerLatencyPeriod = (bytesPerSecond * TargetLatencyMs) / 1000;
