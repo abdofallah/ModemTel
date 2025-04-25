@@ -1,6 +1,7 @@
 ﻿using MTCore.Entities.ModemPorts;
 using Microsoft.Extensions.Logging;
 using MTInfrastructure.Managers.Modem.Simcom7600;
+using MTCore.Interfaces.Modem;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -24,6 +25,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         {
             if (_taskRunner != null && !_taskRunner.IsCompleted)
             {
+                _logger.LogWarning("Modem scanning task is already running.");
                 return;
             }
 
@@ -39,17 +41,18 @@ namespace MTInfrastructure.Managers.ModemPorts
 
                     try
                     {
-                        await Task.Delay(500, token);
+                        await Task.Delay(TimeSpan.FromSeconds(1), token);
                     }
                     catch (TaskCanceledException)
                     {
                         break;
                     }
                 }
+                _logger.LogInformation("Modem scanning task stopped.");
             }, token);
         }
 
-        private async Task ScanModemsCycle(CancellationToken cancellationToken) // Pass token for internal waits
+        private async Task ScanModemsCycle(CancellationToken cancellationToken) 
         {
             if (_isScanningModems)
             {
@@ -60,7 +63,7 @@ namespace MTInfrastructure.Managers.ModemPorts
 
             try
             {
-                await _modemPortsService.ScanForModems(cancellationToken);
+                await _modemPortsService.ScanForModemsAsync(cancellationToken);
             }
             catch (OperationCanceledException) { /* Ignore */ }
             catch (Exception ex)
@@ -78,21 +81,31 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
-        public (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager) GetModemByIMEI(string imei)
+        public (ModemPortInfo? modemInfo, IModemManager? modemManager) GetModemByIMEI(string imei)
         {
-            if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo) && _modemPortsService.DetectedModemsManagers.TryGetValue(imei, out var modemManager))
+            if (string.IsNullOrEmpty(imei)) return (null, null);
+
+            if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo) &&
+                _modemPortsService.DetectedModemManagers.TryGetValue(imei, out var modemManager))
+            {
                 return (modemInfo, modemManager);
+            }
             return (null, null);
         }
 
-        public Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager)> GetAllModems()
+        public Dictionary<string, (ModemPortInfo? modemInfo, IModemManager? modemManager)> GetAllModems()
         {
-            var result = new Dictionary<string, (ModemPortInfo? modemInfo, Simcom7600ModemManager? modemManager)>();
+            var result = new Dictionary<string, (ModemPortInfo? modemInfo, IModemManager? modemManager)>();
 
-            foreach (var modem in _modemPortsService.DetectedModems)
+            var modemKeys = _modemPortsService.DetectedModems.Keys.ToList();
+
+            foreach (var imei in modemKeys)
             {
-                if (_modemPortsService.DetectedModemsManagers.TryGetValue(modem.Key, out var modemManager))
-                    result.Add(modem.Key, (modem.Value, modemManager));
+                if (_modemPortsService.DetectedModems.TryGetValue(imei, out var modemInfo) &&
+                    _modemPortsService.DetectedModemManagers.TryGetValue(imei, out var modemManager))
+                {
+                    result.Add(imei, (modemInfo, modemManager));
+                }
             }
             return result;
         }
@@ -106,7 +119,10 @@ namespace MTInfrastructure.Managers.ModemPorts
 
             try
             {
-                _cancellationTokenSource.Cancel();
+                if (!_cancellationTokenSource.IsCancellationRequested)
+                {
+                    _cancellationTokenSource.Cancel();
+                }
 
                 await _taskRunner.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             }
@@ -121,6 +137,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 _taskRunner = null;
                 _cancellationTokenSource?.Dispose();
                 _cancellationTokenSource = null;
+                _isScanningModems = false;
             }
         }
     }

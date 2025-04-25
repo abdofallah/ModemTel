@@ -1,15 +1,19 @@
 ﻿using MTCore.Entities.ModemPorts;
+using MTCore.Interfaces.Modem;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
 using MTCore.Entities.Modem;
 using MTCore.Entities.Modem.Log;
 using System.Collections.Concurrent;
-using MTInfrastructure.Helpers.FindSimcomModules;
-using System.Text.Json;
+using MTInfrastructure.Helpers.FindModemModules;
+using MTCore.Entities.Enums;
 using MTInfrastructure.Managers.Modem.Simcom7600;
+using MTInfrastructure.Managers.Modem.Common;
+using MTCore.Entities.Modem.Manager;
+using MTCore.Entities.Modem.Events;
+using MTInfrastructure.Managers.Modem;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -19,15 +23,18 @@ namespace MTInfrastructure.Managers.ModemPorts
         private readonly ModemRepository _modemRepository;
         private readonly ModemLogsRepository _modemLogsRepository;
 
-        private PhoneNumberManager _phoneNumberManager;
-        private CallManager _callManager;
-        private MessageManager _messageManager;
+        private PhoneNumberManager? _phoneNumberManager;
+        private CallManager? _callManager;
+        private MessageManager? _messageManager;
 
-        private Dictionary<string, ModemPortInfo> _detectedModems;
-        private Dictionary<string, Simcom7600ModemManager> _detectedModemsManagers;
+        private readonly ConcurrentDictionary<string, ModemPortInfo> _detectedModemsInfo;
+        private readonly ConcurrentDictionary<string, IModemManager> _detectedModemManagers;
 
-        private readonly ConcurrentDictionary<string, DateTime> _newlyDetectedPortsWaitingInitialization;
+        private readonly ConcurrentDictionary<string, DateTime> _newlyDetectedHardwareWaitingInitialization;
         private const int InitializationDelaySeconds = 15;
+
+        private readonly ConcurrentDictionary<string, bool> _hardwareCurrentlyInitializing;
+
 
         public ModemPortsService(
             ILogger<ModemPortsService> logger,
@@ -39,21 +46,16 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
 
-            _detectedModems = new Dictionary<string, ModemPortInfo>();
-            _detectedModemsManagers = new Dictionary<string, Simcom7600ModemManager>();
+            _detectedModemsInfo = new ConcurrentDictionary<string, ModemPortInfo>();
+            _detectedModemManagers = new ConcurrentDictionary<string, IModemManager>();
+            _newlyDetectedHardwareWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
+            _hardwareCurrentlyInitializing = new ConcurrentDictionary<string, bool>();
 
-            _newlyDetectedPortsWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
-
-            // set offline status all modems when app launch
-            var getAllDatabaseModems = _modemRepository.GetModems().GetAwaiter().GetResult();
-            foreach (var modem in getAllDatabaseModems)
-            {
-                UpdateModemStatus(modem.IMEI, isConnected: false, isReady: false).GetAwaiter().GetResult();
-            }
+            SetAllModemsOfflineOnStartupAsync().GetAwaiter().GetResult();
         }
 
-        public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModems;
-        public IReadOnlyDictionary<string, Simcom7600ModemManager> DetectedModemsManagers => _detectedModemsManagers;
+        public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModemsInfo;
+        public IReadOnlyDictionary<string, IModemManager> DetectedModemManagers => _detectedModemManagers;
 
         public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager)
         {
@@ -62,310 +64,456 @@ namespace MTInfrastructure.Managers.ModemPorts
             _messageManager = messageManager;
         }
 
-        public async Task ScanForModems(CancellationToken cancellationToken)
+        private async Task SetAllModemsOfflineOnStartupAsync()
         {
             try
             {
-                var simcomPorts = FindSimcomPorts();
-                var currentPhysicalPorts = simcomPorts.Select(p => (p.parentPort + p.ATPort)).ToHashSet();
-
-                var currentDetectedList = new Dictionary<string, ModemPortInfo>();
-                var currentDetectedListManagers = new Dictionary<string, Simcom7600ModemManager>();
-
-                var portsToRemoveFromWaiting = _newlyDetectedPortsWaitingInitialization.Keys
-                    .Where(waitingPort => !currentPhysicalPorts.Contains(waitingPort))
-                    .ToList();
-
-                foreach (var portToRemove in portsToRemoveFromWaiting)
+                var allDbModems = await _modemRepository.GetModems();
+                foreach (var modem in allDbModems)
                 {
-                    _newlyDetectedPortsWaitingInitialization.TryRemove(portToRemove, out _);
+                    await UpdateModemStatusInDbAsync(modem.IMEI, isConnected: false, isReady: false);
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error setting modems offline on startup.");
+            }
+        }
 
-                foreach (var modemPorts in simcomPorts)
+        public async Task ScanForModemsAsync(CancellationToken cancellationToken)
+        {
+            List<DetectedModemHardwareInfo> currentHardwareList;
+            try
+            {
+                currentHardwareList = FindConnectedModemHardware();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error detecting modem hardware.");
+                return;
+            }
+
+            var currentHardwareIds = currentHardwareList.Select(h => h.ParentIdentifier).ToHashSet();
+            var currentlyManagedImeis = _detectedModemManagers.Keys.ToList();
+
+            // Handle Disconnections
+            foreach (var imei in currentlyManagedImeis)
+            {
+                if (_detectedModemsInfo.TryGetValue(imei, out var modemInfo))
                 {
-                    var existingModem = _detectedModems.Values
-                        .FirstOrDefault(m => (m.ParentPort == modemPorts.parentPort && m.ATPort == modemPorts.ATPort));
-
-                    if (existingModem != null)
+                    // If the hardware identifier associated with this IMEI is no longer found...
+                    if (!currentHardwareIds.Contains(modemInfo.ParentIdentifier))
                     {
-                        var existingModemManager = _detectedModemsManagers[existingModem.IMEI];
-                        if (existingModemManager.State == ModemStateEnum.Ready)
+                        _logger.LogInformation($"Hardware ({modemInfo.ParentIdentifier}) for modem IMEI {imei} disconnected.");
+                        if (_detectedModemManagers.TryRemove(imei, out var modemManager))
                         {
-                            var previousImei = existingModem.IMEI;
-                            await existingModemManager.UpdateModemInformation();
+                            await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem hardware disconnected.");
+                            modemManager.Dispose(); // Dispose the manager resources
+                        }
+                        _detectedModemsInfo.TryRemove(imei, out _); // Remove from info dict
+                        await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false); // Mark offline in DB
+                    }
+                }
+                else
+                {
+                    // Inconsistency: Manager exists but info doesn't. Remove manager.
+                    if (_detectedModemManagers.TryRemove(imei, out var modemManager))
+                    {
+                        _logger.LogWarning($"Removed modem manager for IMEI {imei} due to missing info entry.");
+                        modemManager.Dispose();
+                    }
+                }
+            }
 
-                            if (existingModemManager.IMEI != previousImei)
-                            {
-                                await existingModemManager.LogEvent(ModemLogTypeEnum.Warning, $"IMEI change detected for modem at port {modemPorts.parentPort} with at port {modemPorts.ATPort}. Restarting modem manager.");
-                                await existingModemManager.Restart();
-                                continue;
-                            }
+            // Process Currently Connected Hardware
+            foreach (var hardwareInfo in currentHardwareList)
+            {
+                if (cancellationToken.IsCancellationRequested) break;
 
-                            currentDetectedList.TryAdd(existingModem.IMEI, existingModem);
-                            currentDetectedListManagers.TryAdd(existingModem.IMEI, existingModemManager);
+                // Check if this hardware is already managed (based on ParentIdentifier)
+                var existingEntry = _detectedModemsInfo.FirstOrDefault(kvp => kvp.Value.ParentIdentifier == hardwareInfo.ParentIdentifier);
+                bool alreadyManaged = !existingEntry.Equals(default(KeyValuePair<string, ModemPortInfo>));
+
+                if (alreadyManaged)
+                {
+                    // Hardware still connected, check if manager is running and healthy
+                    string existingImei = existingEntry.Key;
+                    if (_detectedModemManagers.TryGetValue(existingImei, out var existingManager))
+                    {
+                        // Optional: Add a health check? e.g., send basic AT command
+                        // If manager becomes unresponsive, dispose and re-initialize? (More complex)
+                        // For now, assume if it exists, it's okay unless Initialize failed previously.
+                        // Update ports info if changed (less likely but possible)
+                        if (existingEntry.Value.ATPort != hardwareInfo.AtPort || existingEntry.Value.AudioPort != hardwareInfo.AudioPort)
+                        {
+                            _logger.LogWarning($"Port change detected for already managed modem {existingImei}. Reinitialization might be needed.");
+                            // TODO: Handle port changes if required, might need restart/reinit logic
+                            existingEntry.Value.ATPort = hardwareInfo.AtPort;
+                            existingEntry.Value.AudioPort = hardwareInfo.AudioPort; // Update info
                         }
                     }
                     else
                     {
-                        if (_newlyDetectedPortsWaitingInitialization.TryGetValue((modemPorts.parentPort + modemPorts.ATPort), out var firstSeenTime))
+                        // Inconsistency: Info exists but manager doesn't. Attempt re-initialization.
+                        _logger.LogWarning($"Manager missing for already known hardware {hardwareInfo.ParentIdentifier} (IMEI {existingImei}). Will attempt re-initialization.");
+                        _detectedModemsInfo.TryRemove(existingImei, out _); // Remove stale info
+                        // Let it fall through to the initialization logic below
+                        alreadyManaged = false;
+                    }
+                }
+
+                // Handle New Hardware / Re-initialization
+                if (!alreadyManaged)
+                {
+                    // Check if we are already trying to initialize this specific hardware
+                    if (_hardwareCurrentlyInitializing.ContainsKey(hardwareInfo.ParentIdentifier))
+                    {
+                        continue; // Skip if initialization is already in progress
+                    }
+
+                    // Check if it's newly detected and needs to wait
+                    if (_newlyDetectedHardwareWaitingInitialization.TryGetValue(hardwareInfo.ParentIdentifier, out var firstSeenTime))
+                    {
+                        if (DateTime.UtcNow >= firstSeenTime.AddSeconds(InitializationDelaySeconds))
                         {
-                            if (DateTime.UtcNow >= firstSeenTime.AddSeconds(InitializationDelaySeconds))
+                            if (_newlyDetectedHardwareWaitingInitialization.TryRemove(hardwareInfo.ParentIdentifier, out _))
                             {
-                                if (_newlyDetectedPortsWaitingInitialization.TryRemove((modemPorts.parentPort + modemPorts.ATPort), out _))
+                                if (_hardwareCurrentlyInitializing.TryAdd(hardwareInfo.ParentIdentifier, true))
                                 {
-                                    var (modemInfo, modemManager) = await InitializeModem(modemPorts);
-                                    if (modemInfo != null)
+                                    try
                                     {
-                                        Stopwatch stopwatch = Stopwatch.StartNew();
-                                        bool imeiReceived = false;
-                                        while (stopwatch.ElapsedMilliseconds < 5000)
-                                        {
-                                            if (!string.IsNullOrWhiteSpace(modemManager.IMEI))
-                                            {
-                                                imeiReceived = true;
-                                                break;
-                                            }
-                                            await Task.Delay(100, cancellationToken);
-                                            if (cancellationToken.IsCancellationRequested) break;
-                                        }
-                                        stopwatch.Stop();
-
-                                        if (!imeiReceived || string.IsNullOrWhiteSpace(modemManager.IMEI))
-                                        {
-                                            modemManager.Dispose();
-                                            await modemManager.LogEvent(ModemLogTypeEnum.Error, $"Modem initialized but IMEI detection timed out at port {modemPorts.parentPort}");
-                                            continue;
-                                        }
-
-                                        modemInfo.IMEI = modemManager.IMEI;
-
-                                        var modemWithImeiInDatabase = await _modemRepository.GetModemByIMEI(modemInfo.IMEI);
-                                        if (modemWithImeiInDatabase == null)
-                                        {
-                                            // Removed logging
-                                            await _modemRepository.InsertModem(new ModemData()
-                                            {
-                                                IMEI = modemInfo.IMEI,
-                                                FriendlyName = "",
-                                                IsEnabled = false,
-                                                IsReady = false,
-                                                IsConnected = true,
-                                                LastSeenReady = DateTime.UtcNow
-                                            });
-                                        }
-                                        else
-                                        {
-                                            await UpdateModemStatus(modemInfo.IMEI, isConnected: true, isReady: false);
-                                        }
-
-                                        // todo make sure both added
-                                        currentDetectedList.TryAdd(modemInfo.IMEI, modemInfo);
-                                        currentDetectedListManagers.TryAdd(modemInfo.IMEI, modemManager);
-
-                                        RegisterModemEvents(modemInfo, modemManager);
-
-                                        await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initalized and ready!");
+                                        await InitializeNewModemAsync(hardwareInfo, cancellationToken);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        _logger.LogError(ex, $"Critical error during initialization of hardware {hardwareInfo.ParentIdentifier}.");
+                                        // Log potential DB entry? Maybe mark as failed?
+                                    }
+                                    finally
+                                    {
+                                        _hardwareCurrentlyInitializing.TryRemove(hardwareInfo.ParentIdentifier, out _);
                                     }
                                 }
                             }
                         }
-                        else
-                        {
-                            _newlyDetectedPortsWaitingInitialization.TryAdd((modemPorts.parentPort + modemPorts.ATPort), DateTime.UtcNow);
-                        }
-                    }
-                }
-
-                var disconnectedInitializedModems = _detectedModems
-                    .Where(kvp => !currentDetectedList.ContainsKey(kvp.Key))
-                    .ToList();
-
-                foreach (var kvp in disconnectedInitializedModems)
-                {
-                    if (!_newlyDetectedPortsWaitingInitialization.ContainsKey(kvp.Value.ParentPort) &&
-                        !currentPhysicalPorts.Contains((kvp.Value.ParentPort + kvp.Value.ATPort)))
-                    {
-                        var modemManager = _detectedModemsManagers[kvp.Key];
-                        modemManager.Dispose();
-
-                        // should this call be after dispose?
-                        await modemManager.LogEvent(ModemLogTypeEnum.Information, $"Modem disconnected.");
-                    }
-                }
-
-                var allDbModems = await _modemRepository.GetModems();
-                foreach (var dbModem in allDbModems)
-                {
-                    bool isConnected = false;
-                    bool isReady = false;
-                    string? parentPort = null;
-                    string? atPort = null;
-
-                    if (currentDetectedList.TryGetValue(dbModem.IMEI, out var activeModemInfo) && currentDetectedListManagers.TryGetValue(dbModem.IMEI, out var activeModemManager))
-                    {
-                        isConnected = true;
-                        isReady = activeModemManager.State == ModemStateEnum.Ready;
-                        parentPort = activeModemInfo.ParentPort;
-                        atPort = activeModemInfo.ATPort;
+                        // Else Still waiting for delay so we skip it
                     }
                     else
                     {
-                        var previousState = _detectedModems.TryGetValue(dbModem.IMEI, out var prevInfo) ? prevInfo : null;
-                        if (previousState != null && currentPhysicalPorts.Contains((previousState.ParentPort + previousState.ATPort)))
-                        {
-                            isConnected = true;
-                            isReady = false;
-                            parentPort = previousState.ParentPort;
-                            atPort = previousState.ATPort;
-                        }
-                        else
-                        {
-                            isConnected = false;
-                            isReady = false;
-                        }
+                        // First time seeing this hardware, add to waiting dictionary
+                        _newlyDetectedHardwareWaitingInitialization.TryAdd(hardwareInfo.ParentIdentifier, DateTime.UtcNow);
+                        _logger.LogInformation($"New hardware detected ({hardwareInfo.ParentIdentifier}, Type: {hardwareInfo.ModemType}). Waiting {InitializationDelaySeconds}s before initialization.");
                     }
-
-                    string? associatedPort = (parentPort + atPort);
-                    if (associatedPort == null)
-                    {
-                        if (_detectedModems.TryGetValue(dbModem.IMEI, out var oldInfo))
-                        {
-                            associatedPort = oldInfo.ParentPort + oldInfo.ATPort;
-                        }
-                    }
-
-                    if (associatedPort != null && currentPhysicalPorts.Contains(associatedPort))
-                    {
-                        isConnected = true;
-                    }
-                    else if (!string.IsNullOrEmpty(associatedPort) && _newlyDetectedPortsWaitingInitialization.ContainsKey(associatedPort))
-                    {
-                        isConnected = true;
-                    }
-
-
-                    await UpdateModemStatus(dbModem.IMEI, isConnected, isReady);
                 }
-
-                _detectedModems = currentDetectedList;
-                _detectedModemsManagers = currentDetectedListManagers;
-
             }
-            catch (OperationCanceledException) { /* Ignore */ }
-            catch (Exception ex)
+
+            // Clean up Waiting List
+            var waitingKeys = _newlyDetectedHardwareWaitingInitialization.Keys.ToList();
+            foreach (var waitingKey in waitingKeys)
             {
-                _logger.LogError(ex, "Error scanning for modems");
+                if (!currentHardwareIds.Contains(waitingKey))
+                {
+                    _newlyDetectedHardwareWaitingInitialization.TryRemove(waitingKey, out _);
+                }
             }
+
+            // Update Status for All DB Modems
+            await UpdateAllDatabaseModemStatusesAsync();
         }
 
-        private async Task UpdateModemStatus(string imei, bool isConnected, bool isReady)
+        private async Task InitializeNewModemAsync(DetectedModemHardwareInfo hardwareInfo, CancellationToken cancellationToken)
         {
-            try
-            {
-                if (isConnected)
-                {
-                    await _modemRepository.UpdateModemStatusConnected(imei);
-                }
-                else
-                {
-                    await _modemRepository.UpdateModemStatusDisconnected(imei);
-                }
-
-                if (isReady)
-                {
-                    await _modemRepository.UpdateModemStatusOnline(imei);
-                }
-                else
-                {
-                    await _modemRepository.UpdateModemStatusOffline(imei);
-                }
-
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to update modem status for IMEI {IMEI}", imei);
-            }
-        }
-
-        private async Task<(ModemPortInfo? portModemInfo, Simcom7600ModemManager? portModemManager)> InitializeModem((string parentPort, string AudioPort, string ATPort) ports)
-        {
-            Simcom7600ModemManager modemManager = new Simcom7600ModemManager(_logger, _modemLogsRepository, ports.parentPort, ports.ATPort, ports.AudioPort);
+            IModemManager? modemManager = null;
+            ModemLogger? modemLogger = null;
 
             try
             {
-                var initResult = await modemManager.Initialize();
-                if (initResult)
+                // Create common components
+                var settings = new ModemSettings
                 {
+                    ParentPort = hardwareInfo.ParentIdentifier,
+                    AtPort = hardwareInfo.AtPort,
+                    AudioPort = hardwareInfo.AudioPort // Null for Quectel
+                                                       // Copy other defaults as needed
+                };
+                var commandProcessor = new AtCommandProcessor(_logger, settings);
+
+                // Create Logger stub first (will be fully initialized with IMEI later)
+                // We need a logger instance to pass to the manager constructor.
+                var preliminaryModemLogger = new ModemLogger(_logger, _modemLogsRepository, $"INIT-{hardwareInfo.ParentIdentifier}");
+
+                // Instantiate the correct manager based on type
+                switch (hardwareInfo.ModemType)
+                {
+                    case ModemTypeEnum.Simcom7600:
+                        modemManager = new Simcom7600ModemManager(commandProcessor, preliminaryModemLogger, settings, _logger);
+                        break;
+                    case ModemTypeEnum.QuectelEG25:
+                        //if (hardwareInfo.UacInfo == null)
+                        //{
+                        //    await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, "Cannot initialize Quectel EG25: UAC Info is missing.");
+                        //    commandProcessor.Dispose();
+                        //    return;
+                        //}
+                        //modemManager = new QuectelEG25ModemManager(commandProcessor, preliminaryModemLogger, settings, _logger, hardwareInfo.UacInfo);
+                        //break;
+                    default:
+                        await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, $"Unsupported modem type detected: {hardwareInfo.ModemType}");
+                        commandProcessor.Dispose();
+                        return;
+                }
+
+                // Initialize the modem manager
+                bool initSuccess = await modemManager.InitializeAsync();
+
+                if (initSuccess && !string.IsNullOrEmpty(modemManager.IMEI))
+                {
+                    // Fully initialize logger with correct IMEI now
+                    modemLogger = new ModemLogger(_logger, _modemLogsRepository, modemManager.IMEI);
+                    commandProcessor.SetModemLogger(modemLogger); // Update processor's logger
+
+
+                    // Store modem info and manager instance
                     var modemInfo = new ModemPortInfo
                     {
                         IMEI = modemManager.IMEI,
-                        ParentPort = ports.parentPort,
-                        AudioPort = ports.AudioPort,
-                        ATPort = ports.ATPort
+                        ParentIdentifier = hardwareInfo.ParentIdentifier,
+                        ATPort = hardwareInfo.AtPort,
+                        AudioPort = hardwareInfo.AudioPort, // Will be null for Quectel
+                        ModemType = hardwareInfo.ModemType,
+                        // Add UAC info if needed
                     };
-                    return (modemInfo, modemManager);
+
+                    // Add to dictionaries *before* registering events
+                    _detectedModemsInfo.TryAdd(modemManager.IMEI, modemInfo);
+                    _detectedModemManagers.TryAdd(modemManager.IMEI, modemManager);
+
+                    // Check/Update Database Entry
+                    await CheckAndCreateModemInDbAsync(modemManager.IMEI);
+                    await UpdateModemStatusInDbAsync(modemManager.IMEI, isConnected: true, isReady: modemManager.State == ModemStateEnum.Ready);
+
+                    // Register event handlers
+                    RegisterModemEvents(modemInfo, modemManager);
+
+                    await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem initialization successful and manager started.");
                 }
                 else
                 {
-                    modemManager.Dispose();
-                    return (null, null);
+                    string reason = string.IsNullOrEmpty(modemManager.IMEI) ? "Failed to retrieve IMEI" : "Initialization method returned false";
+                    await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, $"Modem initialization failed: {reason}.");
+                    modemManager?.Dispose(); // Dispose manager if init failed
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Exception during modem initialization for AT port {ATPort}", ports.ATPort);
-                modemManager.Dispose();
-                return (null, null);
+                _logger.LogError(ex, "Critical exception during modem initialization");
+
             }
         }
 
-        private void RegisterModemEvents(ModemPortInfo modemInfo, Simcom7600ModemManager modemManager)
+        private async Task CheckAndCreateModemInDbAsync(string imei)
         {
-            if (modemInfo == null || modemManager == null)
-                return;
-
-            // Incoming call events
-            modemManager.OnIncomingCall += async (sender, args) =>
+            try
             {
-                // Get the phone number associated with this modem
-                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemInfo.IMEI);
-                if (phoneNumber == null)
+                var existingDbModem = await _modemRepository.GetModemByIMEI(imei);
+                if (existingDbModem == null)
                 {
-                    return;
+                    await _modemRepository.InsertModem(new ModemData()
+                    {
+                        IMEI = imei,
+                        FriendlyName = $"Modem {imei}",
+                        IsEnabled = false,
+                        IsReady = false,
+                        IsConnected = true,
+                        LastSeenReady = DateTime.UtcNow
+                    });
                 }
-
-                await _callManager.HandleIncomingCall(modemInfo.IMEI, args.PhoneNumber);
-            };
-
-            // Call answered events
-            modemManager.OnCallAnswered += async (sender, args) =>
+            }
+            catch (Exception ex)
             {
-                await _callManager.HandleCallAnswered(modemInfo.IMEI);
-            };
-
-            // Call ended events
-            modemManager.OnCallEnded += async (sender, args) =>
-            {
-                await _callManager.HandleCallEnded(modemInfo.IMEI);
-            };
-
-            // Call missed events
-            modemManager.OnCallMissed += async (sender, args) =>
-            {
-                await _callManager.HandleCallMissed(modemInfo.IMEI, args.PhoneNumber);
-            };
-
-            // Incoming message events
-            modemManager.OnIncomingMessage += async (sender, args) =>
-            {
-                await _messageManager.HandleIncomingMessage(modemInfo.IMEI, args.PhoneNumber, args.Message);
-            };
+                _logger.LogError(ex, $"Error checking or inserting modem {imei} in database.");
+            }
         }
 
-        private List<(string parentPort, string AudioPort, string ATPort)> FindSimcomPorts()
+        private async Task UpdateAllDatabaseModemStatusesAsync()
+        {
+            try
+            {
+                var allDbModems = await _modemRepository.GetModems();
+                var currentlyManagedImeis = _detectedModemManagers.Keys.ToHashSet();
+
+                foreach (var dbModem in allDbModems)
+                {
+                    bool isConnected = currentlyManagedImeis.Contains(dbModem.IMEI);
+                    bool isReady = false;
+                    if (isConnected && _detectedModemManagers.TryGetValue(dbModem.IMEI, out var manager))
+                    {
+                        isReady = manager.State == ModemStateEnum.Ready;
+                    }
+                    // Only update DB if status differs from DB record to minimize writes
+                    if (dbModem.IsConnected != isConnected || dbModem.IsReady != isReady)
+                    {
+                        await UpdateModemStatusInDbAsync(dbModem.IMEI, isConnected, isReady);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating database modem statuses.");
+            }
+        }
+
+
+        private async Task UpdateModemStatusInDbAsync(string imei, bool isConnected, bool isReady)
+        {
+            try
+            {
+                // Get current status first to avoid redundant updates
+                var currentModem = await _modemRepository.GetModemByIMEI(imei);
+                if (currentModem == null) return; // Should not happen if CheckAndCreate worked
+
+                bool needsUpdate = false;
+
+                if (isConnected != currentModem.IsConnected)
+                {
+                    needsUpdate = true;
+                    if (isConnected) await _modemRepository.UpdateModemStatusConnected(imei);
+                    else await _modemRepository.UpdateModemStatusDisconnected(imei);
+                }
+
+                if (isReady != currentModem.IsReady)
+                {
+                    needsUpdate = true;
+                    if (isReady) await _modemRepository.UpdateModemStatusOnline(imei);
+                    else await _modemRepository.UpdateModemStatusOffline(imei);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Failed to update database status for modem IMEI {imei}");
+            }
+        }
+
+        private void RegisterModemEvents(ModemPortInfo modemInfo, IModemManager modemManager)
+        {
+            if (modemInfo == null || modemManager == null)
+            {
+                _logger.LogError("Attempted to register events for null modem info or manager.");
+                return;
+            }
+
+            if (_phoneNumberManager == null || _callManager == null || _messageManager == null)
+            {
+                _logger.LogError($"Cannot register events for {modemInfo.IMEI}: Dependencies not set.");
+                return;
+            }
+
+            // Ensure we don't double-register
+            UnregisterModemEvents(modemManager);
+
+            // --- Register Event Handlers ---
+            modemManager.OnIncomingCall += HandleModemIncomingCall;
+            modemManager.OnCallAnswered += HandleModemCallAnswered;
+            modemManager.OnCallEnded += HandleModemCallEnded;
+            modemManager.OnCallMissed += HandleModemCallMissed;
+            modemManager.OnIncomingMessage += HandleModemIncomingMessage;
+            modemManager.OnStateChanged += HandleModemStateChanged;
+        }
+        private void UnregisterModemEvents(IModemManager modemManager)
+        {
+            if (modemManager == null) return;
+            modemManager.OnIncomingCall -= HandleModemIncomingCall;
+            modemManager.OnCallAnswered -= HandleModemCallAnswered;
+            modemManager.OnCallEnded -= HandleModemCallEnded;
+            modemManager.OnCallMissed -= HandleModemCallMissed;
+            modemManager.OnIncomingMessage -= HandleModemIncomingMessage;
+            modemManager.OnStateChanged -= HandleModemStateChanged;
+        }
+
+
+        /**
+         * 
+         * 
+         * Event Handler Methods
+         * 
+        **/
+
+        private async void HandleModemIncomingCall(object? sender, CallEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_phoneNumberManager == null || _callManager == null) return;
+                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI);
+                if (phoneNumber != null)
+                {
+                    await _callManager.HandleIncomingCall(modemManager.IMEI, args.PhoneNumber);
+                }
+                else
+                {
+                    await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming call from {args.PhoneNumber} ignored: No phone number configured for this modem.");
+                    await modemManager.EndRingingCallsAsync(); // Reject call if no number assigned // TODO ask user if it should be rejected if no number
+                }
+            }
+        }
+
+        private async void HandleModemCallAnswered(object? sender, CallEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_callManager == null) return;
+                await _callManager.HandleCallAnswered(modemManager.IMEI);
+            }
+        }
+
+        private async void HandleModemCallEnded(object? sender, CallEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_callManager == null) return;
+                await _callManager.HandleCallEnded(modemManager.IMEI);
+            }
+        }
+
+        private async void HandleModemCallMissed(object? sender, CallEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_callManager == null) return;
+                await _callManager.HandleCallMissed(modemManager.IMEI, args.PhoneNumber);
+            }
+        }
+
+        private async void HandleModemIncomingMessage(object? sender, MessageEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_phoneNumberManager == null || _messageManager == null) return;
+                var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI);
+                if (phoneNumber != null)
+                {
+                    await _messageManager.HandleIncomingMessage(modemManager.IMEI, args.PhoneNumber, args.Message);
+                }
+                else
+                {
+                    await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming SMS from {args.PhoneNumber} ignored: No phone number configured for this modem.");
+                }
+            }
+        }
+
+        private async void HandleModemStateChanged(object? sender, ModemStateEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                await UpdateModemStatusInDbAsync(modemManager.IMEI, isConnected: true, isReady: args.State == ModemStateEnum.Ready);
+            }
+        }
+
+
+        private List<DetectedModemHardwareInfo> FindConnectedModemHardware()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
+                FindModemModulesWindows.Initialize();
                 return FindModemModulesWindows.FindModules();
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
@@ -373,7 +521,31 @@ namespace MTInfrastructure.Managers.ModemPorts
                 return FindModemModulesLinux.FindModules();
             }
 
+            _logger.LogError("Unsupported operating system for modem hardware detection.");
             throw new PlatformNotSupportedException("Only Windows and Linux are supported to find modems.");
         }
+
+        // Optional: Add a method to gracefully shut down all managers
+        public async Task ShutdownAllModemsAsync()
+        {
+            _logger.LogInformation("Shutting down all active modem managers...");
+            var managers = _detectedModemManagers.Values.ToList(); // Copy to avoid modification issues
+            foreach (var manager in managers)
+            {
+                try
+                {
+                    manager.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, $"Error disposing modem manager for IMEI {manager.IMEI}");
+                }
+            }
+            _detectedModemManagers.Clear();
+            _detectedModemsInfo.Clear();
+            // Optionally update DB status again here if needed
+            _logger.LogInformation("Finished shutting down modem managers.");
+        }
+
     }
 }

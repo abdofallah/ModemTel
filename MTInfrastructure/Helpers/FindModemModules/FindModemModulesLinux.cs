@@ -1,38 +1,51 @@
-﻿using MTInfrastructure.PlatformInterop;
+﻿using MTCore.Entities.Enums;
+using MTCore.Entities.Modem;
+using MTCore.Entities.Modem.Quectel;
+using MTInfrastructure.PlatformInterop;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace MTInfrastructure.Helpers.FindSimcomModules
+namespace MTInfrastructure.Helpers.FindModemModules
 {
     [SupportedOSPlatform("linux")]
     public static class FindModemModulesLinux
     {
-        public static List<(string parentPort, string AudioPort, string ATPort)> FindModules()
+        // Constants for known Vendor/Product IDs
+        private const string SIMCOM_VID = "1e0e";
+        private const string SIMCOM_7600_PID = "9001";
+        private const string SIMCOM_AT_INTERFACE = "02";
+        private const string SIMCOM_AUDIO_INTERFACE = "04";
+
+        private const string QUECTEL_VID = "2c7c";
+        private const string QUECTEL_EG25_PID = "0125";
+        private const string QUECTEL_AT_INTERFACE = "02";
+
+        public static List<DetectedModemHardwareInfo> FindModules()
         {
-            var result = new List<(string parentPort, string AudioPort, string ATPort)>();
+            var result = new List<DetectedModemHardwareInfo>();
+            var modemPortsCandidates = new Dictionary<string, Dictionary<string, string>>();
 
             try
             {
-                Dictionary<string, (string parent, List<(string node, string port, string type)> ports)> modemDevices =
-               new Dictionary<string, (string, List<(string, string, string)>)>();
-
                 using (var scanObject = new LinuxUdevScan())
                 {
                     scanObject.EnumerateAddMatchSubsystem(NativeMethods.UdevSubsystemName);
                     scanObject.EnumerateScanDevices();
 
-                    var devicesList = scanObject.GetLinuxDeviceInfoList();
+                    var ttyDevices = scanObject.GetLinuxDeviceInfoList();
 
-                    foreach (var device in devicesList)
+                    foreach (var ttyDevice in ttyDevices)
                     {
-                        using (device)
+                        using (ttyDevice)
                         {
-                            // Check if has parent of type usb/usb_device
-                            if (string.IsNullOrEmpty(device.DeviceParentPath) || string.IsNullOrEmpty(device.DeviceUSBParentPath) || device.DeviceIsInitialized == false) continue;
+                            if (!ttyDevice.DeviceIsInitialized) continue;
 
-                            // Get Main USB composite parent
-                            var usbParent = scanObject.GetLinuxDeviceBySysPath(device.DeviceUSBParentPath);
+                            string? usbParentPath = ttyDevice.DeviceUSBParentPath;
+                            if (string.IsNullOrEmpty(usbParentPath)) continue;
+
+                            var usbParent = scanObject.GetLinuxDeviceBySysPath(usbParentPath);
                             if (usbParent == null) continue;
+                            if (!usbParent.DeviceIsInitialized) continue;
 
                             using (usbParent)
                             {
@@ -41,67 +54,104 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                                 var idProduct = usbParent.GetSYAttributeValue("idProduct");
 
                                 if (string.IsNullOrEmpty(idVendor) || string.IsNullOrEmpty(idProduct)) continue;
-                                if (idVendor != "1e0e" || idProduct != "9001") continue;
 
-                                // now we know its a simcom 7600 and is running so any error should matter
+                                // Check if it's a modem we care about
+                                bool isSimcom7600 = idVendor == SIMCOM_VID && idProduct == SIMCOM_7600_PID;
+                                bool isQuectelEG25 = idVendor == QUECTEL_VID && idProduct == QUECTEL_EG25_PID;
+
+                                if (!isSimcom7600 && !isQuectelEG25) continue;
 
                                 // Get port description/type from the device metadata
-                                string deviceUSBInterfaceNumber = device.GetPropertyValue("ID_USB_INTERFACE_NUM");
-                                if (string.IsNullOrEmpty(deviceUSBInterfaceNumber)) continue; // todo throw error?
+                                string interfaceNumber = ttyDevice.GetPropertyValue("ID_USB_INTERFACE_NUM");
+                                if (string.IsNullOrEmpty(interfaceNumber)) continue; // todo throw error?
 
-                                var portType = DeterminePortType(deviceUSBInterfaceNumber);
-                            
-                                // Extract port name from devNode (e.g., ttyUSB0 from /dev/ttyUSB0)
-                                var portName = Path.GetFileName(device.DeviceDevnode);
-                                if (!modemDevices.ContainsKey(usbParent.DevicePath))
+                                // Get the tty device node path (e.g., /dev/ttyUSB0)
+                                string? portPath = ttyDevice.DeviceDevnode;
+                                if (string.IsNullOrEmpty(portPath)) continue;
+
+                                // Store the port path associated with its interface for this parent device
+                                if (!modemPortsCandidates.ContainsKey(usbParentPath))
                                 {
-                                    modemDevices[usbParent.DevicePath] = (usbParent.DevicePath, new List<(string, string, string)>());
+                                    modemPortsCandidates[usbParentPath] = new Dictionary<string, string>();
                                 }
-                                if (!string.IsNullOrWhiteSpace(portName)) // Ensure portName is valid before adding
-                                {
-                                    modemDevices[usbParent.DevicePath].ports.Add((device.DeviceDevnode, portName, portType));
-                                }
+                                modemPortsCandidates[usbParentPath][interfaceNumber] = portPath;
                             }
                         } 
                     }
-                }
 
-                // Process the collected devices
-                foreach (var device in modemDevices.Values)
-                {
-                    string parentPort = device.parent;
-                    string audioPort = string.Empty;
-                    string atPort = string.Empty;
-
-                    foreach (var port in device.ports)
+                    // Process the collected candidates
+                    foreach (var kvp in modemPortsCandidates)
                     {
-                        if (string.IsNullOrWhiteSpace(port.port) || port.type == "unknown") continue;
+                        string parentSysPath = kvp.Key;
+                        var interfaces = kvp.Value;
 
-                        // Use the full device node path from the collected data
-                        var fullPortPath = port.node; // e.g., /dev/ttyUSB0
-
-                        if (port.type == "audio")
+                        // Re-query parent device to get VID/PID again (cleaner than passing it around)
+                        string? idVendor = null;
+                        string? idProduct = null;
+                        using (var usbParent = scanObject.GetLinuxDeviceBySysPath(parentSysPath))
                         {
-                            if (IsPortAvailable(fullPortPath)) // Check availability *before* assigning
+                            if (usbParent != null)
                             {
-                                audioPort = fullPortPath;
+                                idVendor = usbParent.GetSYAttributeValue("idVendor");
+                                idProduct = usbParent.GetSYAttributeValue("idProduct");
                             }
                         }
-                        else if (port.type == "at")
+
+                        if (string.IsNullOrEmpty(idVendor) || string.IsNullOrEmpty(idProduct)) continue;
+
+                        // Identify SIMCOM 7600
+                        if (idVendor == SIMCOM_VID && idProduct == SIMCOM_7600_PID)
                         {
-                            if (IsPortAvailable(fullPortPath)) // Check availability *before* assigning
+                            if (interfaces.TryGetValue(SIMCOM_AT_INTERFACE, out string? atPortPath) &&
+                                interfaces.TryGetValue(SIMCOM_AUDIO_INTERFACE, out string? audioPortPath))
                             {
-                                atPort = fullPortPath;
+                                // Check if ports are actually available (optional but recommended)
+                                if (IsPortAvailable(atPortPath) && IsPortAvailable(audioPortPath))
+                                {
+                                    result.Add(new DetectedModemHardwareInfo
+                                    {
+                                        ParentIdentifier = parentSysPath,
+                                        ModemType = ModemTypeEnum.Simcom7600,
+                                        AtPort = atPortPath,
+                                        AudioPort = audioPortPath,
+                                    });
+                                }
+                                else
+                                {
+                                    Console.WriteLine($"Simcom7600 ({parentSysPath}): AT or Audio port not available.");
+                                }
+                            }
+                        }
+
+                        // Identify QUECTEL EG25
+                        else if (idVendor == QUECTEL_VID && idProduct == QUECTEL_EG25_PID)
+                        {
+                            if (interfaces.TryGetValue(QUECTEL_AT_INTERFACE, out string? atPortPath))
+                            {
+                                if (IsPortAvailable(atPortPath))
+                                {
+                                    result.Add(new DetectedModemHardwareInfo
+                                    {
+                                        ParentIdentifier = parentSysPath,
+                                        ModemType = ModemTypeEnum.QuectelEG25,
+                                        AtPort = atPortPath,
+                                        UacInfo = new QuectelUacInfo
+                                        {
+                                            // Use parent path as identifier for ALSA lookup later
+                                            // Finding exact sound card name here is complex, do it in manager init
+                                            UsbDeviceId = parentSysPath,
+                                            SoundCardNameHint = $"Quectel {QUECTEL_VID}:{QUECTEL_EG25_PID}" // Basic hint
+                                        }
+                                    });
+                                }
+                                else
+                                {
+                                    Console.WriteLine($"Quectel EG25 ({parentSysPath}): AT port not available.");
+                                }
                             }
                         }
                     }
-
-                    // Add to results if we found both *available* AT and Audio ports
-                    if (!string.IsNullOrWhiteSpace(audioPort) && !string.IsNullOrWhiteSpace(atPort))
-                    {
-                        result.Add((parentPort, audioPort, atPort));
-                    }
-                }
+                }       
             }
             catch (Exception ex) {
                 Console.WriteLine(ex.Message);
@@ -137,21 +187,6 @@ namespace MTInfrastructure.Helpers.FindSimcomModules
                 Console.WriteLine($"Exception checking port availability: {ex.Message}");
                 return false;
             }
-        }
-
-        // Helper method to determine port type from device properties
-        private static string DeterminePortType(string interfaceDescription)
-        {
-            if (!string.IsNullOrEmpty(interfaceDescription))
-            {
-                // Based on common Simcom7600g configuration:
-                if (interfaceDescription == "02")
-                    return "at";
-                if (interfaceDescription == "04")
-                    return "audio";
-            }
-
-            return "unknown";
         }
 
     }
