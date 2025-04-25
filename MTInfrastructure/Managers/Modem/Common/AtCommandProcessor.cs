@@ -292,8 +292,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     await Task.Delay(50, _cts.Token);
                 }
 
-                transaction.SetResult(transactionSuccess); // Pass results
-                await LogEvent(ModemLogTypeEnum.Information, $"Transaction {transaction.Name} completed: {(transactionSuccess ? "Success" : "Failed")}");
+                transaction.SetResult(transactionSuccess);
             }
             catch (OperationCanceledException)
             {
@@ -327,7 +326,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             var responseLines = new List<string>();
             bool success = false;
-            var ctsTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(command.Timeout + 500)); // Add buffer to timeout
+            var ctsTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(command.Timeout + 99999)); // Add buffer to timeout
             var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ctsTimeout.Token);
 
             try
@@ -379,7 +378,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                         if (string.IsNullOrWhiteSpace(currentLine)) continue;
 
                         // Check for Echo first (if not disabled by ATE0)
-                        if (responseLines.Count == 0 && currentLine.Contains(command.Command) && !command.DisableLogging)
+                        if (responseLines.Count == 0 && currentLine.Contains(command.Command))
                         {
                             // This is likely the echo, ignore it for result processing
                             continue;
@@ -463,11 +462,11 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // Log final result
                 if (success)
                 {
-                    await LogEvent(ModemLogTypeEnum.ATResponse, $"Success. Response:\n{string.Join("\n", responseLines)}", command);
+                    await LogEvent(ModemLogTypeEnum.ATResponseSuccess, $"Success. Response:\n{string.Join("\n", responseLines)}", command);
                 }
                 else
                 {
-                    await LogEvent(ModemLogTypeEnum.Error, $"Failed. Response:\n{string.Join("\n", responseLines)}", command);
+                    await LogEvent(ModemLogTypeEnum.ATResponseFailed, $"Failed. Response:\n{string.Join("\n", responseLines)}", command);
                 }
 
                 return (success, responseLines);
@@ -592,14 +591,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 }
                 else
                 {
-                    // Line is not empty, not a known URC prefix, and not a final command response
-                    // It could be an intermediate line of a command response OR an unknown URC
-                    // Let the main command loop handle it if it's part of the response.
-                    // If it appears *between* commands, log it as potential unknown URC.
-                    if (!_isProcessingTransaction && _commandQueue.IsEmpty && _transactionQueue.IsEmpty)
-                    {
-                        await LogEvent(ModemLogTypeEnum.Warning, $"Potential Unknown URC or noise: {trimmedLine}");
-                    }
                     handledAny = false; // Assume it's part of command response for now
                 }
             }

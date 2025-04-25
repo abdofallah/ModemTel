@@ -8,18 +8,18 @@ const ModemStateEnum = {
 	Unknown: 0,
 	Initializing: 1,
 	Ready: 2,
-	InCall: 3,
-	Error: 4,
-	Disabled: 5,
+	Error: 3,
+	Disabled: 4,
 };
 
 const ModemSimStateEnum = {
 	Unknown: 0,
-	Ready: 1,
-	NotInserted: 2,
-	PinRequired: 3,
-	PukRequired: 4,
-	Error: 5,
+	Initializing: 1,
+	Ready: 2,
+	NotInserted: 3,
+	PinRequired: 4,
+	PukRequired: 5,
+	Error: 6,
 };
 
 /**
@@ -37,6 +37,7 @@ let IsSavingModemConfiguration = false;
 
 let LastLogTimestamp = null;
 let ConsoleRefreshTask = null;
+let isFetchingLogs = false;
 
 let ConsoleSettings = {
 	maxLogs: 100,
@@ -401,25 +402,32 @@ function stopConsoleRefresh() {
 
 	clearInterval(ConsoleRefreshTask);
 	ConsoleRefreshTask = null;
+	isFetchingLogs = false;
 }
 
 function loadModemLogs() {
 	if (!CurrentEditModemIMEI) return;
+	if (isFetchingLogs) return;
+	isFetchingLogs = true;
 
 	const uploadData = {
 		maxLogs: ConsoleSettings.maxLogs,
 	};
 
-	if (LastLogTimestamp && !ConsoleSettings.customDateRange.from) {
+	// Determine 'since' and 'until' based on settings
+	let isNewSearch = false;
+	if (LastLogTimestamp) {
 		uploadData.since = LastLogTimestamp.toISOString();
-	} else if (ConsoleSettings.customDateRange.from) {
-		uploadData.since = ConsoleSettings.customDateRange.from.toISOString();
-
-		if (ConsoleSettings.customDateRange.to) {
-			uploadData.until = ConsoleSettings.customDateRange.to.toISOString();
-		}
-	} else {
-		// Default initial from setting
+	}
+	//else if (ConsoleSettings.customDateRange.from) {
+	//	isNewSearch = true; // Custom range always implies a new search
+	//	uploadData.since = ConsoleSettings.customDateRange.from.toISOString();
+	//	if (ConsoleSettings.customDateRange.to) {
+	//		uploadData.until = ConsoleSettings.customDateRange.to.toISOString();
+	//	}
+	//}
+	else {
+		isNewSearch = true; // First load or initial range implies a new search
 		uploadData.since = moment().subtract(ConsoleSettings.initialFrom, "hours").toISOString();
 	}
 
@@ -435,26 +443,39 @@ function loadModemLogs() {
 					message: `Failed to load logs: ${response.message}`,
 					timeout: 6000,
 				});
+				stopConsoleRefresh();
 				return;
 			}
 
 			if (response.data.length > 0) {
-				// Clear console if it's a new search (not an update)
-				if (LastLogTimestamp === null || ConsoleSettings.customDateRange.from) {
+				if (isNewSearch) {
 					modemConsoleOutput.empty();
+					response.data = response.data.reverse();
 				}
 
+				let addedCount = 0;
 				response.data.forEach((log) => {
-					addLogEntry(log);
+					const logId = `log-${log.id}`;
+					if (modemConsoleOutput.find(`#${logId}`).length === 0) {
+						addLogEntry(log, logId);
+						addedCount++;
+					}
 				});
 
 				// Only update LastLogTimestamp if we're not in custom date range mode
-				if (!ConsoleSettings.customDateRange.from) {
-					LastLogTimestamp = new Date(response.data[response.data.length - 1].timestamp);
+				if (response.data.length > 0) {
+					if (LastLogTimestamp || LastLogTimestamp != null) {
+						LastLogTimestamp = new Date(response.data[0].timestamp);				
+					}
+					else {
+						LastLogTimestamp = new Date(response.data[response.data.length - 1].timestamp);
+					}
 				}
 
 				// Scroll to bottom
-				modemConsoleOutput.scrollTop(modemConsoleOutput[0].scrollHeight);
+				if (addedCount > 0) {
+					modemConsoleOutput.scrollTop(modemConsoleOutput[0].scrollHeight);
+				}
 			}
 		},
 		error: (error) => {
@@ -465,7 +486,11 @@ function loadModemLogs() {
 			});
 			console.error("Error loading logs:", error);
 			stopConsoleRefresh();
+			return;
 		},
+		complete: () => {
+            isFetchingLogs = false;
+		}
 	});
 }
 
@@ -486,6 +511,12 @@ function addLogEntry(log) {
     `;
 
 	modemConsoleOutput.append(logHtml);
+
+	const maxEntries = ConsoleSettings.maxLogs;
+	const currentEntries = modemConsoleOutput.children('.log-entry');
+	if (currentEntries.length > maxEntries) {
+		currentEntries.slice(0, currentEntries.length - maxEntries).remove();
+	}
 }
 
 // Helpers
@@ -531,19 +562,21 @@ function initModemsTab() {
 				isEnabled: modem.isEnabled,
 			};
 
+			CurrentEditModemIMEI = modemImei;
+
 			showModemsManagerTab();
 
 			fillModemManagerTab(modem);
-
-			CurrentEditModemIMEI = modemImei;
 		});
 
 		switchBackToModemsListButton.on("click", (event) => {
 			event.preventDefault();
 
+			stopConsoleRefresh();
 			CurrentEditModemIMEI = null;
 			LastLogTimestamp = null;
 			CurrentEditModemConfigurationData = null;
+			isFetchingLogs = false;
 
 			showModemsListTab();
 		});
@@ -568,6 +601,7 @@ function initModemsTab() {
 			consoleMaxLogsInput.on("change", (event) => {
 				ConsoleSettings.maxLogs = parseInt(event.target.value);
 				LastLogTimestamp = null;
+				modemConsoleOutput.empty();
 				loadModemLogs();
 			});
 
@@ -585,6 +619,7 @@ function initModemsTab() {
 					ConsoleSettings.customDateRange = { from: null, to: null };
 				}
 				LastLogTimestamp = null;
+				modemConsoleOutput.empty();
 				loadModemLogs();
 			});
 
@@ -592,12 +627,14 @@ function initModemsTab() {
 			consoleCustomFromInput.on("change", (event) => {
 				ConsoleSettings.customDateRange.from = moment(event.target.value).toDate();
 				LastLogTimestamp = null;
+				modemConsoleOutput.empty();
 				loadModemLogs();
 			});
 
 			consoleCustomToInput.on("change", (event) => {
 				ConsoleSettings.customDateRange.to = moment(event.target.value).toDate();
 				LastLogTimestamp = null;
+				modemConsoleOutput.empty();
 				loadModemLogs();
 			});
 
@@ -614,7 +651,12 @@ function initModemsTab() {
 			// Manual refresh handler
 			consoleRefreshButton.on("click", (event) => {
 				event.preventDefault();
+				LastLogTimestamp = null;
+				modemConsoleOutput.empty();
 				loadModemLogs();
+				if (ConsoleSettings.autoRefresh) {
+					startConsoleRefresh();
+				}
 			});
 
 			// Command input handlers

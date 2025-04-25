@@ -233,20 +233,15 @@ namespace MTInfrastructure.Managers.ModemPorts
                 {
                     ParentPort = hardwareInfo.ParentIdentifier,
                     AtPort = hardwareInfo.AtPort,
-                    AudioPort = hardwareInfo.AudioPort // Null for Quectel
-                                                       // Copy other defaults as needed
+                    AudioPort = hardwareInfo.AudioPort ?? (hardwareInfo.UacInfo?.UsbDeviceId ?? null)
                 };
                 var commandProcessor = new AtCommandProcessor(_logger, settings);
-
-                // Create Logger stub first (will be fully initialized with IMEI later)
-                // We need a logger instance to pass to the manager constructor.
-                var preliminaryModemLogger = new ModemLogger(_logger, _modemLogsRepository, $"INIT-{hardwareInfo.ParentIdentifier}");
 
                 // Instantiate the correct manager based on type
                 switch (hardwareInfo.ModemType)
                 {
                     case ModemTypeEnum.Simcom7600:
-                        modemManager = new Simcom7600ModemManager(commandProcessor, preliminaryModemLogger, settings, _logger);
+                        modemManager = new Simcom7600ModemManager(commandProcessor, null, settings, _logger);
                         break;
                     case ModemTypeEnum.QuectelEG25:
                         //if (hardwareInfo.UacInfo == null)
@@ -258,7 +253,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                         //modemManager = new QuectelEG25ModemManager(commandProcessor, preliminaryModemLogger, settings, _logger, hardwareInfo.UacInfo);
                         //break;
                     default:
-                        await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, $"Unsupported modem type detected: {hardwareInfo.ModemType}");
+                        _logger.LogError($"Unsupported modem type detected: {hardwareInfo.ModemType}");
                         commandProcessor.Dispose();
                         return;
                 }
@@ -270,8 +265,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                 {
                     // Fully initialize logger with correct IMEI now
                     modemLogger = new ModemLogger(_logger, _modemLogsRepository, modemManager.IMEI);
-                    commandProcessor.SetModemLogger(modemLogger); // Update processor's logger
 
+                    modemManager.SetModemLogger(modemLogger);
 
                     // Store modem info and manager instance
                     var modemInfo = new ModemPortInfo
@@ -300,7 +295,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 else
                 {
                     string reason = string.IsNullOrEmpty(modemManager.IMEI) ? "Failed to retrieve IMEI" : "Initialization method returned false";
-                    await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, $"Modem initialization failed: {reason}.");
+                    _logger.LogError($"Modem initialization failed: {reason}.");
                     modemManager?.Dispose(); // Dispose manager if init failed
                 }
             }
@@ -436,6 +431,7 @@ namespace MTInfrastructure.Managers.ModemPorts
          * 
          * Event Handler Methods
          * 
+         * 
         **/
 
         private async void HandleModemIncomingCall(object? sender, CallEventArgs args)
@@ -451,7 +447,9 @@ namespace MTInfrastructure.Managers.ModemPorts
                 else
                 {
                     await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming call from {args.PhoneNumber} ignored: No phone number configured for this modem.");
-                    await modemManager.EndRingingCallsAsync(); // Reject call if no number assigned // TODO ask user if it should be rejected if no number
+                    // TODO ask user if it should be rejected if no number
+                    // Reject call if no number assigned 
+                    await modemManager.EndRingingCallsAsync(); 
                 }
             }
         }

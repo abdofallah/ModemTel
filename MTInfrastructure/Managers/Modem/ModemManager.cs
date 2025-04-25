@@ -6,6 +6,8 @@ using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
 using MongoDB.Driver;
+using MTCore.Entities.Phone.Call;
+using MTInfrastructure.Repositories.Phone;
 
 namespace MTInfrastructure.Managers.Modem
 {
@@ -15,28 +17,37 @@ namespace MTInfrastructure.Managers.Modem
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly PhoneNumberManager _phoneNumberManager;
+        private readonly CallSessionRepository _callSessionRepository;
 
         private readonly List<string> NotAllowedATCommands = new List<string>()
         {
             "ATE",
-            //"AT+CUSD",
+            "AT+CUSD",
             "ATD",
-            //"ATH",
+            "ATH",
             "ATA",
             "AT+CMGF",
             "AT+CMGS",
             "AT+CMGL",
             "AT+CMGD",
             "AT+CSCS",
-            "AT+CPIN"
+            "AT+CPIN",
+            "AT+CFUN",
+            "AT+CLVL",
+            "AT+CLIP",
+            "AT+COLP",
+            "AT+CNMI",
+            "AT+VTS",
+            "AT+CHUP"
         };
 
-        public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager, PhoneNumberManager phoneNumberManager)
+        public ModemManager(ModemRepository modemRepository, ModemLogsRepository modemLogsRepository, ModemPortsManager modemPortsManager, PhoneNumberManager phoneNumberManager, CallSessionRepository callSessionRepository)
         {
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
             _modemPortsManager = modemPortsManager;
             _phoneNumberManager = phoneNumberManager;
+            _callSessionRepository = callSessionRepository;
         }
 
         public async Task<FunctionReturnResult<ModemData?>> GetModemDataFromDatabase(string imei)
@@ -90,12 +101,6 @@ namespace MTInfrastructure.Managers.Modem
             }
 
             var currentDetectedModems = _modemPortsManager.GetAllModems();
-            if (currentDetectedModems == null)
-            {
-                result.Code = "GetModemListAsModel:2";
-                result.Message = "Modems not found in service";
-                return result;
-            }
 
             List<ModemModel> modemModelList = new List<ModemModel>();
             foreach (var dbModem in databaseModems)
@@ -110,26 +115,28 @@ namespace MTInfrastructure.Managers.Modem
                     LastSeenReady = dbModem.LastSeenReady
                 };
 
-                if (currentDetectedModems.TryGetValue(dbModem.IMEI, out var currentDetectedModem))
+                if (currentDetectedModems.TryGetValue(dbModem.IMEI, out var currentDetectedModem) && currentDetectedModem.modemInfo != null && currentDetectedModem.modemManager != null)
                 {
-                    currentModemModel.PortId = currentDetectedModem.modemInfo.ParentPort;
+                    currentModemModel.PortId = currentDetectedModem.modemInfo.ParentIdentifier;
                     currentModemModel.State = currentDetectedModem.modemManager.State;
                     currentModemModel.SimState = currentDetectedModem.modemManager.SimState;
 
                     if (currentModemModel.State == ModemStateEnum.Ready)
                     {
-                        if (currentModemModel.SimState != ModemSimStateEnum.Unknown || currentModemModel.State != ModemStateEnum.Error)
-                        {
-                            currentModemModel.OperatorName = currentDetectedModem.modemManager.NetworkOperator;
-                            currentModemModel.SignalStrength = currentDetectedModem.modemManager.SignalStrength;
-                        }
-
-                        if (currentModemModel.SimState == ModemSimStateEnum.Ready)
-                        {
-                            currentModemModel.IsInCall = currentDetectedModem.modemManager.IsInCall;
-                            currentModemModel.IsUSSDSessionActive = currentDetectedModem.modemManager.IsUSSDSessionActive;
-                        }
+                        currentModemModel.OperatorName = currentDetectedModem.modemManager.NetworkOperator;
+                        currentModemModel.SignalStrength = currentDetectedModem.modemManager.SignalStrength;
+                        currentModemModel.IsInCall = currentDetectedModem.modemManager.IsInCall;
+                        currentModemModel.IsUSSDSessionActive = currentDetectedModem.modemManager.IsUssdSessionActive;
                     }
+                }
+                else // Modem in DB but not detected/managed
+                {
+                    currentModemModel.State = ModemStateEnum.Unknown; // Or Initializing? Disconnected seems better
+                    currentModemModel.SimState = ModemSimStateEnum.Unknown;
+                    currentModemModel.OperatorName = string.Empty;
+                    currentModemModel.SignalStrength = 0;
+                    currentModemModel.IsInCall = false;
+                    currentModemModel.IsUSSDSessionActive = false;
                 }
 
                 modemModelList.Add(currentModemModel);
@@ -207,28 +214,27 @@ namespace MTInfrastructure.Managers.Modem
                 // Handle command based on type
                 if (request.Type == "at")
                 {
-                    if (NotAllowedATCommands.Any(x => x.ToLower() == request.Command.Trim().ToLower()))
+                    string commandToCheck = request.Command.Split('?')[0].Split('=')[0].Trim();
+                    if (NotAllowedATCommands.Any(x => x.Equals(commandToCheck, StringComparison.OrdinalIgnoreCase)))
                     {
                         result.Code = "3";
-                        result.Message = "Command not allowed";
+                        result.Message = $"Command '{commandToCheck}' not allowed via this method.";
                         return result;
                     }
 
-                    var response = await modemManager.SendCommand(request.Command, 5000, true, false, "user");
-                    commandResult = response;
+                    var responseTuple = await modemManager.SendCommandAsync(request.Command, 5000, true, false, "user");
+                    commandResult = (responseTuple.success, responseTuple.response);
                 }
                 else if (request.Type == "ussd")
                 {
-                    // Clean USSD code
                     var ussdCode = request.Command.Trim();
-                    if (!ussdCode.StartsWith("*") && !ussdCode.StartsWith("#") || !ussdCode.EndsWith("*") && !ussdCode.EndsWith("#"))
+                    if (!ussdCode.StartsWith("*") && !ussdCode.StartsWith("#"))
                     {
                         result.Code = "4";
-                        result.Message = "Invalid USSD code format";
+                        result.Message = "Invalid USSD code format (should start with * or #)";
                         return result;
                     }
-
-                    commandResult = await modemManager.SendUssdCode(ussdCode, "user");
+                    commandResult = await modemManager.SendUssdCodeAsync(ussdCode, "user");
                 }
                 else
                 {
@@ -240,6 +246,7 @@ namespace MTInfrastructure.Managers.Modem
                 if (!commandResult.success)
                 {
                     result.Code = "6";
+                    result.Data = commandResult.response;
                     result.Message = "Command execution failed";
                     return result;
                 }
@@ -262,8 +269,8 @@ namespace MTInfrastructure.Managers.Modem
 
             try
             {
-                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
-                if (modem == null)
+                var (modemInfo, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
+                if (modemInfo == null || modemManager == null)
                 {
                     result.Code = "1";
                     result.Message = "Modem not found or not connected";
@@ -272,15 +279,30 @@ namespace MTInfrastructure.Managers.Modem
 
                 if (!modemManager.IsInCall)
                 {
-                    result.Code = "2";
-                    result.Message = "Modem is not in a call";
+                    // Check if maybe ringing?
+                    var call = await _callSessionRepository.GetActiveCallSessionByModemIMEI(imei);
+                    if (call == null || (call.Status != CallStatusEnum.RingingIncoming && call.Status != CallStatusEnum.RingingOutgoing))
+                    {
+                        result.Code = "2";
+                        result.Message = "Modem is not in an active or ringing call";
+                        return result;
+                    }
+                    // If ringing, try ending ringing calls
+                    var successRinging = await modemManager.EndRingingCallsAsync();
+                    if (!successRinging)
+                    {
+                        result.Code = "3";
+                        result.Message = "Failed to end ringing call";
+                        return result;
+                    }
+                    result.Success = true;
                     return result;
                 }
 
-                var success = await modemManager.EndActiveCall();
+                var success = await modemManager.EndActiveCallAsync();
                 if (!success)
                 {
-                    result.Code = "3";
+                    result.Code = "4";
                     result.Message = "Failed to end call";
                     return result;
                 }
@@ -290,7 +312,7 @@ namespace MTInfrastructure.Managers.Modem
             }
             catch (Exception ex)
             {
-                result.Code = "4";
+                result.Code = "-1";
                 result.Message = "Error ending call";
                 return result;
             }
@@ -302,22 +324,22 @@ namespace MTInfrastructure.Managers.Modem
 
             try
             {
-                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
-                if (modem == null)
+                var (modemInfo, modemManager) = _modemPortsManager.GetModemByIMEI(imei);
+                if (modemInfo == null || modemManager == null)
                 {
                     result.Code = "1";
-                    result.Message = "Modem not found or not connected";
+                    result.Message = "Modem not found or not connected/managed";
                     return result;
                 }
 
-                if (!modemManager.IsUSSDSessionActive)
+                if (!modemManager.IsUssdSessionActive)
                 {
                     result.Code = "2";
                     result.Message = "Modem is not in a USSD session";
                     return result;
                 }
 
-                var success = await modemManager.CancelUssdSession();
+                var success = await modemManager.CancelUssdSessionAsync();
                 if (!success)
                 {
                     result.Code = "3";

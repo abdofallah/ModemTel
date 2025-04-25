@@ -234,7 +234,8 @@ namespace ModemTelApp
                 modemRepository,
                 modemLogsRepository,
                 modemPortsManager,
-                phoneNumberManager
+                phoneNumberManager,
+                callSessionRepository
             );
             builder.Services.AddSingleton<ModemManager>(modemManager);
 

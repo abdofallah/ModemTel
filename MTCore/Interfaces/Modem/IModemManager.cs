@@ -22,6 +22,7 @@ namespace MTCore.Interfaces.Modem
         int AudioChannels { get; }
         bool IsInitialized { get; }
         ModemTypeEnum ModemType { get; }
+        bool IsUssdSessionActive { get; }
 
         // Events
         event EventHandler<CallEventArgs>? OnIncomingCall;
@@ -39,6 +40,7 @@ namespace MTCore.Interfaces.Modem
         Task<bool> InitializeAsync();
         Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false);
         Task<bool> UpdateModemInformationAsync(bool disableLogging = true);
+        void SetModemLogger(IModemLogger modemLogger);
 
         // Call Management
         Task<bool> MakeCallAsync(string phoneNumber);
@@ -56,6 +58,7 @@ namespace MTCore.Interfaces.Modem
         Task<bool> StartAudioStreamAsync();
         Task<bool> StopAudioStreamAsync(); 
         Task<FunctionReturnResult> SendAudioDataAsync(byte[] data);
+        Task<bool> SetAudioVolumeAsync(int volume);
 
         // DTMF Management
         Task<bool> SendDtmfAsync(string digits);

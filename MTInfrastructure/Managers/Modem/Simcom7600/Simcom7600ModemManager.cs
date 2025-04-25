@@ -22,7 +22,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         public Simcom7600ModemManager(
             ICommandProcessor commandProcessor,
-            ModemLogger modemLogger,
+            ModemLogger? modemLogger,
             ModemSettings settings,
             ILogger systemLogger
         )

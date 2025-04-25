@@ -29,8 +29,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
             {
                 foreach (var device in DeviceInstance.GetList())
                 {
-
-                    if (device.Class != "USB" || device.Manufacturer.Contains("Standard USB HUBs")) continue;
+                    if (device.Class != "USB" || !device.Manufacturer.Contains("Standard USB HUBs")) continue;
 
                     device.Refresh();
 
@@ -87,11 +86,11 @@ namespace MTInfrastructure.Helpers.FindModemModules
                                 if (!string.IsNullOrEmpty(portName) && !string.IsNullOrEmpty(description))
                                 {
                                     // Identify AT and Audio ports based on description
-                                    if (description.Contains("at port") || description.Contains("at interface"))
+                                    if (description.Contains("at port"))
                                     {
                                         atPort = portName;
                                     }
-                                    else if (description.Contains("audio port") || description.Contains("audio interface"))
+                                    else if (description.Contains("audio 9001") || description.Contains("usb audio"))
                                     {
                                         audioPort = portName;
                                     }
@@ -131,7 +130,6 @@ namespace MTInfrastructure.Helpers.FindModemModules
                                 string? portName = childDevice.GetDeviceProperty<string>("PortName");
                                 string? description = childDevice.DeviceDescription?.ToLowerInvariant();
 
-                                // Identify AT port (adjust keywords based on actual device manager descriptions)
                                 if (!string.IsNullOrEmpty(portName) && !string.IsNullOrEmpty(description) && description.Contains("at port"))
                                 {
                                     atPort = portName;
@@ -139,7 +137,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
                             }
                             else if (childDevice.Class == "MEDIA" || childDevice.CompatibleIds.Contains("USB\\Class_01"))
                             {
-                                if (childDevice.DeviceDescription?.Contains("USB Audio", StringComparison.OrdinalIgnoreCase) ?? false)
+                                if (childDevice.DeviceDescription?.Contains("USB Audio Device", StringComparison.OrdinalIgnoreCase) ?? false)
                                 {
                                     audioDeviceId = childDevice.ToString();
                                     audioDeviceName = childDevice.DeviceDescription;
@@ -148,8 +146,8 @@ namespace MTInfrastructure.Helpers.FindModemModules
                             if (atPort != null && audioDeviceId != null) break;
                         }
 
-                        // If AT port and Audio device ID found, add to results
-                        if (!string.IsNullOrWhiteSpace(atPort) && !string.IsNullOrWhiteSpace(audioDeviceId))
+                        // dont check for audioDeviceId and audioDeviceName as we may need to initalize uac audio
+                        if (!string.IsNullOrWhiteSpace(atPort))
                         {
                             result.Add(new DetectedModemHardwareInfo
                             {

@@ -95,8 +95,8 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get the modem for this phone number
-                var (modem, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
-                if (modem == null)
+                var (modemInfo, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
+                if (modemInfo == null || modemManager == null)
                 {
                     result.Code = "SendMessage:8";
                     result.Message = "Modem not found or not connected";
@@ -139,7 +139,7 @@ namespace MTInfrastructure.Managers.Phone
                 await _messageRepository.UpdateMessage(message.Id,
                     Builders<MessageData>.Update.Set(m => m.Status, MessageStatusEnum.Sending));
 
-                var sendSuccess = await modemManager.SendMessage(model.To, model.Body);
+                var sendSuccess = await modemManager.SendMessageAsync(model.To, model.Body);
                 if (!sendSuccess)
                 {
                     // Update message status to Failed

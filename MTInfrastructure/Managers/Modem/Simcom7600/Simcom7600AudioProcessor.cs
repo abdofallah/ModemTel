@@ -128,11 +128,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                 var transaction = _commandProcessor.CreateTransaction("ConfigureAudio");
 
                 // Disable Audio by default (AT+CPCMREG=0)
-                transaction.AddCommand(_commandProcessor.CreateCommand("AT+CPCMREG=0"));
+                transaction.AddCommand(_commandProcessor.CreateCommand("AT+CPCMREG=0", disableLogging: true));
 
                 // Set sample rate (AT+CPCMFRM)
                 string sampleRateParam = AudioSampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
-                transaction.AddCommand(_commandProcessor.CreateCommand($"AT+CPCMFRM={sampleRateParam}"));
+                transaction.AddCommand(_commandProcessor.CreateCommand($"AT+CPCMFRM={sampleRateParam}", disableLogging: true));
 
                 var (success, _) = await _commandProcessor.ExecuteTransactionAsync(transaction);
                 if (!success)

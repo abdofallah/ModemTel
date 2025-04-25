@@ -36,6 +36,7 @@ namespace MTInfrastructure.Repositories.Modem
         {
             var builder = Builders<ModemLogData>.Filter;
             var filter = builder.Eq(x => x.ModemIMEI, imei);
+            var sort = Builders<ModemLogData>.Sort.Ascending(x => x.Timestamp);
 
             if (since.HasValue)
             {
@@ -48,8 +49,13 @@ namespace MTInfrastructure.Repositories.Modem
                 filter &= builder.Lte(x => x.Timestamp, until.Value);
             }
 
+            if (since.HasValue && !until.HasValue)
+            {
+                sort = Builders<ModemLogData>.Sort.Descending(x => x.Timestamp);
+            }
+
             return await _modemLogsCollection.Find(filter)
-                .Sort(Builders<ModemLogData>.Sort.Ascending(x => x.Timestamp))
+                .Sort(sort)
                 .Limit(maxLogs)
                 .ToListAsync();
         }

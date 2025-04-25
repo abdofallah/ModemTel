@@ -15,7 +15,7 @@ namespace MTInfrastructure.Managers.Modem.Common
     public abstract class GenericModemManager : IModemManager
     {
         protected readonly ILogger _systemLogger;
-        protected readonly IModemLogger _modemLogger;
+        protected IModemLogger? _modemLogger;
         protected readonly ICommandProcessor _commandProcessor;
         protected readonly ModemSettings _settings;
         private readonly CancellationTokenSource _instanceCts;
@@ -64,6 +64,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public int SignalStrength => _signalStrength;
         public bool IsInCall => _isInCall;
         public bool IsInitialized => _isInitialized;
+        public bool IsUssdSessionActive => _isUssdSessionActive;
 
 
         // Events
@@ -81,7 +82,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         protected GenericModemManager(
             ICommandProcessor commandProcessor,
-            IModemLogger modemLogger,
+            IModemLogger? modemLogger,
             ModemSettings settings,
             ILogger systemLogger)
         {
@@ -127,7 +128,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _commandProcessor.Start();
 
             // Basic AT communication test
-            var (atOk, _) = await _commandProcessor.SendCommandAsync("AT");
+            var (atOk, _) = await _commandProcessor.SendCommandAsync("AT", disableLogging: true);
             if (!atOk)
             {
                 UpdateStateInternal(ModemStateEnum.Error);
@@ -135,13 +136,13 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
 
             // Enable echo for reliable parsing (usually default but good practice)
-            await _commandProcessor.SendCommandAsync("ATE1");
+            await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
 
             // Hang up any residual calls
-            await _commandProcessor.SendCommandAsync("ATH");
+            await _commandProcessor.SendCommandAsync("ATH", disableLogging: true);
 
             // Get IMEI
-            if (!await UpdateModemInformationAsync(false))
+            if (!await UpdateModemInformationAsync(true))
             {
                 UpdateStateInternal(ModemStateEnum.Error);
                 return false;
@@ -161,8 +162,8 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             // SMS Configuration
             var smsInitTransaction = _commandProcessor.CreateTransaction("SmsInitialization");
-            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CMGF=1")); // Set SMS to Text Mode
-            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CNMI=1,2,0,0,0")); // Route SMS URCs (+CMT) directly to TE
+            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CMGF=1", disableLogging: true)); // Set SMS to Text Mode
+            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CNMI=1,2,0,0,0", disableLogging: true)); // Route SMS URCs (+CMT) directly to TE
             var (smsInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(smsInitTransaction);
             if (!smsInitOk)
             {
@@ -171,8 +172,8 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             // Call Configuration
             var callInitTransaction = _commandProcessor.CreateTransaction("CallInitialization");
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CLIP=1")); // Enable Calling Line Identification Presentation
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+COLP=1")); // Enable Connected Line Identification Presentation
+            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CLIP=1", disableLogging: true)); // Enable Calling Line Identification Presentation
+            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+COLP=1", disableLogging: true)); // Enable Connected Line Identification Presentation
             var (callInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(callInitTransaction);
             if (!callInitOk)
             {
@@ -196,6 +197,9 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         public Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false)
         {
+            if (_modemLogger == null) return Task.CompletedTask;
+            if (relatedCommand != null && relatedCommand.DisableLogging) return Task.CompletedTask;
+
             return _modemLogger.LogEvent(type, message, relatedCommand, isUserGenerated);
         }
 
@@ -255,6 +259,12 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Error, $"Exception retrieving modem information: {ex.Message}");
                 return false;
             }
+        }
+
+        public void SetModemLogger(IModemLogger modemLogger)
+        {
+            _modemLogger = modemLogger;
+            _commandProcessor.SetModemLogger(modemLogger);
         }
 
         // State Management Implementation
@@ -1129,6 +1139,30 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return new FunctionReturnResult { Code = "AudioNotActive", Message = "Cannot send audio data: Not in call or audio not enabled." };
             }
             return await SendModemAudioDataAsync(data); // Call derived class implementation
+        }
+
+        public virtual async Task<bool> SetAudioVolumeAsync(int volume)
+        {
+            if (volume < 0 || volume > 100)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, $"Invalid volume level: {volume}");
+                return false;
+            }
+
+            try
+            {
+                // Convert 0-100 range to modem's volume range (usually 0-5 for CLVL)
+                // Some modems might use different commands or ranges (e.g., 0-100 directly)
+                // This might need to be adjusted or made abstract/virtual if ranges differ significantly.
+                int modemVolume = (volume * 5) / 100;
+                var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CLVL={modemVolume}");
+                return success;
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Error setting audio volume: {ex.Message}");
+                return false;
+            }
         }
 
         protected virtual void RaiseAudioDataReceived(AudioDataEventArgs args)

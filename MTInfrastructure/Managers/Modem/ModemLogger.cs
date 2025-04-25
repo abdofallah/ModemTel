@@ -61,7 +61,7 @@ namespace MTInfrastructure.Managers.Modem
                     break;
                 case ModemLogTypeEnum.Information:
                 case ModemLogTypeEnum.ATCommand:
-                case ModemLogTypeEnum.ATResponse:
+                case ModemLogTypeEnum.ATResponseSuccess:
                     // todo disabled info logging, enable if only user wants
                     //_logger.LogInformation($"Modem {_imei}: {message}");
                     break;
