@@ -237,14 +237,9 @@ namespace MTInfrastructure.Managers.ModemPorts
                         modemManager = new Simcom7600ModemManager(commandProcessor, null, settings, _logger);
                         break;
                     case ModemTypeEnum.QuectelEG25:
-                        //if (hardwareInfo.UacInfo == null)
-                        //{
-                        //    await preliminaryModemLogger.LogEvent(ModemLogTypeEnum.Error, "Cannot initialize Quectel EG25: UAC Info is missing.");
-                        //    commandProcessor.Dispose();
-                        //    return;
-                        //}
-                        //modemManager = new QuectelEG25ModemManager(commandProcessor, preliminaryModemLogger, settings, _logger, hardwareInfo.UacInfo);
-                        //break;
+                        settings.AudioSampleRate = 16000;
+                        modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo);
+                        break;
                     default:
                         _logger.LogError($"Unsupported modem type detected: {hardwareInfo.ModemType}");
                         commandProcessor.Dispose();

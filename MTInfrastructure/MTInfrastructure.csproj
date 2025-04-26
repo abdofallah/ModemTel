@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<DefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);OS_WINDOWS</DefineConstants>
+	<DefineConstants Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(DefineConstants);OS_LINUX</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -30,10 +32,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Dependencies\Serialib-Port\SerialibPort.csproj" />
     <ProjectReference Include="..\MTCore\MTCore.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Managers\Modem\QuectelEG25\" />
   </ItemGroup>
 
 </Project>
