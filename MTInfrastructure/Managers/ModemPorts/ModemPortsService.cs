@@ -82,7 +82,7 @@ namespace MTInfrastructure.Managers.ModemPorts
 
         public async Task ScanForModemsAsync(CancellationToken cancellationToken)
         {
-            List<DetectedModemHardwareInfo> currentHardwareList;
+            IList<DetectedModemHardwareInfo> currentHardwareList;
             try
             {
                 currentHardwareList = FindConnectedModemHardware();
@@ -508,7 +508,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         }
 
 
-        private List<DetectedModemHardwareInfo> FindConnectedModemHardware()
+        private IList<DetectedModemHardwareInfo> FindConnectedModemHardware()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
