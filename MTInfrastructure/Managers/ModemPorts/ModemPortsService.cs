@@ -29,7 +29,6 @@ namespace MTInfrastructure.Managers.ModemPorts
         private MessageManager? _messageManager;
 
         private List<string> _detectedModemsImei;
-        private List<string> _detectedModemsParentId;
         private readonly ConcurrentDictionary<string, ModemPortInfo> _detectedModemsInfo;
         private readonly ConcurrentDictionary<string, IModemManager> _detectedModemManagers;
 
@@ -50,7 +49,6 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemLogsRepository = modemLogsRepository;
 
             _detectedModemsImei = new List<string>();
-            _detectedModemsParentId = new List<string>();
             _detectedModemsInfo = new ConcurrentDictionary<string, ModemPortInfo>();
             _detectedModemManagers = new ConcurrentDictionary<string, IModemManager>();
             _newlyDetectedHardwareWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
@@ -85,6 +83,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
         }
 
+        private List<string> _currentHardwareModemsParentId = new List<string>();
         public async Task ScanForModemsAsync(CancellationToken cancellationToken)
         {
             IList<DetectedModemHardwareInfo> currentHardwareList;
@@ -98,12 +97,18 @@ namespace MTInfrastructure.Managers.ModemPorts
                 return;
             }
 
+            _currentHardwareModemsParentId.Clear();
+            foreach (var hardware in currentHardwareList)
+            {
+                _currentHardwareModemsParentId.Add(hardware.ParentIdentifier);
+            }
+
             // Handle Disconnections
             foreach (var imei in _detectedModemsImei)
             {
                 if (_detectedModemsInfo.TryGetValue(imei, out var modemInfo))
                 {
-                    if (!_detectedModemsParentId.Contains(modemInfo.ParentIdentifier))
+                    if (!_currentHardwareModemsParentId.Contains(modemInfo.ParentIdentifier))
                     {
                         _logger.LogInformation($"Hardware ({modemInfo.ParentIdentifier}) for modem IMEI {imei} disconnected.");
                         if (_detectedModemManagers.TryRemove(imei, out var modemManager))
@@ -113,7 +118,6 @@ namespace MTInfrastructure.Managers.ModemPorts
                         }
                         _detectedModemsInfo.TryRemove(imei, out _);
                         _detectedModemsImei.RemoveAll(k => k == imei);
-                        _detectedModemsParentId.RemoveAll(k => k == modemInfo.ParentIdentifier);
                         await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false);
                     }
                 }
@@ -138,6 +142,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                         // If manager becomes unresponsive, dispose and re-initialize? (More complex)
                         // For now, assume if it exists, it's okay unless Initialize failed previously.
                         // Update ports info if changed (less likely but possible)
+
+                        // TODO CHECK if imei is same
                         if (existingEntry.Value.ATPort != hardwareInfo.AtPort || existingEntry.Value.AudioPort != hardwareInfo.AudioPort)
                         {
                             _logger.LogWarning($"Port change detected for already managed modem {existingImei}. Reinitialization might be needed.");
@@ -197,7 +203,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             var waitingKeys = _newlyDetectedHardwareWaitingInitialization.Keys.ToList();
             foreach (var waitingKey in waitingKeys)
             {
-                if (!_detectedModemsParentId.Contains(waitingKey))
+                if (!_currentHardwareModemsParentId.Contains(waitingKey))
                 {
                     _newlyDetectedHardwareWaitingInitialization.TryRemove(waitingKey, out _);
                 }
@@ -267,7 +273,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                     };
 
                     // Add to dictionaries *before* registering events
-                    _detectedModemsParentId.Add(modemInfo.ParentIdentifier);
+                    _currentHardwareModemsParentId.Add(modemInfo.ParentIdentifier);
                     _detectedModemsImei.Add(modemManager.IMEI);
                     _detectedModemsInfo.TryAdd(modemManager.IMEI, modemInfo);
                     _detectedModemManagers.TryAdd(modemManager.IMEI, modemManager);
@@ -527,7 +533,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                     _logger.LogError(ex, $"Error disposing modem manager for IMEI {manager.IMEI}");
                 }
             }
-            _detectedModemsParentId.Clear();
+            _currentHardwareModemsParentId.Clear();
             _detectedModemsImei.Clear();
             _detectedModemManagers.Clear();
             _detectedModemsInfo.Clear();

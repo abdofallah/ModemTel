@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
+using MongoDB.Driver;
 
 
 namespace MTInfrastructure.Managers.Modem.Common
@@ -36,11 +37,6 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         // Properties
         public bool IsPortOpen => _serialPort.IsOpen;
-
-        // Defaults
-        private static readonly List<string> DefaultSuccessResponses = new List<string>() { "OK" };
-        private static readonly List<string> DefaultFailureResponses = new List<string>() { "ERROR" };
-
         public AtCommandProcessor(
             ILogger systemLogger,
             ModemSettings settings
@@ -140,6 +136,10 @@ namespace MTInfrastructure.Managers.Modem.Common
                 commandSource
             );
 
+            return await SendCommandAsync(atCommand);
+        }
+        public async Task<(bool success, List<string> response)> SendCommandAsync(ModemATCommandData atCommand)
+        {
             _commandQueue.Enqueue(atCommand);
             return await atCommand.WaitForResponse();
         }
@@ -155,8 +155,8 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             return new ModemATCommandData(
                 command,
-                successResponses ?? DefaultSuccessResponses,
-                failureResponses ?? DefaultFailureResponses,
+                successResponses ?? ICommandProcessor.DefaultSuccessResponses,
+                failureResponses ?? ICommandProcessor.DefaultFailureResponses,
                 timeout,
                 isMultiLine,
                 disableLogging,
@@ -201,6 +201,8 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
+
+        public static readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500);
         private async Task ProcessCommandQueueAsync()
         {
             while (!_cts.Token.IsCancellationRequested)
@@ -238,8 +240,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     // If queue is empty, send a keep-alive/unsolicited check command
                     if (!_isProcessingTransaction && _commandQueue.IsEmpty && _transactionQueue.IsEmpty)
                     {
-                        var keepAliveCommand = CreateCommand("AT", timeout: 500, disableLogging: true);
-                        await ExecuteCommandAsync(keepAliveCommand);
+                        await ExecuteCommandAsync(KeepAliveCommand);
                     }
 
                     // Small delay to prevent busy-waiting when idle
@@ -324,7 +325,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return (false, new List<string> { "ERROR: Port not open" });
             }
 
-            var responseLines = new List<string>();
+            List<string> responseLines = new List<string>();
             bool success = false;
             var ctsTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(command.Timeout + 99999)); // Add buffer to timeout
             var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ctsTimeout.Token);
@@ -334,26 +335,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // Clear Buffer
                 // Reading aggressively might clear unsolicited responses arriving *during* the read.
                 // A short delay *might* help, but isn't guaranteed. Let's try reading small chunks.
-                try
-                {
-                    byte[] flushBuffer;
-                    do
-                    {
-                        // Read up to 1024 bytes with a very short timeout (e.g., 10ms)
-                        flushBuffer = _serialPort.ReadBytes(1024, 10);
-                        if (flushBuffer.Length > 0)
-                        {
-                            string unsolicited = Encoding.UTF8.GetString(flushBuffer).Trim();
-                            await ProcessPotentialUnsolicitedAsync(unsolicited, command);
-                        }
-                    } while (flushBuffer.Length > 0 && !linkedCts.Token.IsCancellationRequested); // Keep reading if data arrives quickly
-                    // TODO to confirm if this way is good
-                }
-                catch (Exception ex)
-                {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Exception during buffer flush: {ex.Message}", command);
-                }
-
+                await TryClearSerialBufferForUnsolicited(command, linkedCts.Token);
 
                 // Send Command
                 if (!WriteToSerialPort(command.Command))
@@ -362,18 +344,14 @@ namespace MTInfrastructure.Managers.Modem.Common
                     return (false, new List<string> { "ERROR: Write failed" });
                 }
 
-
                 // Read Response
                 string currentLine = string.Empty;
-                var fullResponse = new StringBuilder();
-
                 while (!linkedCts.Token.IsCancellationRequested)
                 {
                     try
                     {
                         // Read until newline, respecting timeout
                         currentLine = _serialPort.ReadString('\n', 1024, command.Timeout).Trim();
-                        fullResponse.AppendLine(currentLine);
 
                         if (string.IsNullOrWhiteSpace(currentLine)) continue;
 
@@ -393,19 +371,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                             success = isSuccessMarker;
                             responseLines.Add(currentLine);
 
-                            // TODO required here?
-                            // Process any remaining buffer for unsolicited data *after* the final marker
-                            try
-                            {
-                                byte[] remainingBuffer = _serialPort.ReadBytes(1024, 10);
-                                if (remainingBuffer.Length > 0)
-                                {
-                                    string remainingUnsolicited = Encoding.UTF8.GetString(remainingBuffer).Trim();
-                                    await ProcessPotentialUnsolicitedAsync(remainingUnsolicited, command);
-                                }
-                            }
-                            catch (TimeoutException) { /* Expected if buffer is empty */ }
-
+                            await TryClearSerialBufferForUnsolicited(command, linkedCts.Token);
 
                             break; // Exit loop, final response found
                         }
@@ -489,7 +455,26 @@ namespace MTInfrastructure.Managers.Modem.Common
                 linkedCts.Dispose();
             }
         }
-
+        private async Task TryClearSerialBufferForUnsolicited(ModemATCommandData? currentCommand = null, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                byte[] flushBuffer;
+                do
+                {
+                    flushBuffer = _serialPort.ReadBytes(1024, 10);
+                    if (flushBuffer.Length > 0)
+                    {
+                        string unsolicited = Encoding.UTF8.GetString(flushBuffer).Trim();
+                        await ProcessPotentialUnsolicitedAsync(unsolicited, currentCommand);
+                    }
+                } while (flushBuffer.Length > 0 && !cancellationToken.IsCancellationRequested);
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, $"Exception during buffer flush: {ex.Message}", currentCommand);
+            }
+        }
         private bool IsKnownUnsolicitedPrefix(string line)
         {
             return line.StartsWith("RING") ||       // Incoming call

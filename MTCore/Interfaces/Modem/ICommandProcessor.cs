@@ -5,6 +5,9 @@ namespace MTCore.Interfaces.Modem
 {
     public interface ICommandProcessor : IDisposable
     {
+        public static readonly List<string> DefaultSuccessResponses = new List<string>() { "OK" };
+        public static readonly List<string> DefaultFailureResponses = new List<string>() { "ERROR" };
+
         bool IsPortOpen { get; }
 
         event EventHandler<CallEventArgs>? OnIncomingCall;
@@ -25,8 +28,11 @@ namespace MTCore.Interfaces.Modem
             uint timeout = 1000,
             bool isMultiLine = false,
             bool disableLogging = false,
-            string commandSource = "system");
-
+            string commandSource = "system"
+        );
+        Task<(bool success, List<string> response)> SendCommandAsync(
+            ModemATCommandData command
+        );
         ModemATCommandData CreateCommand(
             string command,
             List<string>? successResponses = null,

@@ -3,7 +3,7 @@
     public class ModemSettings
     {
         // Port Information (May become part of DetectedModemHardwareInfo mostly)
-        public string ParentPort { get; set; } = string.Empty; // Unique identifier for the hardware device
+        public string ParentPort { get; set; } = string.Empty; // Unique identifier for the hardaware device
         public string AtPort { get; set; } = string.Empty;     // Serial port for AT commands
         public string? AudioPort { get; set; } // Serial port for audio (Simcom style) - Nullable now
 
@@ -17,7 +17,7 @@
         public int AudioChannels { get; set; } = 1;      // Mono is typical for modem calls
 
         // Monitoring & Behavior
-        public int MonitoringIntervalMs { get; set; } = 1500; // Interval for status checks (SIM, Signal, etc.)
+        public int MonitoringIntervalMs { get; set; } = 3000; // Interval for status checks (SIM, Signal, etc.)
         public int CommandRetryCount { get; set; } = 2;       // Default retry count for failed commands (optional usage)
         public int IncomingCallTimeoutSec { get; set; } = 60; // Seconds before considering an unanswered incoming call missed
         public int OutgoingCallTimeoutSec { get; set; } = 90; // Seconds before considering an unanswered outgoing call failed

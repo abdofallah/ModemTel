@@ -180,11 +180,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Warning, "Failed basic call configuration (AT+CLIP=1 / AT+COLP=1).");
             }
 
-            // Initial state check
-            await UpdateSimStatusAsync();
-            await UpdateSignalStrengthAsync();
-            await UpdateNetworkOperatorAsync();
-
             // Start monitoring tasks
             StartStatusMonitoring();
             StartCallMonitoring();
@@ -294,12 +289,13 @@ namespace MTInfrastructure.Managers.Modem.Common
             }, _instanceCts.Token).FireAndForget(_systemLogger);
         }
 
+        private static readonly ModemATCommandData SimStatusATCommand = new ModemATCommandData("AT+CPIN?", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 5000, true, true);
         protected async Task UpdateSimStatusAsync()
         {
             if (!IsInitialized) return;
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CPIN?", timeout: 5000, isMultiLine: true, disableLogging: true);
+                var (success, response) = await _commandProcessor.SendCommandAsync(SimStatusATCommand);
                 if (success && response.Count > 0)
                 {
                     var newStatus = ParseSimStatus(response[0]);
@@ -324,7 +320,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (_simState != ModemSimStateEnum.Error) _simState = ModemSimStateEnum.Error;
             }
         }
-
         private ModemSimStateEnum ParseSimStatus(string response)
         {
             if (response.Contains("+CPIN: READY")) return ModemSimStateEnum.Ready;
@@ -335,6 +330,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             return ModemSimStateEnum.Unknown; // Or Error if response indicates failure explicitly
         }
 
+        private static readonly ModemATCommandData SignalStrengthATCommand = new ModemATCommandData("AT+CSQ", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 1000, true, true);
         protected async Task UpdateSignalStrengthAsync()
         {
             if (SimState != ModemSimStateEnum.Ready)
@@ -349,7 +345,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CSQ", timeout: 1000, isMultiLine: true, disableLogging: true);
+                var (success, response) = await _commandProcessor.SendCommandAsync(SignalStrengthATCommand);
                 if (success && response.Count > 0 && response[0].Contains("+CSQ:"))
                 {
                     var match = Regex.Match(response[0], @"\+CSQ: (\d+),");
@@ -376,7 +372,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (_signalStrength != 0) _signalStrength = 0;
             }
         }
-
         private int CalculateSignalStrengthPercent(int rssi)
         {
             // AT+CSQ <rssi>,<ber>
@@ -387,6 +382,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             return (int)Math.Round(rssi * 100.0 / 31.0);
         }
 
+        private static readonly ModemATCommandData NetworkOperatorATCommand = new ModemATCommandData("AT+COPS?", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 5000, true, true);
         protected async Task UpdateNetworkOperatorAsync()
         {
             if (SimState != ModemSimStateEnum.Ready)
@@ -400,7 +396,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("AT+COPS?", timeout: 5000, isMultiLine: true, disableLogging: true);
+                var (success, response) = await _commandProcessor.SendCommandAsync(NetworkOperatorATCommand);
                 if (success && response.Count > 0 && response[0].Contains("+COPS:"))
                 {
                     // +COPS: <mode>,[<format>,<oper>[,<AcT>]]
@@ -494,6 +490,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                         shouldDelay = false;
                     }
 
+                    await Task.Delay(50, _instanceCts.Token);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
@@ -516,12 +513,12 @@ namespace MTInfrastructure.Managers.Modem.Common
             await LogEvent(ModemLogTypeEnum.Information, "Call monitoring task finished.");
         }
 
-
+        private static readonly ModemATCommandData CallStatusATCommand = new ModemATCommandData("AT+CLCC", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, timeout: 5000, isMultiLine: true, disableLogging: true);
         private async Task<bool> UpdateCallStatusInternalAsync()
         {
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CLCC", timeout: 5000, isMultiLine: true, disableLogging: true);
+                var (success, response) = await _commandProcessor.SendCommandAsync(CallStatusATCommand);
                 if (!success)
                 {
                     await LogEvent(ModemLogTypeEnum.Warning, "Failed to get call status (AT+CLCC).");
