@@ -27,12 +27,10 @@ namespace MTInfrastructure.Helpers.FindModemModules
             _usbHUBInstances = new List<DeviceInstance>();
             try
             {
-                foreach (var device in DeviceInstance.GetList())
+                var currentList = DeviceInstance.GetList();
+                foreach (var device in currentList)
                 {
                     if (device.Class != "USB" || !device.Manufacturer.Contains("Standard USB HUBs")) continue;
-
-                    device.Refresh();
-
                     if ((device.Status & RequiredStatus) != RequiredStatus) continue;
 
                     _usbHUBInstances.Add(device);
@@ -60,8 +58,6 @@ namespace MTInfrastructure.Helpers.FindModemModules
                 foreach (var usbHubChild in usbHUBDevice.Children)
                 {
                     if (usbHubChild.Class != "USB") continue;
-
-                    usbHubChild.Refresh();
                     if ((usbHubChild.Status & RequiredStatus) != RequiredStatus) continue;
 
                     var hardwareIds = usbHubChild.HardwareIds;
@@ -77,7 +73,6 @@ namespace MTInfrastructure.Helpers.FindModemModules
 
                         foreach (var childPort in usbHubChild.Children)
                         {
-                            childPort.Refresh();
                             if (childPort.Class == "Ports" && (childPort.Status & RequiredStatus) == RequiredStatus)
                             {
                                 string? portName = childPort.GetDeviceProperty<string>("PortName");
@@ -122,7 +117,6 @@ namespace MTInfrastructure.Helpers.FindModemModules
 
                         foreach (var childDevice in usbHubChild.Children)
                         {
-                            childDevice.Refresh();
                             if ((childDevice.Status & RequiredStatus) != RequiredStatus) continue;
 
                             if (childDevice.Class == "Ports")
