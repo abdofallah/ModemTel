@@ -106,7 +106,6 @@ namespace MTInfrastructure.Helpers.FindModemModules
 
             try
             {
-                Console.WriteLine("FindModemModulesWindows: Starting device scan...");
                 var foundInstanceIds = new HashSet<string>();
                 bool listChanged = false;
                 List<string> deviceIdList;

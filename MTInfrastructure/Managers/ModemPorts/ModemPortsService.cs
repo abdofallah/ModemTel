@@ -14,6 +14,7 @@ using MTInfrastructure.Managers.Modem.Common;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem.Events;
 using MTInfrastructure.Managers.Modem;
+using System.Collections.Immutable;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -27,6 +28,8 @@ namespace MTInfrastructure.Managers.ModemPorts
         private CallManager? _callManager;
         private MessageManager? _messageManager;
 
+        private List<string> _detectedModemsImei;
+        private List<string> _detectedModemsParentId;
         private readonly ConcurrentDictionary<string, ModemPortInfo> _detectedModemsInfo;
         private readonly ConcurrentDictionary<string, IModemManager> _detectedModemManagers;
 
@@ -46,6 +49,8 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
 
+            _detectedModemsImei = new List<string>();
+            _detectedModemsParentId = new List<string>();
             _detectedModemsInfo = new ConcurrentDictionary<string, ModemPortInfo>();
             _detectedModemManagers = new ConcurrentDictionary<string, IModemManager>();
             _newlyDetectedHardwareWaitingInitialization = new ConcurrentDictionary<string, DateTime>();
@@ -93,34 +98,23 @@ namespace MTInfrastructure.Managers.ModemPorts
                 return;
             }
 
-            var currentHardwareIds = currentHardwareList.Select(h => h.ParentIdentifier).ToHashSet();
-            var currentlyManagedImeis = _detectedModemManagers.Keys.ToList();
-
             // Handle Disconnections
-            foreach (var imei in currentlyManagedImeis)
+            foreach (var imei in _detectedModemsImei)
             {
                 if (_detectedModemsInfo.TryGetValue(imei, out var modemInfo))
                 {
-                    // If the hardware identifier associated with this IMEI is no longer found...
-                    if (!currentHardwareIds.Contains(modemInfo.ParentIdentifier))
+                    if (!_detectedModemsParentId.Contains(modemInfo.ParentIdentifier))
                     {
                         _logger.LogInformation($"Hardware ({modemInfo.ParentIdentifier}) for modem IMEI {imei} disconnected.");
                         if (_detectedModemManagers.TryRemove(imei, out var modemManager))
                         {
                             await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem hardware disconnected.");
-                            modemManager.Dispose(); // Dispose the manager resources
+                            modemManager.Dispose();
                         }
-                        _detectedModemsInfo.TryRemove(imei, out _); // Remove from info dict
-                        await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false); // Mark offline in DB
-                    }
-                }
-                else
-                {
-                    // Inconsistency: Manager exists but info doesn't. Remove manager.
-                    if (_detectedModemManagers.TryRemove(imei, out var modemManager))
-                    {
-                        _logger.LogWarning($"Removed modem manager for IMEI {imei} due to missing info entry.");
-                        modemManager.Dispose();
+                        _detectedModemsInfo.TryRemove(imei, out _);
+                        _detectedModemsImei.RemoveAll(k => k == imei);
+                        _detectedModemsParentId.RemoveAll(k => k == modemInfo.ParentIdentifier);
+                        await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false);
                     }
                 }
             }
@@ -151,14 +145,6 @@ namespace MTInfrastructure.Managers.ModemPorts
                             existingEntry.Value.ATPort = hardwareInfo.AtPort;
                             existingEntry.Value.AudioPort = hardwareInfo.AudioPort; // Update info
                         }
-                    }
-                    else
-                    {
-                        // Inconsistency: Info exists but manager doesn't. Attempt re-initialization.
-                        _logger.LogWarning($"Manager missing for already known hardware {hardwareInfo.ParentIdentifier} (IMEI {existingImei}). Will attempt re-initialization.");
-                        _detectedModemsInfo.TryRemove(existingImei, out _); // Remove stale info
-                        // Let it fall through to the initialization logic below
-                        alreadyManaged = false;
                     }
                 }
 
@@ -211,7 +197,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             var waitingKeys = _newlyDetectedHardwareWaitingInitialization.Keys.ToList();
             foreach (var waitingKey in waitingKeys)
             {
-                if (!currentHardwareIds.Contains(waitingKey))
+                if (!_detectedModemsParentId.Contains(waitingKey))
                 {
                     _newlyDetectedHardwareWaitingInitialization.TryRemove(waitingKey, out _);
                 }
@@ -281,6 +267,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                     };
 
                     // Add to dictionaries *before* registering events
+                    _detectedModemsParentId.Add(modemInfo.ParentIdentifier);
+                    _detectedModemsImei.Add(modemManager.IMEI);
                     _detectedModemsInfo.TryAdd(modemManager.IMEI, modemInfo);
                     _detectedModemManagers.TryAdd(modemManager.IMEI, modemManager);
 
@@ -336,11 +324,10 @@ namespace MTInfrastructure.Managers.ModemPorts
             try
             {
                 var allDbModems = await _modemRepository.GetModems();
-                var currentlyManagedImeis = _detectedModemManagers.Keys.ToHashSet();
 
                 foreach (var dbModem in allDbModems)
                 {
-                    bool isConnected = currentlyManagedImeis.Contains(dbModem.IMEI);
+                    bool isConnected = _detectedModemsImei.Contains(dbModem.IMEI);
                     bool isReady = false;
                     if (isConnected && _detectedModemManagers.TryGetValue(dbModem.IMEI, out var manager))
                     {
@@ -540,6 +527,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                     _logger.LogError(ex, $"Error disposing modem manager for IMEI {manager.IMEI}");
                 }
             }
+            _detectedModemsParentId.Clear();
+            _detectedModemsImei.Clear();
             _detectedModemManagers.Clear();
             _detectedModemsInfo.Clear();
             // Optionally update DB status again here if needed
