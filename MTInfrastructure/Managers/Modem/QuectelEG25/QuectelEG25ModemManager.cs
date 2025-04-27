@@ -143,6 +143,15 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         {
             var result = new FunctionReturnResult<int?>();
 
+            var (success16khz, _) = await _commandProcessor.SendCommandAsync("AT+QDAI=3,0,0,5,0,1,1");
+            if (!success16khz)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, "Failed to set audio sampling rate 16khz (AT+QDAI=3,0,0,5,0,1,1).");
+                result.Code = "ConfigureUacAsync:SamplingRateError";
+                result.Message = "Failed to set audio sampling rate 16khz";
+                return result;
+            }
+
             var (cfgSuccess, cfgResponse) = await _commandProcessor.SendCommandAsync("AT+QCFG=\"usbcfg\"", isMultiLine: true);
             if (!cfgSuccess || !cfgResponse.Any(r => r.Contains("+QCFG: \"usbcfg\"")))
             {

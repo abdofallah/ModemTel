@@ -226,7 +226,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 {
                     ParentPort = hardwareInfo.ParentIdentifier,
                     AtPort = hardwareInfo.AtPort,
-                    AudioPort = hardwareInfo.AudioPort ?? (hardwareInfo.UacInfo?.UsbDeviceId ?? null)
+                    AudioPort = hardwareInfo.AudioPort
                 };
                 var commandProcessor = new AtCommandProcessor(_logger, settings);
 

@@ -22,6 +22,7 @@ using CM_NOTIFY_FILTER = MTInfrastructure.Helpers.PlatformInterop.Windows.Window
 using CM_NOTIFY_ACTION = MTInfrastructure.Helpers.PlatformInterop.Windows.WindowsNative.CfgMgr32.CM_NOTIFY_ACTION;
 using CM_NOTIFY_EVENT_DATA = MTInfrastructure.Helpers.PlatformInterop.Windows.WindowsNative.CfgMgr32.CM_NOTIFY_EVENT_DATA;
 using System.Collections.Immutable;
+using NAudio.CoreAudioApi;
 
 namespace MTInfrastructure.Helpers.FindModemModules
 {
@@ -148,6 +149,12 @@ namespace MTInfrastructure.Helpers.FindModemModules
                             continue;
                         }
 
+                        var retClass = WindowsNative.CfgMgr32.CM_Get_DevNode_Registry_Property(devInst, CM_DRP.CLASS, out _, out string deviceClass);
+                        if (retClass != CONFIGRET.CR_SUCCESS || deviceClass != "USB")
+                        {
+                            continue;
+                        }
+
                         DetectedModemHardwareInfo modemInfo = null;
                         ModemTypeEnum modemType = ModemTypeEnum.Unknown;
 
@@ -239,6 +246,28 @@ namespace MTInfrastructure.Helpers.FindModemModules
             string atPort = null;
             string simcomAudioPort = null;
             QuectelUacInfo quectelUacInfo = null;
+            Guid parentContainerId = Guid.Empty;
+
+            var retContainerId = WindowsNative.CfgMgr32.CM_Get_DevNode_ContainerId(parentDevInst, out parentContainerId);
+            if (retContainerId != CONFIGRET.CR_SUCCESS)
+            {
+                // Continue anyway, Simcom doesn't rely on Container ID matching for audio port
+            }
+
+            string? speakerEndpointId = null;
+            string? micEndpointId = null;
+            if (modemType == ModemTypeEnum.QuectelEG25 && parentContainerId != Guid.Empty)
+            {
+                (speakerEndpointId, micEndpointId) = FindAudioEndpointsByContainerId(parentContainerId);
+                if (speakerEndpointId != null && micEndpointId != null)
+                {
+                    quectelUacInfo = new QuectelUacInfo
+                    {
+                        SpeakerDeviceId = speakerEndpointId,
+                        MicrophoneDeviceId = micEndpointId
+                    };
+                }
+            }
 
             var retChild = WindowsNative.CfgMgr32.CM_Get_Child(out var childDevInst, parentDevInst, 0);
 
@@ -288,8 +317,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
                             WindowsNative.CfgMgr32.CM_Get_Device_ID(currentChild, out string audioInstanceId);
                             quectelUacInfo = new QuectelUacInfo
                             {
-                                UsbDeviceId = audioInstanceId,
-                                SoundCardNameHint = description
+                                UsbHardwareId = audioInstanceId
                             };
                         }
                     }
@@ -320,7 +348,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
                 }
                 else if (modemType == ModemTypeEnum.QuectelEG25)
                 {
-                    result.UacInfo = quectelUacInfo ?? new QuectelUacInfo();
+                    result.UacInfo = quectelUacInfo;
                 }
                 return result;
             }
@@ -329,6 +357,59 @@ namespace MTInfrastructure.Helpers.FindModemModules
         }
 
         // Helpers
+        private static (string? speakerEndpointId, string? micEndpointId) FindAudioEndpointsByContainerId(Guid targetContainerId)
+        {
+            string? speakerId = null;
+            string? micId = null;
+            if (targetContainerId == Guid.Empty) return (null, null);
+
+            try
+            {
+                var enumerator = new MMDeviceEnumerator();
+                var endpoints = enumerator.EnumerateAudioEndPoints(DataFlow.All, DeviceState.Active);
+
+                // Convert the PKEY struct to NAudio's PropertyKey struct if they are different
+                // Assuming they are compatible or using the same definition now.
+                // If not, create an NAudio PropertyKey instance:
+                var nAudioPKey = new PropertyKey(
+                    WindowsNative.CfgMgr32.DEVPKEY_Device_ContainerId.fmtid,
+                    (int)WindowsNative.CfgMgr32.DEVPKEY_Device_ContainerId.pid // NAudio uses int for pid
+                );
+
+
+                foreach (var endpoint in endpoints)
+                {
+                    PropertyStoreProperty? property = null; // Make nullable
+                    try
+                    {
+                        // Use the indexer to get the property, check for null
+                        property = endpoint.Properties[nAudioPKey]; // Use NAudio PropertyKey
+                        if (property != null && property.Value is Guid currentContainerId)
+                        {
+                            if (currentContainerId == targetContainerId)
+                            {
+                                // Match found! Check data flow.
+                                if (endpoint.DataFlow == DataFlow.Render && speakerId == null) // Speaker endpoint
+                                {
+                                    speakerId = endpoint.ID;
+                                }
+                                else if (endpoint.DataFlow == DataFlow.Capture && micId == null) // Microphone endpoint
+                                {
+                                    micId = endpoint.ID;
+                                }
+
+                                if (speakerId != null && micId != null) break; // Stop searching if both found
+                            }
+                        }
+                    }
+                    catch (Exception ex) { Console.WriteLine($"Error reading properties for endpoint {endpoint.ID}: {ex.Message}"); }
+                    finally { endpoint.Dispose(); }
+                }
+            }
+            catch (Exception ex) { Console.WriteLine($"Error enumerating audio endpoints: {ex.Message}"); }
+
+            return (speakerId, micId);
+        }
         private static string GetPortName(SafeDevInst devInst)
         {
             SafeRegistryHandle regKey = null;
@@ -433,11 +514,12 @@ namespace MTInfrastructure.Helpers.FindModemModules
         }
         private static bool AreUacInfoEqual(QuectelUacInfo u1, QuectelUacInfo u2)
         {
+            return false;
             if (ReferenceEquals(u1, u2)) return true;
             if (u1 == null && u2 == null) return true;
             if (u1 == null || u2 == null) return false;
-            return u1.UsbDeviceId == u2.UsbDeviceId &&
-                   u1.SoundCardNameHint == u2.SoundCardNameHint;
+            //return u1.UsbDeviceId == u2.UsbDeviceId &&
+             //      u1.SoundCardNameHint == u2.SoundCardNameHint;
         }
 
         // Device Notification Setup

@@ -202,7 +202,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
 
 
-        public static readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500);
+        public static readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500, false, true);
         private async Task ProcessCommandQueueAsync()
         {
             while (!_cts.Token.IsCancellationRequested)
@@ -697,6 +697,14 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 if (disposing)
                 {
+                    OnVoiceCallBeginRecieved = null;
+                    OnVoiceCallEndRecieved = null;
+                    OnNetworkStateChanged = null;
+                    OnUssdResponse = null;
+                    OnDtmfReceived = null;
+                    OnIncomingMessage = null;
+                    OnIncomingCall = null;
+
                     _cts.Cancel(); // Signal tasks to stop
 
                     // Wait briefly for processing task to finish

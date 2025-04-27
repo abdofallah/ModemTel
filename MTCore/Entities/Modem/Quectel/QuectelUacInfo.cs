@@ -2,7 +2,8 @@
 {
     public class QuectelUacInfo
     {
-        public string UsbDeviceId { get; set; } = string.Empty;
-        public string? SoundCardNameHint { get; set; }
+        public string UsbHardwareId { get; set; } = string.Empty;
+        public string SpeakerDeviceId { get; set; } = string.Empty;
+        public string MicrophoneDeviceId { get; set; } = string.Empty;
     }
 }

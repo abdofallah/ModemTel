@@ -281,24 +281,30 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 _renderDeviceEndpoint = null;
                 var enumerator = new MMDeviceEnumerator();
                 var allDevices = enumerator.EnumerateAudioEndPoints(DataFlow.All, DeviceState.Active);
-                string hint = _uacInfo?.SoundCardNameHint ?? "USB Audio";
 
-                _captureDeviceEndpoint = allDevices.FirstOrDefault(d =>
-                    d.DataFlow == DataFlow.Render && // Loopback capture source is the Render endpoint
-                    (d.FriendlyName.Contains(hint, StringComparison.OrdinalIgnoreCase) || d.DeviceFriendlyName.Contains(hint, StringComparison.OrdinalIgnoreCase))
-                );
+                foreach (var device in allDevices)
+                {
+                    var deviceID = device.ID.ToString();
 
-                _renderDeviceEndpoint = allDevices.FirstOrDefault(d =>
-                    d.DataFlow == DataFlow.Capture && // Playback target is the Capture endpoint
-                    (d.FriendlyName.Contains(hint, StringComparison.OrdinalIgnoreCase) || d.DeviceFriendlyName.Contains(hint, StringComparison.OrdinalIgnoreCase))
-                 );
+                    if (device.DataFlow == DataFlow.Render)
+                    {
+                        if (deviceID == _uacInfo.SpeakerDeviceId)
+                        {
+                            _captureDeviceEndpoint = device;
+                        }
+                    }
+                    else if (device.DataFlow == DataFlow.Capture)
+                    {
+                        if (deviceID == _uacInfo.MicrophoneDeviceId)
+                        {
+                            _renderDeviceEndpoint = device;
+                        }
+                    }
+                }
 
 
-                if (_captureDeviceEndpoint == null) { LogEvent(ModemLogTypeEnum.Error, $"Could not find UAC capture device (Speaker) matching hint: '{hint}'").FireAndForget(_systemLogger); return false; }
-                if (_renderDeviceEndpoint == null) { LogEvent(ModemLogTypeEnum.Error, $"Could not find UAC render device (Microphone) matching hint: '{hint}'").FireAndForget(_systemLogger); return false; }
-
-                LogEvent(ModemLogTypeEnum.Information, $"Found UAC Capture Endpoint: {_captureDeviceEndpoint.FriendlyName}").FireAndForget(_systemLogger);
-                LogEvent(ModemLogTypeEnum.Information, $"Found UAC Render Endpoint: {_renderDeviceEndpoint.FriendlyName}").FireAndForget(_systemLogger);
+                if (_captureDeviceEndpoint == null) { LogEvent(ModemLogTypeEnum.Error, $"Could not find UAC capture device (Speaker) matching: '{_uacInfo.SpeakerDeviceId}'").FireAndForget(_systemLogger); return false; }
+                if (_renderDeviceEndpoint == null) { LogEvent(ModemLogTypeEnum.Error, $"Could not find UAC render device (Microphone) matching: '{_uacInfo.MicrophoneDeviceId}'").FireAndForget(_systemLogger); return false; }
                 return true;
             }
             catch (Exception ex) { LogEvent(ModemLogTypeEnum.Error, $"Error finding Windows UAC devices: {ex.Message}").FireAndForget(_systemLogger); return false; }
@@ -380,7 +386,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             try
             {
                 // UsbDeviceId in UacInfo should be the sysfs path of the parent USB device
-                string targetUsbPath = _uacInfo.UsbDeviceId;
+                string targetUsbPath = _uacInfo.SpeakerDeviceId;
                 if (string.IsNullOrEmpty(targetUsbPath))
                 {
                     LogEvent(ModemLogTypeEnum.Error, "Cannot find ALSA device: USB device path is missing in UacInfo.").FireAndForget(_systemLogger);

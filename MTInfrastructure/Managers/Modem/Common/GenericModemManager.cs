@@ -100,8 +100,6 @@ namespace MTInfrastructure.Managers.Modem.Common
             _commandProcessor.OnIncomingMessage += HandleIncomingMessageFromProcessor;
             _commandProcessor.OnDtmfReceived += HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse += HandleUssdFromProcessor;
-            _commandProcessor.OnVoiceCallBeginRecieved += HandleVoiceCallBeginFromProcessor;
-            _commandProcessor.OnVoiceCallEndRecieved += HandleVoiceCallEndFromProcessor;
         }
 
         private void UnregisterCommandProcessorEvents()
@@ -109,8 +107,6 @@ namespace MTInfrastructure.Managers.Modem.Common
             _commandProcessor.OnIncomingMessage -= HandleIncomingMessageFromProcessor;
             _commandProcessor.OnDtmfReceived -= HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse -= HandleUssdFromProcessor;
-            _commandProcessor.OnVoiceCallBeginRecieved -= HandleVoiceCallBeginFromProcessor;
-            _commandProcessor.OnVoiceCallEndRecieved -= HandleVoiceCallEndFromProcessor;
         }
 
 
@@ -1354,30 +1350,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _isUssdSessionActive = e.IsSessionActive;
             OnUssdResponse?.Invoke(this, e);
         }
-        private async void HandleVoiceCallBeginFromProcessor(object? sender, object? e)
-        {
-            // This might be redundant if CLCC is working well, but can be useful.
-            // If we are dialing, this confirms connection start.
-            // If incoming, it also confirms start (often happens right after ATA)
-            await LogEvent(ModemLogTypeEnum.Information, "Voice call begin URC received.");
-            if (!IsInCall)
-            {
-                SetInCallState(true);
-                // Need context (MO/MT) to fire OnCallAnswered accurately here. CLCC is better.
-            }
-            await StartAudioStreamAsync(); // Ensure audio stream starts on BEGIN URC
-        }
-
-        private async void HandleVoiceCallEndFromProcessor(object? sender, object? e)
-        {
-            await LogEvent(ModemLogTypeEnum.Information, "Voice call end URC received.");
-            await StopAudioStreamAsync(); // Ensure audio stream stops on END URC
-            if (IsInCall)
-            {
-                await ResetCallStateAsync(true); // Reset state and fire event if we thought we were in a call
-            }
-        }
-
+        
         // --- Dispose Pattern ---
         public void Dispose()
         {

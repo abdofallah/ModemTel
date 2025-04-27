@@ -139,8 +139,9 @@ namespace MTInfrastructure.Helpers.FindModemModules
                                         {
                                             // Use parent path as identifier for ALSA lookup later
                                             // Finding exact sound card name here is complex, do it in manager init
-                                            UsbDeviceId = parentSysPath,
-                                            SoundCardNameHint = $"Quectel {QUECTEL_VID}:{QUECTEL_EG25_PID}" // Basic hint
+                                            // TODO
+                                            //UsbDeviceId = parentSysPath,
+                                            //SoundCardNameHint = $"Quectel {QUECTEL_VID}:{QUECTEL_EG25_PID}" // Basic hint
                                         }
                                     });
                                 }

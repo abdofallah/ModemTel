@@ -568,6 +568,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 if (disposing)
                 {
+                    OnAudioDataReceived = null;
+
                     // Signal instance cancellation
                     _instanceCts.Cancel();
 

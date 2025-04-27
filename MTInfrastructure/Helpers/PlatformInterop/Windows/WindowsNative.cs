@@ -346,6 +346,44 @@ namespace MTInfrastructure.Helpers.PlatformInterop.Windows
                 }
             }
 
+            [StructLayout(LayoutKind.Sequential)]
+            public struct PROPERTYKEY
+            {
+                public Guid fmtid;
+                public uint pid;
+
+                public PROPERTYKEY(Guid fmtid, uint pid)
+                {
+                    this.fmtid = fmtid;
+                    this.pid = pid;
+                }
+            }
+            [DllImport("CfgMgr32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern CONFIGRET CM_Get_DevNode_PropertyW(
+               SafeDevInst dnDevInst,
+               ref PROPERTYKEY PropertyKey,
+               out uint PropertyType,
+               out Guid PropertyBuffer,          // StringBuilder for single string
+               ref uint PropertyBufferSize,
+               uint ulFlags = 0);
+            public static readonly PROPERTYKEY DEVPKEY_Device_ContainerId = new PROPERTYKEY(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
+            public static CONFIGRET CM_Get_DevNode_ContainerId(SafeDevInst devInst, out Guid containerId)
+            {
+                containerId = Guid.Empty;
+                uint bufferSize = (uint)Marshal.SizeOf(typeof(Guid));
+                PROPERTYKEY pkey = DEVPKEY_Device_ContainerId; // Use the defined PKEY
+                uint propType;
+
+                CONFIGRET ret = CM_Get_DevNode_PropertyW(devInst, ref pkey, out propType, out containerId, ref bufferSize);
+                if (ret == CONFIGRET.CR_SUCCESS && propType == 13 /*DEVPROP_TYPE_GUID*/) // 13 is DEVPROP_TYPE_GUID
+                {
+                    return CONFIGRET.CR_SUCCESS;
+                }
+                // Reset guid if failed or wrong type
+                containerId = Guid.Empty;
+                return ret == CONFIGRET.CR_SUCCESS ? CONFIGRET.CR_INVALID_PROPERTY : ret; // Return invalid property if type mismatch
+            }
+
             [DllImport("cfgmgr32.dll", SetLastError = false, CharSet = CharSet.Unicode, ExactSpelling = true, EntryPoint = "CM_Open_DevNode_Key")]
             public static extern CONFIGRET CM_Open_DevNode_Key(SafeDevInst devInst, Kernel32.REGSAM samDesired, int hardwareProfile, RegDisposition disposition, out SafeRegistryHandle phkDevice, CM_OPEN_DEVNODE_KEY_FLAG ulFlags);
 

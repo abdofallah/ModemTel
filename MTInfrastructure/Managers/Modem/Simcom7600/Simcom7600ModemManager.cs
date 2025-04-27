@@ -34,6 +34,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 RaiseAudioDataReceived(args);
             };
+
+            _commandProcessor.OnVoiceCallBeginRecieved += HandleVoiceCallBeginFromProcessor;
+            _commandProcessor.OnVoiceCallEndRecieved += HandleVoiceCallEndFromProcessor;
         }
 
         public override async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
@@ -97,6 +100,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         protected override Task<FunctionReturnResult> SendModemAudioDataAsync(byte[] data)
         {
             return _simcomAudioProcessor.SendAudioDataAsync(data);
+        }
+
+        private async void HandleVoiceCallBeginFromProcessor(object? sender, object? e)
+        {
+            await StartAudioStreamAsync();
+        }
+        private async void HandleVoiceCallEndFromProcessor(object? sender, object? e)
+        {
+            await StopAudioStreamAsync();
         }
 
         // Dispose 
