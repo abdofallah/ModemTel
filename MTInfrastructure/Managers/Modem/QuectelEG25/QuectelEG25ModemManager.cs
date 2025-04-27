@@ -99,7 +99,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         }
         protected override async Task<bool> ConfigureAudioParametersAsync()
         {
-            var (success, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2");
+            var (success, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2", disableLogging: true);
             if (!success)
             {
                 await LogEvent(ModemLogTypeEnum.Error, "Failed to enable UAC mode (AT+QPCMV=1,2).");
@@ -143,7 +143,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         {
             var result = new FunctionReturnResult<int?>();
 
-            var (success16khz, _) = await _commandProcessor.SendCommandAsync("AT+QDAI=3,0,0,5,0,1,1");
+            var (success16khz, _) = await _commandProcessor.SendCommandAsync("AT+QDAI=3,0,0,5,0,1,1", disableLogging: true);
             if (!success16khz)
             {
                 await LogEvent(ModemLogTypeEnum.Error, "Failed to set audio sampling rate 16khz (AT+QDAI=3,0,0,5,0,1,1).");
@@ -152,7 +152,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 return result;
             }
 
-            var (cfgSuccess, cfgResponse) = await _commandProcessor.SendCommandAsync("AT+QCFG=\"usbcfg\"", isMultiLine: true);
+            var (cfgSuccess, cfgResponse) = await _commandProcessor.SendCommandAsync("AT+QCFG=\"usbcfg\"", isMultiLine: true, disableLogging: true);
             if (!cfgSuccess || !cfgResponse.Any(r => r.Contains("+QCFG: \"usbcfg\"")))
             {
                 await LogEvent(ModemLogTypeEnum.Error, "Failed to query USB configuration (AT+QCFG=\"usbcfg\").");
@@ -171,17 +171,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 string uacValue = parts[uacEnableIndex].Trim();
                 if (uacValue == "0")
                 {
-                    await LogEvent(ModemLogTypeEnum.Information, "UAC is disabled in USB configuration. Attempting to enable...");
                     parts[uacEnableIndex] = "1";
                     string newConfigPayload = string.Join(",", parts.Skip(1)).Trim();
                     string enableCommand = $"AT+QCFG=\"usbcfg\",{newConfigPayload}";
-                    var (enableSuccess, _) = await _commandProcessor.SendCommandAsync(enableCommand);
+                    var (enableSuccess, _) = await _commandProcessor.SendCommandAsync(enableCommand, disableLogging: true);
 
                     if (enableSuccess)
                     {
-                        await LogEvent(ModemLogTypeEnum.Warning, "UAC enabled. Module requires REBOOT. Sending AT+CFUN=1,1...");
-                        // Use CFUN=1,1 for reboot
-                        await _commandProcessor.SendCommandAsync("AT+CFUN=1,1", timeout: 1000); // Don't wait for OK
+                        await _commandProcessor.SendCommandAsync("AT+QPOWD=0", timeout: 1000, disableLogging: true); // Don't wait for OK
 
                         result.Success = true; // Command sent
                         result.Data = -1; // Indicate reboot needed
