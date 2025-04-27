@@ -6,7 +6,6 @@ using MTCore.Entities.Modem.Quectel;
 using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
 using MTCore.Entities.Modem.Manager;
-using MTInfrastructure.Managers.Modem.Common;
 using System.Runtime.InteropServices;
 using System.Collections.Concurrent;
 using MTInfrastructure.PlatformInterop.Linux;
@@ -321,7 +320,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                         
                 // Playback
                 _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 10);
-                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromSeconds(1), DiscardOnBufferOverflow = false };
+                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromMilliseconds(700), DiscardOnBufferOverflow = true };
                 _waveOutDevice.Init(_waveOutProvider);
                 _waveOutDevice.Play();
 
@@ -448,9 +447,8 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             if (handle == IntPtr.Zero) return;
 
             // Determine buffer size based on desired latency (e.g., 40ms)
-            int bufferFrames = (AudioSampleRate * 40) / 1000;
-            int frameSize = (AudioBitsPerSample / 8) * AudioChannels; // Bytes per frame
-            byte[] buffer = new byte[bufferFrames * frameSize];
+            int bufferFrames = 16000;
+            byte[] buffer = new byte[bufferFrames];
             var bufferHandle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
             IntPtr bufferPtr = bufferHandle.AddrOfPinnedObject();
 
@@ -462,9 +460,8 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
                     if (framesRead > 0)
                     {
-                        int bytesRead = (int)(framesRead * frameSize);
-                        byte[] capturedData = new byte[bytesRead];
-                        Marshal.Copy(bufferPtr, capturedData, 0, bytesRead);
+                        byte[] capturedData = new byte[framesRead];
+                        Marshal.Copy(bufferPtr, capturedData, 0, (int)framesRead);
                         OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(capturedData));
                     }
                     else if (framesRead < 0) // Error
@@ -526,10 +523,8 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                                     else if (framesWritten < 0) // Error
                                     {
                                         LogEvent(ModemLogTypeEnum.Error, $"ALSA write error (code: {framesWritten}). Stopping playback loop.").FireAndForget(_systemLogger);
-                                        // Possibly try snd_pcm_recover here?
-                                        goto PlaybackLoopEnd; // Break outer loop
+                                        goto PlaybackLoopEnd;
                                     }
-                                    // If framesWritten == 0, try again? Or buffer full?
                                 }
                                 finally
                                 {

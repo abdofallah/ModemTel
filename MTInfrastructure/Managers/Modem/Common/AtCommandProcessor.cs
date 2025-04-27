@@ -202,7 +202,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
 
 
-        public static readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500, false, true);
+        public readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500, false, true);
         private async Task ProcessCommandQueueAsync()
         {
             while (!_cts.Token.IsCancellationRequested)
