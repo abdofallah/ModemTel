@@ -462,42 +462,28 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             while (!_instanceCts.Token.IsCancellationRequested)
             {
-                bool shouldDelay = true;
                 try
                 {
                     if (_callMonitorPaused || _currentState != ModemStateEnum.Ready || !_isRadioEnabled)
                     {
-                        await Task.Delay(200, _instanceCts.Token);
+                        await Task.Delay(50, _instanceCts.Token);
                         continue;
                     }
 
                     _callMonitorProcessing = true;
-                    if (!await UpdateCallStatusInternalAsync())
-                    {
-                        // Error occurred, longer delay
-                        await Task.Delay(2000, _instanceCts.Token);
-                        shouldDelay = false;
-                    }
-
-                    await Task.Delay(50, _instanceCts.Token);
+                    await UpdateCallStatusInternalAsync();
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
                     await LogEvent(ModemLogTypeEnum.Error, $"Error in call monitoring loop: {ex.Message}");
-                    await Task.Delay(2000, _instanceCts.Token); // Longer delay on error
-                    shouldDelay = false;
                 }
                 finally
                 {
                     _callMonitorProcessing = false;
                 }
 
-                if (shouldDelay)
-                {
-                    // Normal delay between checks
-                    await Task.Delay(500, _instanceCts.Token);
-                }
+                await Task.Delay(50, _instanceCts.Token);
             }
             await LogEvent(ModemLogTypeEnum.Information, "Call monitoring task finished.");
         }

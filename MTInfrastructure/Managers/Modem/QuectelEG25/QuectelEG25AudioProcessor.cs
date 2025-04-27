@@ -29,11 +29,6 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         // Events
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
 
-        // Audio Format
-        private const int SampleRate = 8000; // TODO get from parent class
-        private const int BitsPerSample = 16; // TODO get from parent class
-        private const int Channels = 1; // TODO get from parent class
-
         // Platform Specific Resources
         // WINDOWS
         private WasapiCapture? _waveInDevice;
@@ -315,7 +310,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
             try
             {
-                var waveFormat = new WaveFormat(AudioSampleRate, BitsPerSample, Channels);
+                var waveFormat = new WaveFormat(AudioSampleRate, AudioBitsPerSample, AudioChannels);
 
                 // Capture
                 _waveInDevice = new WasapiCapture(_renderDeviceEndpoint);
@@ -323,11 +318,10 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 _waveInDevice.DataAvailable += WaveIn_DataAvailable;
                 _waveInDevice.RecordingStopped += WaveIn_RecordingStopped;
                 _waveInDevice.StartRecording();
-                
-                
+                        
                 // Playback
-                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 40); // Latency 100ms is good too but lets try 40ms
-                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromSeconds(1), DiscardOnBufferOverflow = true };
+                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 10);
+                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromSeconds(1), DiscardOnBufferOverflow = false };
                 _waveOutDevice.Init(_waveOutProvider);
                 _waveOutDevice.Play();
 
@@ -352,11 +346,9 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         private void WaveIn_RecordingStopped(object? sender, StoppedEventArgs e)
         {
             LogEvent(ModemLogTypeEnum.Warning, $"NAudio recording stopped. Exception: {e.Exception?.Message ?? "None"}").FireAndForget(_systemLogger);
-            // Don't automatically set _isAudioPathActive = false here, rely on StopAudioProcessing
-            // Could trigger StopAudioProcessingAsync? Be careful of loops.
             if (e.Exception != null)
             {
-                StopAudioProcessingAsync().FireAndForget(_systemLogger); // Trigger full stop on error
+                StopAudioProcessingAsync().FireAndForget(_systemLogger);
             }
         }
         private void StopWindowsUacAudio()
@@ -385,23 +377,17 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             try
             {
                 // UsbDeviceId in UacInfo should be the sysfs path of the parent USB device
-                string targetUsbPath = _uacInfo.SpeakerDeviceId;
-                if (string.IsNullOrEmpty(targetUsbPath))
-                {
-                    LogEvent(ModemLogTypeEnum.Error, "Cannot find ALSA device: USB device path is missing in UacInfo.").FireAndForget(_systemLogger);
-                    return false;
-                }
-
-                _alsaDeviceName = AlsaAudioInterop.FindAlsaCardDeviceByUsbPath(targetUsbPath);
+                int targetSoundCardIndex = _uacInfo.AlsaCardIndex;
+                _alsaDeviceName = AlsaAudioInterop.FindAlsaCardDeviceByUsbPath(targetSoundCardIndex);
 
                 if (_alsaDeviceName != null)
                 {
-                    LogEvent(ModemLogTypeEnum.Information, $"Found ALSA device '{_alsaDeviceName}' for USB path '{targetUsbPath}'.").FireAndForget(_systemLogger);
+                    LogEvent(ModemLogTypeEnum.Information, $"Found ALSA device '{_alsaDeviceName}' for USB path '{targetSoundCardIndex}'.").FireAndForget(_systemLogger);
                     return true;
                 }
                 else
                 {
-                    LogEvent(ModemLogTypeEnum.Error, $"Could not find ALSA sound card corresponding to USB path '{targetUsbPath}'.").FireAndForget(_systemLogger);
+                    LogEvent(ModemLogTypeEnum.Error, $"Could not find ALSA sound card corresponding to USB path '{targetSoundCardIndex}'.").FireAndForget(_systemLogger);
                     return false;
                 }
             }
@@ -430,14 +416,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 // Open Playback Device
                 _alsaPlaybackHandle = AlsaAudioInterop.OpenDevice(_alsaDeviceName, SndPcmStream.Playback, SndPcmOpenMode.None);
                 if (_alsaPlaybackHandle == IntPtr.Zero) return false; // Error logged in OpenDevice
-                if (!AlsaAudioInterop.SetHardwareParams(_alsaPlaybackHandle, SampleRate, Channels, SndPcmFormat.S16_LE))
+                if (!AlsaAudioInterop.SetHardwareParams(_alsaPlaybackHandle, (uint)AudioSampleRate, (uint)AudioChannels, SndPcmFormat.S16_LE))
                 { AlsaAudioInterop.CloseDevice(ref _alsaPlaybackHandle); return false; }
 
                 // Open Capture Device
                 _alsaCaptureHandle = AlsaAudioInterop.OpenDevice(_alsaDeviceName, SndPcmStream.Capture, SndPcmOpenMode.None);
                 if (_alsaCaptureHandle == IntPtr.Zero)
                 { AlsaAudioInterop.CloseDevice(ref _alsaPlaybackHandle); return false; } // Clean up playback handle
-                if (!AlsaAudioInterop.SetHardwareParams(_alsaCaptureHandle, SampleRate, Channels, SndPcmFormat.S16_LE))
+                if (!AlsaAudioInterop.SetHardwareParams(_alsaCaptureHandle, (uint)AudioSampleRate, (uint)AudioChannels, SndPcmFormat.S16_LE))
                 { AlsaAudioInterop.CloseDevice(ref _alsaCaptureHandle); AlsaAudioInterop.CloseDevice(ref _alsaPlaybackHandle); return false; }
 
 
@@ -447,8 +433,6 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                  // Start Playback Task
                  _alsaPlaybackTask = Task.Run(() => AlsaPlaybackLoop(cancellationToken), cancellationToken);
 
-
-                LogEvent(ModemLogTypeEnum.Information, "ALSA capture and playback started.").FireAndForget(_systemLogger);
                 return true;
             }
             catch (Exception ex)
@@ -464,15 +448,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             if (handle == IntPtr.Zero) return;
 
             // Determine buffer size based on desired latency (e.g., 40ms)
-            int bufferFrames = (SampleRate * 40) / 1000;
-            int frameSize = (BitsPerSample / 8) * Channels; // Bytes per frame
+            int bufferFrames = (AudioSampleRate * 40) / 1000;
+            int frameSize = (AudioBitsPerSample / 8) * AudioChannels; // Bytes per frame
             byte[] buffer = new byte[bufferFrames * frameSize];
             var bufferHandle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
             IntPtr bufferPtr = bufferHandle.AddrOfPinnedObject();
 
             try
             {
-                 LogEvent(ModemLogTypeEnum.Information, "ALSA capture loop started.").FireAndForget(_systemLogger);
                 while (!cancellationToken.IsCancellationRequested && handle != IntPtr.Zero)
                 {
                     long framesRead = AlsaAudioInterop.ReadFromDevice(handle, bufferPtr, bufferFrames);
@@ -509,13 +492,12 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             if (handle == IntPtr.Zero || _alsaPlaybackQueue == null || _alsaPlaybackSemaphore == null) return;
 
 
-            int bufferFrames = (SampleRate * 40) / 1000;
-            int frameSize = (BitsPerSample / 8) * Channels; // Bytes per frame
+            int bufferFrames = (AudioSampleRate * 40) / 1000;
+            int frameSize = (AudioBitsPerSample / 8) * AudioChannels; // Bytes per frame
             int bufferSize = bufferFrames * frameSize;
 
             try
             {
-                LogEvent(ModemLogTypeEnum.Information, "ALSA playback loop started.").FireAndForget(_systemLogger);
                 while (!cancellationToken.IsCancellationRequested && handle != IntPtr.Zero)
                 {
                     await _alsaPlaybackSemaphore.WaitAsync(cancellationToken);
@@ -585,8 +567,6 @@ namespace MTInfrastructure.Managers.Modem.Quectel
              _alsaPlaybackSemaphore = null;
              _alsaCaptureTask = null;
              _alsaPlaybackTask = null;
-
-             LogEvent(ModemLogTypeEnum.Information, "ALSA devices closed.").FireAndForget(_systemLogger);
         }
 
 

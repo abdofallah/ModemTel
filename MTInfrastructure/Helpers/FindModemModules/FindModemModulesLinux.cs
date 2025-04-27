@@ -2,6 +2,7 @@
 using MTCore.Entities.Modem;
 using MTCore.Entities.Modem.Quectel;
 using MTInfrastructure.PlatformInterop;
+using MTInfrastructure.PlatformInterop.Linux;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -130,19 +131,14 @@ namespace MTInfrastructure.Helpers.FindModemModules
                             {
                                 if (IsPortAvailable(atPortPath))
                                 {
+                                    int alsaCardIndex = AlsaAudioInterop.FindAlsaCardIndexByUsbSysfsPath_LibAsound(parentSysPath);
+
                                     result.Add(new DetectedModemHardwareInfo
                                     {
                                         ParentIdentifier = parentSysPath,
                                         ModemType = ModemTypeEnum.QuectelEG25,
                                         AtPort = atPortPath,
-                                        UacInfo = new QuectelUacInfo
-                                        {
-                                            // Use parent path as identifier for ALSA lookup later
-                                            // Finding exact sound card name here is complex, do it in manager init
-                                            // TODO
-                                            //UsbDeviceId = parentSysPath,
-                                            //SoundCardNameHint = $"Quectel {QUECTEL_VID}:{QUECTEL_EG25_PID}" // Basic hint
-                                        }
+                                        UacInfo = alsaCardIndex != -1 ? new QuectelUacInfo { UsbHardwareId = parentSysPath, AlsaCardIndex = alsaCardIndex } : null
                                     });
                                 }
                                 else

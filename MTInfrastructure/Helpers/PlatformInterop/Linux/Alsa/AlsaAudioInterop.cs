@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using MTInfrastructure.Helpers.PlatformInterop.Linux.Alsa;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace MTInfrastructure.PlatformInterop.Linux
@@ -6,6 +7,23 @@ namespace MTInfrastructure.PlatformInterop.Linux
     [SupportedOSPlatform("linux")]
     internal static class AlsaAudioInterop
     {
+        // --- Control Interface Functions ---
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_open", SetLastError = true)]
+        private static extern int SndCtlOpen(ref IntPtr ctl, string name, int mode); // name is "hw:N" where N is card index
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_close", SetLastError = true)]
+        private static extern int SndCtlClose(IntPtr ctl);
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_malloc", SetLastError = true)]
+        private static extern int SndCtlCardInfoMalloc(ref IntPtr ptr);
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_free", SetLastError = true)]
+        private static extern void SndCtlCardInfoFree(IntPtr obj);
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info", SetLastError = true)]
+        private static extern int SndCtlCardInfo(IntPtr ctl, IntPtr info); // Fills the info structure
+
         // --- PCM Functions ---
         [DllImport(Libraries.LibAsound, EntryPoint = "snd_pcm_open", SetLastError = true)]
         private static extern int SndPcmOpen(ref IntPtr pcm, string name, SndPcmStream stream, SndPcmOpenMode mode);
@@ -66,8 +84,142 @@ namespace MTInfrastructure.PlatformInterop.Linux
         [DllImport(Libraries.LibAsound, EntryPoint = "snd_card_get_name", SetLastError = true)]
         private static extern int SndCardGetName(int card, out IntPtr namePtr);
 
+        // --- Functions to get data FROM snd_ctl_card_info_t* ---
+        // The snd_ctl_card_info_t struct itself is opaque. Use getters.
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_id", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetId(IntPtr obj); // Returns const char* (string ID)
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_driver", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetDriver(IntPtr obj); // Returns const char* (driver name)
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_name", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetName(IntPtr obj); // Returns const char* (short name)
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_longname", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetLongname(IntPtr obj); // Returns const char* (long name)
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_mixername", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetMixername(IntPtr obj); // Returns const char* (default mixer name)
+
+        [DllImport(Libraries.LibAsound, EntryPoint = "snd_ctl_card_info_get_components", SetLastError = false)] // Does not set errno
+        private static extern IntPtr SndCtlCardInfoGetComponents(IntPtr obj); // Returns const char* (components)
+
 
         // --- Helper Methods ---
+
+        /// <summary>
+        /// Gets detailed information about a specific ALSA card.
+        /// </summary>
+        /// <param name="cardIndex">The index of the card (0, 1, ...).</param>
+        /// <returns>A tuple containing ID, Driver, Name, LongName, or null on failure.</returns>
+        public static (string? Id, string? Driver, string? Name, string? LongName)? GetCardInfo(int cardIndex)
+        {
+            IntPtr ctlHandle = IntPtr.Zero;
+            IntPtr cardInfoPtr = IntPtr.Zero;
+            string cardDeviceName = $"hw:{cardIndex}";
+
+            try
+            {
+                // 1. Open the control interface for the card
+                int err = SndCtlOpen(ref ctlHandle, cardDeviceName, 0); // mode 0 is default
+                if (err < 0)
+                {
+                    // Don't log verbosely here, might just be checking non-existent cards
+                    // Console.WriteLine($"ALSA Error opening control for {cardDeviceName}: {GetAlsaError(err)} ({err})");
+                    return null;
+                }
+
+                // 2. Allocate memory for the card info structure
+                err = SndCtlCardInfoMalloc(ref cardInfoPtr);
+                if (err < 0)
+                {
+                    Console.WriteLine($"ALSA Error allocating card_info: {GetAlsaError(err)} ({err})");
+                    return null;
+                }
+
+                // 3. Query the card information
+                err = SndCtlCardInfo(ctlHandle, cardInfoPtr);
+                if (err < 0)
+                {
+                    Console.WriteLine($"ALSA Error getting card_info for {cardDeviceName}: {GetAlsaError(err)} ({err})");
+                    return null;
+                }
+
+                // 4. Extract information using the getter functions
+                string? id = Marshal.PtrToStringAnsi(SndCtlCardInfoGetId(cardInfoPtr));
+                string? driver = Marshal.PtrToStringAnsi(SndCtlCardInfoGetDriver(cardInfoPtr));
+                string? name = Marshal.PtrToStringAnsi(SndCtlCardInfoGetName(cardInfoPtr));
+                string? longName = Marshal.PtrToStringAnsi(SndCtlCardInfoGetLongname(cardInfoPtr));
+                // You can also get mixername, components etc. if needed
+
+                return (id, driver, name, longName);
+            }
+            finally
+            {
+                // 5. Free the allocated card info structure
+                if (cardInfoPtr != IntPtr.Zero)
+                {
+                    SndCtlCardInfoFree(cardInfoPtr);
+                }
+                // 6. Close the control interface handle
+                if (ctlHandle != IntPtr.Zero)
+                {
+                    SndCtlClose(ctlHandle);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Finds the ALSA card index associated with a given USB device sysfs path
+        /// by checking the LongName reported by the ALSA control interface.
+        /// </summary>
+        /// <param name="targetUsbSysfsPath">The full sysfs path of the parent USB device.</param>
+        /// <returns>The ALSA card index, or -1 if not found or on error.</returns>
+        public static int FindAlsaCardIndexByUsbSysfsPath_LibAsound(string targetUsbSysfsPath)
+        {
+            // Convert the sysfs path to the expected format in the ALSA longname
+            string? targetAlsaUsbId = AlsaUtils.ConvertSysfsPathToAlsaUsbId(targetUsbSysfsPath);
+            if (targetAlsaUsbId == null)
+            {
+                Console.WriteLine($"Error: Could not convert sysfs path '{targetUsbSysfsPath}' to ALSA USB ID format.");
+                return -1;
+            }
+
+            int card = -1;
+            int foundCardIndex = -1;
+
+            // Iterate through all available sound cards
+            while (SndCardNext(ref card) == 0 && card >= 0)
+            {
+                // Use your existing helper to get card details
+                var cardInfo = GetCardInfo(card); // This already handles opening/closing ctl
+
+                if (cardInfo.HasValue)
+                {
+                    string? longName = cardInfo.Value.LongName;
+                    string? cardId = cardInfo.Value.Id; // For logging
+
+                    // Check if the LongName contains the specific USB path identifier string
+                    if (!string.IsNullOrEmpty(longName) && longName.Contains(targetAlsaUsbId))
+                    {
+                        foundCardIndex = card;
+                        break; // Found the card, no need to check further
+                    }
+                    else
+                    {
+                        // Console.WriteLine($"Debug: Card {card} (ID: '{cardId}') LongName '{longName}' does not contain '{targetAlsaUsbId}'");
+                    }
+                }
+                else
+                {
+                    // GetCardInfo failed (error already logged inside it, or card doesn't exist)
+                    // Console.WriteLine($"Debug: Could not get info for ALSA card {card}. Skipping.");
+                }
+            } // End while loop
+
+            return foundCardIndex;
+        }
 
         private static string GetAlsaError(int errCode)
         {
@@ -204,39 +356,17 @@ namespace MTInfrastructure.PlatformInterop.Linux
         /// <summary>
         /// Finds the ALSA card/device name (e.g., "hw:CARD=X,DEV=Y") associated with a given USB device sysfs path.
         /// </summary>
-        public static string? FindAlsaCardDeviceByUsbPath(string targetUsbSysfsPath)
+        public static string? FindAlsaCardDeviceByUsbPath(int alsaCardIndex)
         {
-            int card = -1;
-            while (SndCardNext(ref card) == 0 && card >= 0)
+            var currentCardInfo = GetCardInfo(alsaCardIndex);
+
+            string cardSysfsPath = $"/sys/class/sound/card{alsaCardIndex}";
+            if (Directory.Exists(cardSysfsPath))
             {
-                string cardSysfsPath = $"/sys/class/sound/card{card}";
-                if (Directory.Exists(cardSysfsPath))
-                {
-                    try
-                    {
-                        // Read the 'device' link to find the underlying device path
-                        string? deviceLinkPath = Path.GetFullPath(Path.Combine(cardSysfsPath, "device"));
-                        // The target path might be a parent of the actual sound card's device path
-                        if (deviceLinkPath.StartsWith(targetUsbSysfsPath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            // Found the card associated with the USB device.
-                            // Assume device 0 for UAC audio (usually correct, but could be refined)
-                            Console.WriteLine($"Found ALSA Card {card} linked to USB path {targetUsbSysfsPath}. Using device 0.");
-                            // Use plughw for automatic conversions
-                            return $"plughw:{card},0";
-                        }
-                    }
-                    catch (IOException ex)
-                    {
-                        Console.WriteLine($"IO Error checking ALSA card {card}: {ex.Message}");
-                    }
-                    catch (UnauthorizedAccessException ex)
-                    {
-                        Console.WriteLine($"Access Error checking ALSA card {card}: {ex.Message}");
-                    }
-                }
+                return $"plughw:{alsaCardIndex},0";
             }
-            return null; // Not found
+
+            return null;
         }
     }
 }
