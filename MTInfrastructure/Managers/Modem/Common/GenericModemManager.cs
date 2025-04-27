@@ -1092,11 +1092,6 @@ namespace MTInfrastructure.Managers.Modem.Common
         // --- Audio Management (Abstracted) ---
         public async Task<bool> StartAudioStreamAsync()
         {
-            if (!_isInCall)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot start audio stream: Not in call.");
-                return false;
-            }
             return await StartModemAudioStreamAsync(); // Call derived class implementation
         }
 

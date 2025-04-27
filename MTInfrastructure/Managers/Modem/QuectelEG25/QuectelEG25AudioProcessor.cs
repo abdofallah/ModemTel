@@ -447,8 +447,9 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             if (handle == IntPtr.Zero) return;
 
             // Determine buffer size based on desired latency (e.g., 40ms)
-            int bufferFrames = 16000;
-            byte[] buffer = new byte[bufferFrames];
+            int bufferFrames = (AudioSampleRate * 40) / 1000;
+            int frameSize = (AudioBitsPerSample / 8) * AudioChannels; // Bytes per frame
+            byte[] buffer = new byte[bufferFrames * frameSize];
             var bufferHandle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
             IntPtr bufferPtr = bufferHandle.AddrOfPinnedObject();
 
@@ -460,13 +461,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
                     if (framesRead > 0)
                     {
-                        byte[] capturedData = new byte[framesRead];
-                        Marshal.Copy(bufferPtr, capturedData, 0, (int)framesRead);
+                        int bytesRead = (int)(framesRead * frameSize);
+                        byte[] capturedData = new byte[bytesRead];
+                        Marshal.Copy(bufferPtr, capturedData, 0, bytesRead);
                         OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(capturedData));
                     }
                     else if (framesRead < 0) // Error
                     {
-                         LogEvent(ModemLogTypeEnum.Error, $"ALSA read error (code: {framesRead}). Stopping capture.").FireAndForget(_systemLogger);
+                        LogEvent(ModemLogTypeEnum.Error, $"ALSA read error (code: {framesRead}). Stopping capture.").FireAndForget(_systemLogger);
                         break; // Exit loop on error
                     }
                     // If framesRead == 0, EAGAIN might have occurred (non-blocking), just loop again
@@ -474,12 +476,12 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
             catch (Exception ex)
             {
-                 LogEvent(ModemLogTypeEnum.Error, $"Exception in ALSA capture loop: {ex.Message}").FireAndForget(_systemLogger);
+                LogEvent(ModemLogTypeEnum.Error, $"Exception in ALSA capture loop: {ex.Message}").FireAndForget(_systemLogger);
             }
             finally
             {
                 if (bufferHandle.IsAllocated) bufferHandle.Free();
-                 LogEvent(ModemLogTypeEnum.Information, "ALSA capture loop finished.").FireAndForget(_systemLogger);
+                LogEvent(ModemLogTypeEnum.Information, "ALSA capture loop finished.").FireAndForget(_systemLogger);
                 // Don't close handle here, StopLinuxUacAudio handles it
             }
         }
@@ -505,7 +507,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                         if (data != null && data.Length > 0)
                         {
                             int bytesWritten = 0;
-                            while(bytesWritten < data.Length && !cancellationToken.IsCancellationRequested && handle != IntPtr.Zero)
+                            while (bytesWritten < data.Length && !cancellationToken.IsCancellationRequested && handle != IntPtr.Zero)
                             {
                                 int bytesToWrite = Math.Min(bufferSize, data.Length - bytesWritten);
                                 var dataHandle = GCHandle.Alloc(data, GCHandleType.Pinned);
@@ -523,8 +525,10 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                                     else if (framesWritten < 0) // Error
                                     {
                                         LogEvent(ModemLogTypeEnum.Error, $"ALSA write error (code: {framesWritten}). Stopping playback loop.").FireAndForget(_systemLogger);
-                                        goto PlaybackLoopEnd;
+                                        // Possibly try snd_pcm_recover here?
+                                        goto PlaybackLoopEnd; // Break outer loop
                                     }
+                                    // If framesWritten == 0, try again? Or buffer full?
                                 }
                                 finally
                                 {
@@ -534,7 +538,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                         }
                     }
                 }
-             PlaybackLoopEnd:;
+            PlaybackLoopEnd:;
             }
             catch (OperationCanceledException) { /* Expected */ }
             catch (Exception ex)
@@ -543,7 +547,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
             finally
             {
-                 LogEvent(ModemLogTypeEnum.Information, "ALSA playback loop finished.").FireAndForget(_systemLogger);
+                LogEvent(ModemLogTypeEnum.Information, "ALSA playback loop finished.").FireAndForget(_systemLogger);
                 // Don't close handle here, StopLinuxUacAudio handles it
             }
         }
