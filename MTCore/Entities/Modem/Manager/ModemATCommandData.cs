@@ -40,5 +40,11 @@
         {
             return _tcs.Task;
         }
+
+        public void ResetResult()
+        {
+            if (!_tcs.Task.IsCompleted && !_tcs.Task.IsCanceled && !_tcs.Task.IsFaulted) return;
+            _tcs = new TaskCompletionSource<(bool success, List<string> response)>();
+        }
     }
 }

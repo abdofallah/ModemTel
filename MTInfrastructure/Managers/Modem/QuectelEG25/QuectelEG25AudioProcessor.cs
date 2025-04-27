@@ -36,7 +36,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
         // Platform Specific Resources
         // WINDOWS
-        private WasapiLoopbackCapture? _waveInDevice;
+        private WasapiCapture? _waveInDevice;
         private WasapiOut? _waveOutDevice;
         private BufferedWaveProvider? _waveOutProvider;
         private MMDevice? _captureDeviceEndpoint;
@@ -315,22 +315,21 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
             try
             {
-                var waveFormat = new WaveFormat(SampleRate, BitsPerSample, Channels);
+                var waveFormat = new WaveFormat(AudioSampleRate, BitsPerSample, Channels);
 
                 // Capture
-                _waveInDevice = new WasapiLoopbackCapture(_captureDeviceEndpoint);
+                _waveInDevice = new WasapiCapture(_renderDeviceEndpoint);
                 _waveInDevice.WaveFormat = waveFormat;
                 _waveInDevice.DataAvailable += WaveIn_DataAvailable;
                 _waveInDevice.RecordingStopped += WaveIn_RecordingStopped;
-
+                _waveInDevice.StartRecording();
+                
+                
                 // Playback
-                _waveOutDevice = new WasapiOut(_renderDeviceEndpoint, AudioClientShareMode.Shared, true, 100); // Latency 100ms
+                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 40); // Latency 100ms is good too but lets try 40ms
                 _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromSeconds(1), DiscardOnBufferOverflow = true };
                 _waveOutDevice.Init(_waveOutProvider);
-
-                // Start
                 _waveOutDevice.Play();
-                _waveInDevice.StartRecording();
 
                 return true;
             }

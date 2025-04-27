@@ -313,6 +313,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task ExecuteCommandAsync(ModemATCommandData command)
         {
+            command.ResetResult();// in case we try to resuse ModemATCommandData
             var (success, response) = await ExecuteCommandInternalAsync(command);
             command.SetResult(success, response);
         }
@@ -535,11 +536,15 @@ namespace MTInfrastructure.Managers.Modem.Common
                         OnVoiceCallBeginRecieved?.Invoke(this, null);
                         await LogEvent(ModemLogTypeEnum.Unsolicited, "URC: Voice Call Begin");
                     }
-                    else if (trimmedLine.StartsWith("NO CARRIER") || trimmedLine.StartsWith("VOICE CALL: END"))
+                    else if (trimmedLine.StartsWith("VOICE CALL: END"))
                     {
                         // Could be call end or command failure, context matters. Assume unsolicited end here.
                         OnVoiceCallEndRecieved?.Invoke(this, null);
                         await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: Call End ({trimmedLine})");
+                    }
+                    else if (trimmedLine.StartsWith("NO CARRIER"))
+                    {
+                        // nothing??
                     }
                     else if (trimmedLine.StartsWith("+CMT:")) // SMS header, expect body next
                     {
@@ -628,7 +633,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Error, $"Error handling incoming SMS URC: {ex.Message} (Header: {headerLine}, Body: {bodyLine})");
             }
         }
-
 
         private async Task HandleDtmfAsync(string line)
         {

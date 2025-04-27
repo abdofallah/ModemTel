@@ -37,6 +37,9 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 {
                     RaiseAudioDataReceived(args);
                 };
+
+                OnCallAnswered += (sender, args) => _quectelAudioProcessor?.StartAudioProcessingAsync();
+                OnCallEnded += (sender, args) => _quectelAudioProcessor?.StopAudioProcessingAsync();
             }
         }
 
@@ -72,7 +75,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 UpdateStateInternal(ModemStateEnum.Error);
                 return false;
             }
-          
+
             if (setInitalizeSuccessStatus)
             {
                 _isInitialized = true;

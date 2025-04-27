@@ -528,11 +528,13 @@ namespace MTInfrastructure.Managers.Modem.Common
                         var parts = line.Split(',');
                         if (parts.Length >= 6 &&
                             int.TryParse(parts[1].Trim(), out int dir) && // 0=MO, 1=MT
-                            int.TryParse(parts[2].Trim(), out int stat)) // 0=active, 1=held, 2=dialing, 3=alerting, 4=incoming, 5=waiting, 6=disconnect
+                            int.TryParse(parts[2].Trim(), out int stat) &&// 0=active, 1=held, 2=dialing, 3=alerting, 4=incoming, 5=waiting, 6=disconnect
+                            int.TryParse(parts[3].Trim(), out int mode) && // 0=voice, 1=data, 2=fax
+                            mode == 0
+                        )
                         {
                             string? number = parts.Length >= 6 && parts[5].Contains("\"") ? parts[5].Trim('"', ' ') : null;
                             if (string.IsNullOrWhiteSpace(number)) number = null; // Treat empty/whitespace number as null
-
 
                             if (dir == 0) // Outgoing (MO)
                             {
