@@ -1,6 +1,8 @@
 ﻿using Microsoft.Extensions.Logging;
 using MTCore.Entities.Enums;
 using MTCore.Entities.Helpers;
+using MTCore.Entities.Modem;
+using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Interfaces.Modem;
 using MTInfrastructure.Managers.Modem.Common;
@@ -15,10 +17,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         // Properties forwarding to specific audio processor
         public override bool IsAudioEnabled => _simcomAudioProcessor.IsAudioEnabled;
-        public override int AudioSampleRate => _simcomAudioProcessor.AudioSampleRate;
-        public override int AudioBitsPerSample => _simcomAudioProcessor.AudioBitsPerSample;
-        public override int AudioChannels => _simcomAudioProcessor.AudioChannels;
-
 
         public Simcom7600ModemManager(
             ICommandProcessor commandProcessor,
@@ -26,7 +24,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             ModemSettings settings,
             ILogger systemLogger
         )
-            : base(commandProcessor, modemLogger, settings, systemLogger) // Pass dependencies to base
+            : base(commandProcessor, modemLogger, settings, systemLogger)
         {
             // Create the specific audio processor for Simcom
             _simcomAudioProcessor = new Simcom7600AudioProcessor(modemLogger, commandProcessor, settings, systemLogger);
@@ -36,6 +34,35 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 RaiseAudioDataReceived(args);
             };
+        }
+
+        public override async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
+        {
+            bool baseInitOk = await base.InitializeAsync(false);
+            if (!baseInitOk)
+            {
+                return false;
+            }
+
+            if (!await InitializeAudioHardwareAsync())
+            {
+                UpdateStateInternal(ModemStateEnum.Error);
+                return false;
+            }
+            if (!await ConfigureAudioParametersAsync())
+            {
+                UpdateStateInternal(ModemStateEnum.Error);
+                return false;
+            }
+
+            if (setInitalizeSuccessStatus)
+            {
+                _isInitialized = true;
+                await LogEvent(ModemLogTypeEnum.Information, "Simcom7600 modem initialized successfully.");
+                UpdateStateInternal(ModemStateEnum.Ready);
+            }
+
+            return true;
         }
 
         // Implement Abstract Methods

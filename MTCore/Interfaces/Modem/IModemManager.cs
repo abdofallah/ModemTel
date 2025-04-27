@@ -37,7 +37,7 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<UssdEventArgs>? OnUssdResponse;
 
         // Core Methods
-        Task<bool> InitializeAsync();
+        Task<bool> InitializeAsync(bool setInitalizeSuccessStatus);
         Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false);
         Task<bool> UpdateModemInformationAsync(bool disableLogging = true);
         void SetModemLogger(IModemLogger modemLogger);

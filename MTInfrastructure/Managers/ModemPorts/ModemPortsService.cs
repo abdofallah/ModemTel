@@ -15,6 +15,7 @@ using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem.Events;
 using MTInfrastructure.Managers.Modem;
 using System.Collections.Immutable;
+using MTInfrastructure.Managers.Modem.Quectel;
 
 namespace MTInfrastructure.Managers.ModemPorts
 {
@@ -247,7 +248,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                 }
 
                 // Initialize the modem manager
-                bool initSuccess = await modemManager.InitializeAsync();
+                bool initSuccess = await modemManager.InitializeAsync(true);
 
                 if (initSuccess && !string.IsNullOrEmpty(modemManager.IMEI))
                 {

@@ -487,7 +487,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             try
             {
-                // Convert 0-100 range to modem's volume range (usually 0-5)
                 int modemVolume = (volume * 5) / 100;
                 var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CLVL={modemVolume}");
                 return success;

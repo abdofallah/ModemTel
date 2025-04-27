@@ -18,7 +18,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         protected IModemLogger? _modemLogger;
         protected readonly ICommandProcessor _commandProcessor;
         protected readonly ModemSettings _settings;
-        private readonly CancellationTokenSource _instanceCts;
+        internal readonly CancellationTokenSource _instanceCts;
         private bool _disposed;
 
         // State Tracking
@@ -28,7 +28,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         private string _networkOperator = string.Empty;
         private int _signalStrength = 0; // 0-100
         private bool _isInCall = false;
-        private bool _isInitialized = false;
+        internal bool _isInitialized = false;
         private bool _isRadioEnabled = true; // Assume enabled until proven otherwise
 
         // Call State Tracking
@@ -43,7 +43,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         // USSD State Tracking
         private bool _isUssdSessionActive;
 
-        // Abstract Properties/Methods (Must be implemented by derived classes)
+        // Abstract Properties/Methods
         public abstract ModemTypeEnum ModemType { get; }
         protected abstract Task<bool> InitializeAudioHardwareAsync();
         protected abstract Task<bool> ConfigureAudioParametersAsync();
@@ -51,12 +51,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         protected abstract Task<bool> StopModemAudioStreamAsync();
         protected abstract Task<FunctionReturnResult> SendModemAudioDataAsync(byte[] data);
         public abstract bool IsAudioEnabled { get; }
-        public abstract int AudioSampleRate { get; }
-        public abstract int AudioBitsPerSample { get; }
-        public abstract int AudioChannels { get; }
 
 
-        // Properties (Implemented)
+        // Properties
         public string IMEI => _imei;
         public ModemStateEnum State => _currentState;
         public ModemSimStateEnum SimState => _simState;
@@ -65,6 +62,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         public bool IsInCall => _isInCall;
         public bool IsInitialized => _isInitialized;
         public bool IsUssdSessionActive => _isUssdSessionActive;
+        public int AudioSampleRate => _settings.AudioSampleRate;
+        public int AudioBitsPerSample => _settings.AudioBitsPerSample;
+        public int AudioChannels => _settings.AudioChannels;
 
 
         // Events
@@ -115,7 +115,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
 
         // Core Methods
-        public virtual async Task<bool> InitializeAsync()
+        public virtual async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
         {
             if (_isInitialized) return true;
 
@@ -135,26 +135,15 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
-            // Enable echo for reliable parsing (usually default but good practice)
+            // Enable echo for reliable parsing
             await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
 
             // Hang up any residual calls
-            await _commandProcessor.SendCommandAsync("ATH", disableLogging: true);
+            await EndRingingCallsAsync();
+            await EndActiveCallAsync();
 
             // Get IMEI
             if (!await UpdateModemInformationAsync(true))
-            {
-                UpdateStateInternal(ModemStateEnum.Error);
-                return false;
-            }
-
-            // Initialize and configure audio hardware (specific to derived class)
-            if (!await InitializeAudioHardwareAsync())
-            {
-                UpdateStateInternal(ModemStateEnum.Error);
-                return false;
-            }
-            if (!await ConfigureAudioParametersAsync())
             {
                 UpdateStateInternal(ModemStateEnum.Error);
                 return false;
@@ -184,9 +173,13 @@ namespace MTInfrastructure.Managers.Modem.Common
             StartStatusMonitoring();
             StartCallMonitoring();
 
-            _isInitialized = true;
-            await LogEvent(ModemLogTypeEnum.Information, "Modem initialized successfully.");
-            UpdateStateInternal(ModemStateEnum.Ready); // Consider SIM state?
+            if (setInitalizeSuccessStatus)
+            {
+                _isInitialized = true;
+                await LogEvent(ModemLogTypeEnum.Information, "Modem initialized successfully.");
+                UpdateStateInternal(ModemStateEnum.Ready);
+            }
+            
             return true;
         }
 
