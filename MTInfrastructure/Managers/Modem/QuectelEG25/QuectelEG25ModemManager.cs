@@ -64,6 +64,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 return false;
             }
 
+            // Enable DTMF
+            var dtmfEnableResult = await _commandProcessor.SendCommandAsync("AT+QTONEDET=1", disableLogging: true);
+            if (!dtmfEnableResult.success)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Quectel DTMF enable failed: {dtmfEnableResult.response}");
+                // we ignore it as its not a major issue tho this shouldnt happen
+            }
+
             if (!await ConfigureAudioParametersAsync())
             {
                 UpdateStateInternal(ModemStateEnum.Error);

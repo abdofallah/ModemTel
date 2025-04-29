@@ -487,6 +487,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                    line.StartsWith("+CRING:") ||  // Differentiated ring types
                    line.StartsWith("+CCWA:") ||  // Call waiting
                    line.StartsWith("+DTMF:") ||   // DTMF Received
+                   line.StartsWith("+QTONEDET:") ||   // DTMF for Quectel
                    line.StartsWith("+CUSD:") ||   // USSD Response
                    line.StartsWith("+CREG:") ||   // Network registration change
                    line.StartsWith("+CGREG:") ||  // GPRS registration change
@@ -558,6 +559,10 @@ namespace MTInfrastructure.Managers.Modem.Common
                     else if (trimmedLine.StartsWith("+DTMF:"))
                     {
                         await HandleDtmfAsync(trimmedLine);
+                    }
+                    else if (trimmedLine.StartsWith("+QTONEDET:"))
+                    {
+                        await HandleQuectelDtmfAsync(trimmedLine);
                     }
                     else if (trimmedLine.StartsWith("+CUSD:"))
                     {
@@ -653,6 +658,28 @@ namespace MTInfrastructure.Managers.Modem.Common
             catch (Exception ex)
             {
                 await LogEvent(ModemLogTypeEnum.Error, $"Error handling DTMF URC: {ex.Message} (Line: {line})");
+            }
+        }
+
+        private async Task HandleQuectelDtmfAsync(string line)
+        {
+            try
+            {
+                var parts = line.Split(':');
+                if (parts.Length > 1)
+                {
+                    var digit = parts[1].Trim();
+                    var asciiToText = System.Text.Encoding.ASCII.GetString(new ReadOnlySpan<byte>((byte)int.Parse(digit))).Trim();
+                    if (!string.IsNullOrEmpty(asciiToText))
+                    {
+                        OnDtmfReceived?.Invoke(this, new DtmfEventArgs(asciiToText));
+                        await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: DTMF Received: {asciiToText}");
+                    }
+                }
+            }
+            catch
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Error handling Quectel DTMF URC: {line}");
             }
         }
 
