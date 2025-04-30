@@ -51,7 +51,6 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         public int AudioBitsPerSample { get; private set; }
         public int AudioChannels { get; private set; }
 
-
         public QuectelEG25AudioProcessor(
             IModemLogger modemLogger,
             ILogger systemLogger,
@@ -100,33 +99,38 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         {
             _modemLogger = modemLogger;
         }
-
-
-        public Task<bool> StartAudioProcessingAsync()
+ 
+        public async Task<bool> StartAudioProcessingAsync()
         {
             if (_isAudioPathActive)
             {
                 LogEvent(ModemLogTypeEnum.Warning, "Audio processing already active.").FireAndForget(_systemLogger);
-                return Task.FromResult(true);
+                return true;
             }
 
             bool success = false;
             try
             {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                var (successEnableUAC, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2", disableLogging: true);
+                success = successEnableUAC;
+
+                if (success)
                 {
-                    success = StartWindowsUacAudio(_instanceCts.Token);
+                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        success = StartWindowsUacAudio(_instanceCts.Token);
+                    }
+                    else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                    {
+                        success = StartLinuxUacAudio(_instanceCts.Token);
+                    }
+                    else
+                    {
+                        _systemLogger.LogError("Audio start not supported on this OS.");
+                        success = false;
+                    }
                 }
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                {
-                    success = StartLinuxUacAudio(_instanceCts.Token);
-                }
-                else
-                {
-                    _systemLogger.LogError("Audio start not supported on this OS.");
-                    success = false;
-                }
-                
+    
                 _isAudioPathActive = success;
                 if (success)
                 {
@@ -145,17 +149,23 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 // Ensure cleanup on partial failure
                 StopAudioProcessingInternal();
             }
-            return Task.FromResult(success);
+            return success;
         }
-        public Task<bool> StopAudioProcessingAsync()
+        public async Task<bool> StopAudioProcessingAsync()
         {
             if (!_isAudioPathActive)
             {
-                return Task.FromResult(true); // Nothing to stop
+                return true; // Nothing to stop
             }
 
             bool success = StopAudioProcessingInternal();
-            return Task.FromResult(success);
+            var (successEnableUAC, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=0", disableLogging: true);
+            if (!successEnableUAC)
+            {
+                success = false;
+            }
+
+            return success;
         }
         private bool StopAudioProcessingInternal()
         {
@@ -316,10 +326,15 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 _waveInDevice.WaveFormat = waveFormat;
                 _waveInDevice.DataAvailable += WaveIn_DataAvailable;
                 _waveInDevice.RecordingStopped += WaveIn_RecordingStopped;
-                _waveInDevice.StartRecording();
+                Task.Run(async () =>
+                    {
+                        await Task.Delay(1000, cancellationToken); // get rid of any or all delayed buffer
+                        _waveInDevice.StartRecording();
+                    },
+                cancellationToken);
                         
                 // Playback
-                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 10);
+                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 1);
                 _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromMilliseconds(700), DiscardOnBufferOverflow = true };
                 _waveOutDevice.Init(_waveOutProvider);
                 _waveOutDevice.Play();

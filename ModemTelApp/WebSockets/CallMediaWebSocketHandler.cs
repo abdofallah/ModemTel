@@ -2,7 +2,10 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using Microsoft.VisualBasic;
+using System.Reactive.Linq;
 
 namespace ModemTelApp.WebSockets
 {
@@ -12,7 +15,7 @@ namespace ModemTelApp.WebSockets
         private readonly ILogger<CallMediaWebSocketHandler> _logger;
 
         public CallMediaWebSocketHandler(CallManager callManager, ILogger<CallMediaWebSocketHandler> logger)
-        {
+        {  
             _callManager = callManager;
             _logger = logger;
         }
@@ -109,7 +112,7 @@ namespace ModemTelApp.WebSockets
         }
 
         private async Task ForwardAudioToClient(WebSocket webSocket, IObservable<byte[]> audioStream, CancellationToken cancellationToken)
-        {
+        {            
             try
             {
                 // Subscribe to audio events and forward to client

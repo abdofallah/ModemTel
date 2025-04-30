@@ -34,7 +34,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private readonly ConcurrentDictionary<string, IModemManager> _detectedModemManagers;
 
         private readonly ConcurrentDictionary<string, DateTime> _newlyDetectedHardwareWaitingInitialization;
-        private const int InitializationDelaySeconds = 5;
+        private const int InitializationDelaySeconds = 10;
 
         private readonly ConcurrentDictionary<string, bool> _hardwareCurrentlyInitializing;
 

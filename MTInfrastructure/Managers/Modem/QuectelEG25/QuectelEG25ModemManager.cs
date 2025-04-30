@@ -38,8 +38,8 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                     RaiseAudioDataReceived(args);
                 };
 
-                OnCallAnswered += (sender, args) => _quectelAudioProcessor?.StartAudioProcessingAsync();
-                OnCallEnded += (sender, args) => _quectelAudioProcessor?.StopAudioProcessingAsync();
+                OnCallAnswered += async (sender, args) => await _quectelAudioProcessor?.StartAudioProcessingAsync();
+                OnCallEnded += async (sender, args) => await _quectelAudioProcessor?.StopAudioProcessingAsync();
             }
         }
 
@@ -72,12 +72,6 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 // we ignore it as its not a major issue tho this shouldnt happen
             }
 
-            if (!await ConfigureAudioParametersAsync())
-            {
-                UpdateStateInternal(ModemStateEnum.Error);
-                return false;
-            }
-
             if (!await InitializeAudioHardwareAsync())
             {
                 UpdateStateInternal(ModemStateEnum.Error);
@@ -99,7 +93,11 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             _quectelAudioProcessor?.SetModemLogger(modemLogger);
         }
 
-
+        protected override Task<bool> ConfigureAudioParametersAsync()
+        {
+            // do nothing
+            return Task.FromResult(true);
+        }
         protected override Task<bool> InitializeAudioHardwareAsync()
         {
             if (_quectelAudioProcessor == null)
@@ -108,32 +106,23 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
             return _quectelAudioProcessor?.InitializeAudioAsync();
         }
-        protected override async Task<bool> ConfigureAudioParametersAsync()
-        {
-            var (success, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2", disableLogging: true);
-            if (!success)
-            {
-                await LogEvent(ModemLogTypeEnum.Error, "Failed to enable UAC mode (AT+QPCMV=1,2).");
-            }
-            return success;
-        }
 
-        protected override Task<bool> StartModemAudioStreamAsync()
+        protected override async Task<bool> StartModemAudioStreamAsync()
         {
             if (_quectelAudioProcessor == null)
             {
-                return Task.FromResult(false);
+                return false;
             }
-            return _quectelAudioProcessor.StartAudioProcessingAsync();
+            return await _quectelAudioProcessor.StartAudioProcessingAsync();
         }
 
-        protected override Task<bool> StopModemAudioStreamAsync()
+        protected override async Task<bool> StopModemAudioStreamAsync()
         {
             if (_quectelAudioProcessor == null)
             {
-                return Task.FromResult(false);
+                return false;
             }
-            return _quectelAudioProcessor.StopAudioProcessingAsync();
+            return await _quectelAudioProcessor.StopAudioProcessingAsync();
         }
 
         protected override Task<FunctionReturnResult> SendModemAudioDataAsync(byte[] data)
