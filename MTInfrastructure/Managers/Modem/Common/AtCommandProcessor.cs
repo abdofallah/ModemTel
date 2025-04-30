@@ -341,6 +341,9 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // Send Command
                 if (!WriteToSerialPort(command.Command))
                 {
+                    // reopen port in case of lag
+                    ClosePort();
+                    await OpenPortAsync();
                     await LogEvent(ModemLogTypeEnum.Error, $"Failed to write command '{command.Command}' to port.", command);
                     return (false, new List<string> { "ERROR: Write failed" });
                 }
