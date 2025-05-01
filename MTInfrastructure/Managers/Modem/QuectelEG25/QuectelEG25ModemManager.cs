@@ -20,7 +20,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
         public QuectelEG25ModemManager(
             ICommandProcessor commandProcessor,
-            ModemLogger modemLogger,
+            ModemLogger? modemLogger,
             ModemSettings settings,
             ILogger systemLogger,
             QuectelUacInfo? uacInfo
@@ -143,12 +143,13 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         {
             var result = new FunctionReturnResult<int?>();
 
-            var (success16khz, _) = await _commandProcessor.SendCommandAsync("AT+QDAI=3,0,0,5,0,1,1", disableLogging: true);
-            if (!success16khz)
+            var sampleRateCommand = AudioSampleRate == 8000 ? "AT+QDAI=3,0,0,4,0,0,1" : "AT+QDAI=3,0,0,5,0,1,1";
+            var (sampleRateSuccess, _) = await _commandProcessor.SendCommandAsync(sampleRateCommand, disableLogging: true);
+            if (!sampleRateSuccess)
             {
-                await LogEvent(ModemLogTypeEnum.Error, "Failed to set audio sampling rate 16khz (AT+QDAI=3,0,0,5,0,1,1).");
+                await LogEvent(ModemLogTypeEnum.Error, "Failed to set audio sampling rate");
                 result.Code = "ConfigureUacAsync:SamplingRateError";
-                result.Message = "Failed to set audio sampling rate 16khz";
+                result.Message = "Failed to set audio sampling rate";
                 return result;
             }
 

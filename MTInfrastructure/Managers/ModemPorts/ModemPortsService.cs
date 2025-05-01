@@ -234,11 +234,9 @@ namespace MTInfrastructure.Managers.ModemPorts
                 switch (hardwareInfo.ModemType)
                 {
                     case ModemTypeEnum.Simcom7600:
-                        settings.AudioSampleRate = 16000;
                         modemManager = new Simcom7600ModemManager(commandProcessor, null, settings, _logger);
                         break;
                     case ModemTypeEnum.QuectelEG25:
-                        settings.AudioSampleRate = 16000;
                         modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo);
                         break;
                     default:

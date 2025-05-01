@@ -16,7 +16,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 {
     public class QuectelEG25AudioProcessor : IAudioProcessor
     {
-        private IModemLogger _modemLogger;
+        private IModemLogger? _modemLogger;
         private readonly ILogger _systemLogger;
         private readonly ICommandProcessor _commandProcessor;
         private readonly QuectelUacInfo _uacInfo;
@@ -52,7 +52,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         public int AudioChannels { get; private set; }
 
         public QuectelEG25AudioProcessor(
-            IModemLogger modemLogger,
+            IModemLogger? modemLogger,
             ILogger systemLogger,
             ICommandProcessor commandProcessor,
             QuectelUacInfo uacInfo,
