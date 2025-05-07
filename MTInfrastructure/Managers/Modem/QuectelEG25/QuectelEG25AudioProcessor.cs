@@ -322,20 +322,20 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 var waveFormat = new WaveFormat(AudioSampleRate, AudioBitsPerSample, AudioChannels);
 
                 // Capture
-                _waveInDevice = new WasapiCapture(_renderDeviceEndpoint);
+                _waveInDevice = new WasapiCapture(_renderDeviceEndpoint, false, 100); // try read 1600 bytes of data every 100ms | 1600bytes = 100ms audio buffer
                 _waveInDevice.WaveFormat = waveFormat;
                 _waveInDevice.DataAvailable += WaveIn_DataAvailable;
                 _waveInDevice.RecordingStopped += WaveIn_RecordingStopped;
                 Task.Run(async () =>
                     {
-                        await Task.Delay(1000, cancellationToken); // get rid of any or all delayed buffer
+                        await Task.Delay(500, cancellationToken); // get rid of any or all delayed buffer
                         _waveInDevice.StartRecording();
                     },
                 cancellationToken);
                         
                 // Playback
-                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 1);
-                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromMilliseconds(700), DiscardOnBufferOverflow = true };
+                _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 40); // send 640bytes of data every 40ms | 640bytes = 40ms audio buffer
+                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromMilliseconds(40), DiscardOnBufferOverflow = true };
                 _waveOutDevice.Init(_waveOutProvider);
                 _waveOutDevice.Play();
 

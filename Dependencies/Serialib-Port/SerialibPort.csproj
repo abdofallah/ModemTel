@@ -8,14 +8,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="c-code\build-win64\bin\libserialib.dll" >
+    <None Update="c-code\build-win64\bin\libserialib.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 	  <TargetPath>runtimes\win-x64\native\libserialib.dll</TargetPath>
+    </None>
+	  <None Update="external\win-x64\libwinpthread-1.dll" >
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+	  <TargetPath>runtimes\win-x64\native\libwinpthread-1.dll</TargetPath>
     </None>
   </ItemGroup>
 
 	<ItemGroup>
-		<None Update="c-code\build-linux64\libserialib.so" >
+		<None Update="c-code\build-linux64\libserialib.so">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 			<TargetPath>runtimes\linux-x64\native\libserialib.so</TargetPath>
 		</None>

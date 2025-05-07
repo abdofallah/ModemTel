@@ -728,7 +728,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             try
             {
-                var (success, _) = await _commandProcessor.SendCommandAsync("ATA");
+                var (success, response) = await _commandProcessor.SendCommandAsync("ATA");
                 if (success)
                 {
                     // State updated by CLCC monitor, but log immediately

@@ -52,6 +52,8 @@ namespace Serialib_Port
                 "native",
                 fileName);
 
+            Console.WriteLine("Loading SerialLib DLL from: " + libraryPath);
+
             return libraryPath;
         }
     }
