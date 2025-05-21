@@ -7,6 +7,7 @@ using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using SerialPortInternal = Serialib_Port.SerialPort;
 
@@ -156,10 +157,10 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             try
             {
-                var (success, _) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
+                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
                 if (!success)
                 {
-                    await LogEvent(ModemLogTypeEnum.Error, "Failed to send AT+CPCMREG=1");
+                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to send AT+CPCMREG=1: response:{string.Join(", ", response)}");
                     return false;
                 }
 
@@ -221,9 +222,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             if (!await EnablePcmStreamAsync())
             {
-                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream.");
-                CloseAudioPort();
-                return false;
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream but ignoring false return.");
+                //CloseAudioPort();
+                //return false;
             }
 
             _callAudioCts = CancellationTokenSource.CreateLinkedTokenSource(_instanceCts.Token);
@@ -345,13 +346,16 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             {
                 result.Code = "SendAudioData:NoData";
                 result.Message = "No audio data provided.";
+                result.Success = true;
                 return result;
             }
 
             if (!_isWritingAudio || !IsAudioPathActive || _callAudioCts == null || _callAudioCts.IsCancellationRequested)
             {
+                await LogEvent(ModemLogTypeEnum.Warning, "Audio writing not active or port closed.");
                 result.Code = "SendAudioData:NotActive";
                 result.Message = "Audio writing not active or port closed.";
+                result.Success = true;
                 return result;
             }
 
@@ -365,6 +369,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
             catch (ObjectDisposedException)
             {
+                await LogEvent(ModemLogTypeEnum.Warning, "Semaphore was disposed.");
                 result.Code = "SendAudioData:Disposed";
                 result.Message = "Semaphore was disposed.";
                 return result;
@@ -522,7 +527,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             string sampleRateParam = sampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
             var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CPCMFRM={sampleRateParam}");
-
             if (success)
             {
                 AudioSampleRate = sampleRate;

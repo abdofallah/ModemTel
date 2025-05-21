@@ -25,8 +25,7 @@ namespace MTInfrastructure.Managers.Webhook
             _httpClientFactory = httpClientFactory;
         }
 
-        public async Task SendCallIncomingEvent(
-            string phoneNumberId, string callId, string from, string to, string mediaToken)
+        public async Task SendSimpleCallIncomingEvent(string phoneNumberId, string callId, string from, string to)
         {
             var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallIncoming, new
             {
@@ -37,11 +36,7 @@ namespace MTInfrastructure.Managers.Webhook
                     call_id = callId,
                     from = from,
                     to = to,
-                    direction = "inbound",
-                    media = new
-                    {
-                        token = mediaToken
-                    }
+                    direction = "inbound"
                 }
             });
         }
@@ -61,14 +56,24 @@ namespace MTInfrastructure.Managers.Webhook
             });
         }
 
-        public async Task SendCallEndedEvent(string phoneNumberId, string callId, string from, string to)
+        public async Task SendCallEndedEvent(string phoneNumberId, string callId, string from, string to, string? statusCallbackUrl = null)
         {
-            var response = await SendWebhookEvent(phoneNumberId, WebhookEventTypeEnum.CallEnded, new
+            string effectiveCallbackUrl = statusCallbackUrl;
+            if (string.IsNullOrWhiteSpace(effectiveCallbackUrl))
+            {
+                var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(phoneNumberId);
+                if (phoneNumber != null && !string.IsNullOrWhiteSpace(phoneNumber.WebhookUrl)) // Assuming WebhookUrl is the fallback
+                {
+                    effectiveCallbackUrl = phoneNumber.WebhookUrl;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(effectiveCallbackUrl)) return; // No URL to send to
+
+            await SendWebhookEvent(effectiveCallbackUrl, WebhookEventTypeEnum.CallEnded, new
             {
                 event_type = "call.ended",
                 timestamp = DateTime.UtcNow.ToString("o"),
-                data = new
-                {
+                data = new { 
                     call_id = callId,
                     from = from,
                     to = to

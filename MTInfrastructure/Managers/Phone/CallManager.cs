@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using System.Reactive.Subjects;
 using System.Security.Cryptography;
+using System.Net.WebSockets;
 
 namespace MTInfrastructure.Managers.Phone
 {
@@ -21,7 +22,9 @@ namespace MTInfrastructure.Managers.Phone
         private readonly ModemPortsManager _modemPortsManager;
         private readonly WebhookManager _webhookManager;
         private readonly ILogger<CallManager> _logger;
-        private readonly int _mediaTokenExpiryMinutes;
+
+        private readonly ClientStreamConnectorService _clientStreamConnectorService;
+
         private readonly Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>> _audioSubscriptions;
         private readonly Dictionary<string, List<(Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>> _dtmfSubscriptions;
 
@@ -31,14 +34,16 @@ namespace MTInfrastructure.Managers.Phone
             ModemPortsManager modemPortsManager,
             WebhookManager webhookManager,
             IConfiguration configuration,
-            ILogger<CallManager> logger)
+            ILogger<CallManager> logger,
+            ClientStreamConnectorService clientStreamConnectorService
+        )
         {
             _callSessionRepository = callSessionRepository;
             _phoneNumberManager = phoneNumberManager;
             _modemPortsManager = modemPortsManager;
             _webhookManager = webhookManager;
             _logger = logger;
-            _mediaTokenExpiryMinutes = int.Parse(configuration["MediaServer:TokenExpiryMinutes"] ?? "60");
+            _clientStreamConnectorService = clientStreamConnectorService;
 
             _audioSubscriptions = new Dictionary<string, List<(Subject<byte[]> Subject, EventHandler<AudioDataEventArgs> Handler)>>();
             _dtmfSubscriptions = new Dictionary<string, List<(Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>>();
@@ -133,12 +138,11 @@ namespace MTInfrastructure.Managers.Phone
                     Direction = CallDirectionEnum.Outbound,
                     Status = CallStatusEnum.Queued,
                     StartTime = DateTime.UtcNow,
-                    ApiKeyId = apiKeyId
+                    ApiKeyId = apiKeyId,
+                    ClientStreamToken = model.StreamToken,
+                    ClientStreamUrl = model.StreamUrl,
+                    StatusCallbackUrl = model.StatusCallback
                 };
-
-                // Create media session
-                (callSession.MediaSessionId, callSession.MediaAuthToken) = GenerateMediaSession(callSession.Id);
-                callSession.MediaTokenExpiry = DateTime.UtcNow.AddMinutes(_mediaTokenExpiryMinutes);
 
                 // Save to database
                 var inserted = await _callSessionRepository.InsertCallSession(callSession);
@@ -168,8 +172,10 @@ namespace MTInfrastructure.Managers.Phone
                 // Update call status to Ringing
                 var update = Builders<CallSessionData>.Update
                     .Set(c => c.Status, CallStatusEnum.RingingOutgoing);
-
                 await _callSessionRepository.UpdateCallSession(callSession.Id, update);
+
+                // Start client stream
+                _ = _clientStreamConnectorService.StartStreamAsync(callSession);
 
                 // Format response
                 var response = new CallResponseModel
@@ -180,12 +186,7 @@ namespace MTInfrastructure.Managers.Phone
                     To = callSession.To,
                     Direction = callSession.Direction.ToString(),
                     Status = callSession.Status.ToString(),
-                    StartTime = callSession.StartTime.ToString("o"),
-                    MediaSession = new MediaSessionModel
-                    {
-                        Id = callSession.MediaSessionId,
-                        Token = callSession.MediaAuthToken
-                    }
+                    StartTime = callSession.StartTime.ToString("o")
                 };
 
                 result.Success = true;
@@ -259,50 +260,6 @@ namespace MTInfrastructure.Managers.Phone
                 _logger.LogError(ex, "Error retrieving call");
                 result.Code = "GetCallById:2";
                 result.Message = "Error retrieving call";
-                return result;
-            }
-        }
-
-        public async Task<FunctionReturnResult<CallSessionData?>> ValidateMediaToken(string callId, string token)
-        {
-            var result = new FunctionReturnResult<CallSessionData?>();
-
-            try
-            {
-                // Get call details
-                var call = await _callSessionRepository.GetCallSessionById(callId);
-                if (call == null)
-                {
-                    result.Code = "ValidateMediaToken:1";
-                    result.Message = "Call not found";
-                    return result;
-                }
-
-                // Verify token
-                if (call.MediaAuthToken != token)
-                {
-                    result.Code = "ValidateMediaToken:3";
-                    result.Message = "Invalid token";
-                    return result;
-                }
-
-                // Check if token is expired
-                if (call.MediaTokenExpiry.HasValue && call.MediaTokenExpiry.Value < DateTime.UtcNow)
-                {
-                    result.Code = "ValidateMediaToken:4";
-                    result.Message = "Token has expired";
-                    return result;
-                }
-
-                result.Data = call;
-                result.Success = true;
-                return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error validating media token");
-                result.Code = "ValidateMediaToken:-1";
-                result.Message = "Error validating media token";
                 return result;
             }
         }
@@ -835,63 +792,7 @@ namespace MTInfrastructure.Managers.Phone
                 return result;
             }
         }
-
-        public async Task<FunctionReturnResult<MediaSessionModel>> GetMediaSession(string callId)
-        {
-            var result = new FunctionReturnResult<MediaSessionModel>();
-
-            try
-            {
-                var call = await _callSessionRepository.GetCallSessionById(callId);
-                if (call == null)
-                {
-                    result.Code = "GetMediaSession:1";
-                    result.Message = "Call not found";
-                    return result;
-                }
-
-                // Verify call is active
-                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
-                {
-                    result.Code = "GetMediaSession:2";
-                    result.Message = "Call is not active";
-                    return result;
-                }
-
-                // Check if token is expired
-                if (call.MediaTokenExpiry < DateTime.UtcNow)
-                {
-                    // Generate new token
-                    (call.MediaSessionId, call.MediaAuthToken) = GenerateMediaSession(call.Id);
-                    call.MediaTokenExpiry = DateTime.UtcNow.AddMinutes(_mediaTokenExpiryMinutes);
-
-                    // Update call
-                    var update = Builders<CallSessionData>.Update
-                        .Set(c => c.MediaSessionId, call.MediaSessionId)
-                        .Set(c => c.MediaAuthToken, call.MediaAuthToken)
-                        .Set(c => c.MediaTokenExpiry, call.MediaTokenExpiry);
-
-                    await _callSessionRepository.UpdateCallSession(call.Id, update);
-                }
-
-                var mediaSession = new MediaSessionModel
-                {
-                    Id = call.MediaSessionId,
-                    Token = call.MediaAuthToken
-                };
-
-                result.Success = true;
-                result.Data = mediaSession;
-                return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting media session");
-                result.Code = "GetMediaSession:3";
-                result.Message = "Error getting media session";
-                return result;
-            }
-        }
+        
 
         public async Task<string?> HandleIncomingCall(string modemImei, string phoneNumber)
         {
@@ -922,12 +823,9 @@ namespace MTInfrastructure.Managers.Phone
                     To = $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
                     Direction = CallDirectionEnum.Inbound,
                     Status = CallStatusEnum.RingingIncoming,
-                    StartTime = DateTime.UtcNow
+                    StartTime = DateTime.UtcNow,
+                    StatusCallbackUrl = phoneNumberData.WebhookUrl
                 };
-
-                // Create media session
-                (callSession.MediaSessionId, callSession.MediaAuthToken) = GenerateMediaSession(callSession.Id);
-                callSession.MediaTokenExpiry = DateTime.UtcNow.AddMinutes(_mediaTokenExpiryMinutes);
 
                 // Save to database
                 var inserted = await _callSessionRepository.InsertCallSession(callSession);
@@ -942,8 +840,8 @@ namespace MTInfrastructure.Managers.Phone
                     phoneNumberData.Id,
                     callSession.Id,
                     phoneNumber,
-                    $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
-                    callSession.MediaAuthToken);
+                    $"{phoneNumberData.CountryCode}{phoneNumberData.Number}"
+                );
 
                 _logger.LogInformation($"Processed incoming call from {phoneNumber} to modem {modemImei}");
 
@@ -1003,6 +901,8 @@ namespace MTInfrastructure.Managers.Phone
                     return;
                 }
 
+                await _clientStreamConnectorService.CloseStreamAsync(call.Id, WebSocketCloseStatus.NormalClosure, "Call ended on modem");
+
                 // Update call status
                 var now = DateTime.UtcNow;
                 var update = Builders<CallSessionData>.Update
@@ -1018,10 +918,21 @@ namespace MTInfrastructure.Managers.Phone
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
 
-                // Send webhook notification
-                await _webhookManager.SendCallEndedEvent(call.PhoneNumberId, call.Id, call.From, call.To);
-
-                _logger.LogInformation($"Processed call ended event for modem {modemImei}");
+                if (!string.IsNullOrEmpty(call.StatusCallbackUrl))
+                {
+                    await _webhookManager.SendStatusUpdateWebhook(
+                        call.StatusCallbackUrl,
+                        call.Id,
+                        CallStatusEnum.CallEndedByCaller.ToString(),
+                        call.From,
+                        call.To,
+                        call.Direction.ToString()
+                    );
+                }
+                else if (!string.IsNullOrEmpty(call.PhoneNumberId))
+                {
+                    await _webhookManager.SendCallEndedEvent(call.PhoneNumberId, call.Id, call.From, call.To);
+                }
             }
             catch (Exception ex)
             {
@@ -1059,21 +970,6 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        private (string sessionId, string authToken) GenerateMediaSession(string callId)
-        {
-            var sessionId = Guid.NewGuid().ToString();
-
-            // Generate auth token
-            var tokenData = new byte[32];
-            using (var rng = RandomNumberGenerator.Create())
-            {
-                rng.GetBytes(tokenData);
-            }
-            var authToken = Convert.ToBase64String(tokenData).Replace("+", "").Replace("/", "").Replace("=", "");
-
-            return (sessionId, authToken);
-        }
-
         private CallResponseModel MapCallSessionToResponseModel(CallSessionData call)
         {
             var model = new CallResponseModel
@@ -1096,16 +992,6 @@ namespace MTInfrastructure.Managers.Phone
             if (call.EndTime.HasValue)
             {
                 model.EndTime = call.EndTime.Value.ToString("o");
-            }
-
-            // Only include media session for active calls
-            if (call.Status == CallStatusEnum.CallInProgress || call.Status == CallStatusEnum.RingingIncoming || call.Status == CallStatusEnum.RingingOutgoing)
-            {
-                model.MediaSession = new MediaSessionModel
-                {
-                    Id = call.MediaSessionId,
-                    Token = call.MediaAuthToken
-                };
             }
 
             return model;

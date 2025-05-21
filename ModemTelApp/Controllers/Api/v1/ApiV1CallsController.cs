@@ -87,6 +87,21 @@ namespace ModemTelApp.Controllers.Api.v1
                     return BadRequest(new { error = new { message = "Destination number is required", code = "missing_destination" } });
                 }
 
+                if (!string.IsNullOrEmpty(model.StreamUrl) && !Uri.TryCreate(model.StreamUrl, UriKind.Absolute, out _))
+                {
+                    return BadRequest(new { error = new { message = "Invalid StreamUrl format", code = "invalid_stream_url" } });
+                }
+
+                if (string.IsNullOrEmpty(model.StreamToken))
+                {
+                    return BadRequest(new { error = new { message = "Stream token is required", code = "missing_stream_token" } });
+                }
+
+                if (!string.IsNullOrEmpty(model.StatusCallback) && !Uri.TryCreate(model.StatusCallback, UriKind.Absolute, out _))
+                {
+                    return BadRequest(new { error = new { message = "Invalid Status callback URL format", code = "missing_status_callback" } });
+                }
+
                 // Verify phone number ownership
                 var phoneNumberResult = await _phoneNumberManager.GetPhoneNumberById(model.PhoneNumberId);
                 if (!phoneNumberResult.Success || !phoneNumberResult.Data.IsActive)

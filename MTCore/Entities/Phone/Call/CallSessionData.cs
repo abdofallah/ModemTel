@@ -25,9 +25,9 @@ namespace MTCore.Entities.Phone.Call
         public int? DurationSeconds { get; set; }
 
         // Media session details
-        public string MediaSessionId { get; set; } = string.Empty;
-        public string MediaAuthToken { get; set; } = string.Empty;
-        public DateTime? MediaTokenExpiry { get; set; }
+        public string? ClientStreamUrl { get; set; } = string.Empty;
+        public string? ClientStreamToken { get; set; } = string.Empty;
+        public string? StatusCallbackUrl { get; set; } = string.Empty;
 
         // Administrative
         public string ApiKeyId { get; set; } = string.Empty;

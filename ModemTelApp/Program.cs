@@ -211,6 +211,12 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<PhoneNumberManager>(phoneNumberManager);
 
+            ClientStreamConnectorService clientStreamConnectorService = new ClientStreamConnectorService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ClientStreamConnectorService>>(),
+                callManager
+            );
+            builder.Services.AddSingleton<ClientStreamConnectorService>(clientStreamConnectorService);
+
             CallManager callManager = new CallManager(
                 callSessionRepository,
                 phoneNumberManager,
@@ -241,9 +247,6 @@ namespace ModemTelApp
 
             // Resolve Circular Dependencies
             modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager);
-
-            // Init Websocket Handler
-            builder.Services.AddSingleton<CallMediaWebSocketHandler>();
 
             // Init Swagger for API
             builder.Services.AddEndpointsApiExplorer();
@@ -330,47 +333,6 @@ namespace ModemTelApp
 
             // Init API Middleware
             app.UseMiddleware<ApiKeyAuthMiddleware>();
-
-            // Implement Websockets
-            app.UseWebSockets(new WebSocketOptions
-            {
-                KeepAliveInterval = TimeSpan.FromSeconds(30)
-            });
-
-            app.Use(async (context, next) =>
-            {
-                if (context.Request.Path.StartsWithSegments("/ws/calls"))
-                {
-                    if (context.WebSockets.IsWebSocketRequest)
-                    {
-                        // Extract call ID and token from path/query
-                        var path = context.Request.Path.Value;
-                        var callId = path.Split('/').Last(); // could be that the url ends with / so check that TODO
-                        var token = context.Request.Headers.Authorization.FirstOrDefault()?.Split(' ')[1];
-
-                        if (string.IsNullOrEmpty(callId) || string.IsNullOrEmpty(token))
-                        {
-                            context.Response.StatusCode = 400;
-                            await context.Response.WriteAsync("Missing call ID or token");
-                            return;
-                        }
-
-                        // Handle the WebSocket connection
-                        WebSocket webSocket = await context.WebSockets.AcceptWebSocketAsync();
-                        var handler = context.RequestServices.GetRequiredService<CallMediaWebSocketHandler>();
-                        await handler.HandleWebSocket(context, webSocket, callId, token);
-                    }
-                    else
-                    {
-                        context.Response.StatusCode = 400;
-                        await context.Response.WriteAsync("WebSocket connection expected");
-                    }
-                }
-                else
-                {
-                    await next();
-                }
-            });
 
             // Enable Swagger in all environments
             app.UseSwagger();

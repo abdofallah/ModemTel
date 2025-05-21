@@ -157,12 +157,13 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             // Call Configuration
             var callInitTransaction = _commandProcessor.CreateTransaction("CallInitialization");
+            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CRC=1", disableLogging: true)); // Enable Cellular result codes
             callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CLIP=1", disableLogging: true)); // Enable Calling Line Identification Presentation
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+COLP=1", disableLogging: true)); // Enable Connected Line Identification Presentation
+            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+MORING=1", disableLogging: true)); // Enable report MO ring URC
             var (callInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(callInitTransaction);
             if (!callInitOk)
             {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic call configuration (AT+CLIP=1 / AT+COLP=1).");
+                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic call configuration (AT+CLIP=1 / AT+COLP=1 / AT+MORING=1).");
             }
 
             // Start monitoring tasks
@@ -527,11 +528,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                                 if (stat == 2 || stat == 3) // Dialing or Alerting
                                 {
                                     foundDialingCall = true;
-                                    if (_currentOutgoingNumber == null && number != null) // New outgoing call detected
-                                    {
-                                        _currentOutgoingNumber = number;
-                                        await LogEvent(ModemLogTypeEnum.Information, $"Outgoing call detected: {number}");
-                                    }
                                 }
                                 else if (stat == 0 && _currentOutgoingNumber != null && !_callAnswered) // Active, was outgoing, not yet marked answered
                                 {
@@ -577,7 +573,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (foundActiveCall && !_isInCall)
                 {
                     SetInCallState(true);
-                    // (Answered events are handled above based on MO/MT)
                 }
 
                 // Call Ended: If no calls found but we thought we were in one
@@ -670,7 +665,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot make call: Phone number is empty.");
                 return false;
             }
-            if (_isInCall || _currentOutgoingNumber != null || _currentIncomingNumber != null)
+            if (_isInCall || _currentOutgoingNumber != null) //  || _currentIncomingNumber != null not needed ig
             {
                 await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Already in a call state.");
                 return false;
