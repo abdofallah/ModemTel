@@ -2,6 +2,6 @@
 {
     public interface ITTSService
     {
-        Task<byte[]> SpeakAsync(string text, string? voice, string? language);
+        Task<byte[]> SpeakAsync(string text, int audioSampleRate, int audioBitrate, string? voice, string? language);
     }
 }

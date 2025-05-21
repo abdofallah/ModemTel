@@ -188,8 +188,9 @@ namespace MTInfrastructure.Managers.ModemTelML
 
         private async Task ExecuteSayAsync(IModemManager modemManager, CallSessionData callSession, Say sayVerb)
         {
-            var dataToSpeak = await _ttsService.SpeakAsync(sayVerb.Text, sayVerb.Voice, sayVerb.Language);
+            var dataToSpeak = await _ttsService.SpeakAsync(sayVerb.Text, modemManager.AudioSampleRate, modemManager.AudioBitsPerSample, sayVerb.Voice, sayVerb.Language);
             int looped = 0;
+
             while (looped < sayVerb.Loop)
             {
                 await modemManager.SendAudioDataAsync(dataToSpeak);

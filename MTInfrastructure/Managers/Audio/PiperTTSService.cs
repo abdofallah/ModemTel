@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using MTCore.Interfaces.Audio;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using PiperSharp;
 using PiperSharp.Models;
 
@@ -37,7 +38,7 @@ namespace MTInfrastructure.Managers.Audio
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogError(ex, $"Error loading model: {ex.Message}");
+                        _logger.LogError(ex, $"Error loading model {model.Key}: {ex.Message}");
                     }
                     continue;
                 }
@@ -60,39 +61,67 @@ namespace MTInfrastructure.Managers.Audio
             _logger.LogInformation("Initialized PiperTTS");
         }
 
-        public async Task<byte[]> SpeakAsync(string text, string? voice, string? language)
+        public readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };
+
+        public async Task<byte[]> SpeakAsync(string text, int audioSampleRate, int audioBitrate, string? voice, string? language)
         {
-            if (string.IsNullOrEmpty(voice) || !_voiceModels.TryGetValue(voice, out var voiceModel))
+            if (string.IsNullOrEmpty(voice) || string.IsNullOrEmpty(language))
             {
-                _logger.LogWarning($"Voice '{voice}' not found in available models");
+                _logger.LogWarning("Voice or language parameter is null or empty");
+                return Array.Empty<byte>();
+            }
+
+            VoiceModel? voiceModel = null;
+            string selectedModelKey = string.Empty;
+
+            // Try to find a voice model with the specified quality
+            foreach (var quality in voiceQualites)
+            {
+                string modelKey = $"{language}-{voice}-{quality}";
+                if (_voiceModels.TryGetValue(modelKey, out voiceModel))
+                {
+                    selectedModelKey = modelKey;
+                    break;
+                }
+            }
+
+            if (voiceModel == null)
+            {
+                _logger.LogWarning($"No suitable voice model found for {language}-{voice}");
                 return Array.Empty<byte>();
             }
 
             try
             {
-                var provider = new PiperWaveProvider(new PiperConfiguration()
+                uint voiceModelSampleRate = voiceModel.Audio.SampleRate;
+                uint voiceModelBitrate = 16;// piper tts uses 16bit mono
+                bool needsResampling = voiceModelSampleRate != audioSampleRate || voiceModelBitrate != audioBitrate;
+
+                var process = new PiperProvider(new PiperConfiguration()
                 {
                     Model = voiceModel,
                     UseCuda = _useCuda
                 });
 
-                provider.Start();
-
                 // Generate audio data using Piper
-                await provider.InferPlayback(text);
-                await provider.WaitForExit();
+                var data = await process.InferAsync(text, AudioOutputType.Raw);
+                if (!needsResampling)
+                {
+                    return data;
+                }
 
+                // Resample audio data
                 using (var memoryStream = new MemoryStream())
                 {
-                    var waveFormat = provider.WaveFormat;
-                    using (var reader = new WaveProviderToWaveStream(provider))
+                    using (var resampler = CreateResampledStream(new RawSourceWaveStream(data, 0, data.Length, new WaveFormat((int)voiceModelSampleRate, 16, 1)), audioSampleRate, audioBitrate))
                     {
-                        using (var writer = new WaveFileWriter(memoryStream, waveFormat))
+                        // Write the resampled audio to the output
+                        using (var writer = new WaveFileWriter(memoryStream, resampler.WaveFormat))
                         {
                             byte[] buffer = new byte[4096];
                             int bytesRead;
 
-                            while ((bytesRead = reader.Read(buffer, 0, buffer.Length)) > 0)
+                            while ((bytesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
                             {
                                 writer.Write(buffer, 0, bytesRead);
                             }
@@ -109,6 +138,23 @@ namespace MTInfrastructure.Managers.Audio
                 _logger.LogError(ex, $"Error generating speech: {ex.Message}");
                 return Array.Empty<byte>();
             }
+        }
+
+        private WaveStream CreateResampledStream(IWaveProvider sourceProvider, int targetSampleRate, int targetBitrate = 16)
+        {
+            var sourceSampleProvider = sourceProvider.ToSampleProvider();
+            var resampler = new WdlResamplingSampleProvider(sourceSampleProvider, targetSampleRate);
+            IWaveProvider resampledProvider;
+            if (targetBitrate == 16)
+            {
+                resampledProvider = new SampleToWaveProvider16(resampler);
+            }
+            else
+            {
+                resampledProvider = new SampleToWaveProvider(resampler);
+            }
+            
+            return new WaveProviderToWaveStream(resampledProvider);
         }
     }
 
