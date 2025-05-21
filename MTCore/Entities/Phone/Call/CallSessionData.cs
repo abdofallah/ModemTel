@@ -31,5 +31,8 @@ namespace MTCore.Entities.Phone.Call
 
         // Administrative
         public string ApiKeyId { get; set; } = string.Empty;
+
+        // Logs
+        public List<string> Logs { get; set; } = new List<string>();
     }
 }

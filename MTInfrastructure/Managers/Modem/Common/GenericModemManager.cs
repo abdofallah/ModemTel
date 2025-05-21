@@ -39,6 +39,8 @@ namespace MTInfrastructure.Managers.Modem.Common
         private string? _currentOutgoingNumber;
         private DateTime? _ringStartTime;
         private bool _callAnswered;
+        private bool _ignoreCurrentCallEndEvent = false;
+        private bool _ignoreCurrentCallMissEvent = false;
 
         // USSD State Tracking
         private bool _isUssdSessionActive;
@@ -72,6 +74,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public event EventHandler<CallEventArgs>? OnCallAnswered;
         public event EventHandler<CallEventArgs>? OnCallEnded;
         public event EventHandler<CallEventArgs>? OnCallMissed;
+        public event EventHandler<CallEventArgs>? OnCallBusy;
         public event EventHandler<MessageEventArgs>? OnIncomingMessage;
         public event EventHandler<ModemStateEventArgs>? OnStateChanged;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
@@ -595,8 +598,23 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (!foundIncomingCall && _currentIncomingNumber != null && !_callAnswered)
                 {
                     string missedNumber = _currentIncomingNumber;
+                    if (_ignoreCurrentCallMissEvent)
+                    {
+                        _ignoreCurrentCallMissEvent = false;
+                    }
+                    else
+                    {
+                        if (_ringStartTime.Value.Second >= 30)
+                        {
+                            OnCallMissed?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Missed, false));
+                        }
+                        else
+                        {
+                            OnCallBusy?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Busy, false));
+                        }
+                    }
+
                     await ResetCallStateAsync(false); // Reset state without firing OnCallEnded
-                    OnCallMissed?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Missed, false));
                     await LogEvent(ModemLogTypeEnum.Information, $"Missed call from {missedNumber}");
                 }
 
@@ -606,24 +624,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                     string failedNumber = _currentOutgoingNumber;
                     await ResetCallStateAsync(true); // Treat as ended/failed
                     await LogEvent(ModemLogTypeEnum.Information, $"Outgoing call to {failedNumber} failed or was not answered.");
-                }
-
-                // Ringing Timeout Check
-                if (_ringStartTime.HasValue && !_callAnswered)
-                {
-                    TimeSpan ringDuration = DateTime.UtcNow - _ringStartTime.Value;
-                    if (_currentIncomingNumber != null && ringDuration.TotalSeconds > _settings.IncomingCallTimeoutSec)
-                    {
-                        await LogEvent(ModemLogTypeEnum.Warning, $"Incoming call from {_currentIncomingNumber} timed out after {_settings.IncomingCallTimeoutSec}s.");
-                        await EndRingingCallsAsync(); // Attempt to hang up ringing call
-                        // Missed call event will likely be triggered on next CLCC check
-                    }
-                    else if (_currentOutgoingNumber != null && ringDuration.TotalSeconds > _settings.OutgoingCallTimeoutSec)
-                    {
-                        await LogEvent(ModemLogTypeEnum.Warning, $"Outgoing call to {_currentOutgoingNumber} timed out after {_settings.OutgoingCallTimeoutSec}s.");
-                        await EndActiveCallAsync(); // Attempt to hang up dialing call
-                                                    // Failed call event will likely be triggered on next CLCC check
-                    }
                 }
 
                 return true; // Indicate success
@@ -643,7 +643,14 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             if (fireEndEvent && endedNumber != null && _isInCall) // Only fire end if we were actually in a call state
             {
-                OnCallEnded?.Invoke(this, new CallEventArgs(endedNumber, ModemCallStateEnum.Ended, wasOutgoing));
+                if (_ignoreCurrentCallEndEvent)
+                {
+                    _ignoreCurrentCallEndEvent = false;
+                }
+                else
+                {
+                    OnCallEnded?.Invoke(this, new CallEventArgs(endedNumber, ModemCallStateEnum.Ended, wasOutgoing));
+                }
                 await LogEvent(ModemLogTypeEnum.Information, $"Call ended with {endedNumber}.");
             }
 
@@ -743,9 +750,9 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
-        public virtual async Task<bool> EndActiveCallAsync()
+        public virtual async Task<bool> EndActiveCallAsync(bool disableEndCallEventForNext = false)
         {
-            if (!_isInCall && _currentOutgoingNumber == null) // Check both in case dialing timed out but state not reset
+            if (!_isInCall) // Check both in case dialing timed out but state not reset
             {
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot end call: Not currently in an active or dialing call.");
                 return false;
@@ -755,6 +762,8 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 _callMonitorPaused = true;
                 while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+
+                _ignoreCurrentCallEndEvent = disableEndCallEventForNext;
 
                 // Standard hangup command ATH
                 // Some guides suggest AT+CVHU=0 first, but ATH is more universal. Add CVHU if needed.
@@ -783,17 +792,19 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
-        public virtual async Task<bool> EndRingingCallsAsync()
+        public virtual async Task<bool> EndRingingCallsAsync(bool disableMissCallEventForNext = false)
         {
-            if (_currentIncomingNumber == null || _callAnswered)
+            if (_currentIncomingNumber == null && _currentOutgoingNumber == null)
             {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot end ringing call: No incoming call or it was answered.");
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot end ringing call: No incoming/outgoing call");
                 return false;
             }
             try
             {
                 _callMonitorPaused = true;
                 while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+
+                _ignoreCurrentCallEndEvent = disableMissCallEventForNext;
 
                 // AT+CHUP is often used to hang up an MT call *before* answering
                 var (success, _) = await _commandProcessor.SendCommandAsync("AT+CHUP");

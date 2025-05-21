@@ -11,6 +11,7 @@ namespace MTCore.Entities.ModemTelML
         [XmlElement(typeof(Connect))]
         [XmlElement(typeof(Reject))]
         [XmlElement(typeof(Hangup))]
+        [XmlElement(typeof(Redirect))]
         public List<VerbBase> Verbs { get; set; }
 
         public Response()

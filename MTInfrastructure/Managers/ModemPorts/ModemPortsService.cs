@@ -399,6 +399,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallAnswered += HandleModemCallAnswered;
             modemManager.OnCallEnded += HandleModemCallEnded;
             modemManager.OnCallMissed += HandleModemCallMissed;
+            modemManager.OnCallBusy += HandleModemCallBusy;
             modemManager.OnIncomingMessage += HandleModemIncomingMessage;
             modemManager.OnStateChanged += HandleModemStateChanged;
         }
@@ -409,6 +410,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallAnswered -= HandleModemCallAnswered;
             modemManager.OnCallEnded -= HandleModemCallEnded;
             modemManager.OnCallMissed -= HandleModemCallMissed;
+            modemManager.OnCallBusy -= HandleModemCallBusy;
             modemManager.OnIncomingMessage -= HandleModemIncomingMessage;
             modemManager.OnStateChanged -= HandleModemStateChanged;
         }
@@ -424,29 +426,31 @@ namespace MTInfrastructure.Managers.ModemPorts
 
         private async void HandleModemIncomingCall(object? sender, CallEventArgs args)
         {
+            if (_callManager == null || _phoneNumberManager == null) return;
+
             if (sender is IModemManager modemManager)
             {
-                if (_phoneNumberManager == null || _callManager == null) return;
                 var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI);
                 if (phoneNumber != null)
                 {
-                    await _callManager.HandleIncomingCall(modemManager.IMEI, args.PhoneNumber);
+                    await _callManager.HandleIncomingCall(modemManager.IMEI, phoneNumber, args.PhoneNumber);
                 }
                 else
                 {
                     await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming call from {args.PhoneNumber} ignored: No phone number configured for this modem.");
                     // TODO ask user if it should be rejected if no number
                     // Reject call if no number assigned 
-                    await modemManager.EndRingingCallsAsync(); 
+                    // await modemManager.EndRingingCallsAsync();
                 }
             }
         }
 
         private async void HandleModemCallAnswered(object? sender, CallEventArgs args)
         {
+            if (_callManager == null) return;
+
             if (sender is IModemManager modemManager)
             {
-                if (_callManager == null) return;
                 await _callManager.HandleCallAnswered(modemManager.IMEI);
             }
         }
@@ -466,6 +470,15 @@ namespace MTInfrastructure.Managers.ModemPorts
             {
                 if (_callManager == null) return;
                 await _callManager.HandleCallMissed(modemManager.IMEI, args.PhoneNumber);
+            }
+        }
+
+        private async void HandleModemCallBusy(object? sender, CallEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                if (_callManager == null) return;
+                await _callManager.HandleCallBusy(modemManager.IMEI, args.PhoneNumber);
             }
         }
 

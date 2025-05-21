@@ -43,17 +43,6 @@ namespace MTInfrastructure.Repositories.Phone
             return await _callSessionsCollection.Find(c => c.Id == id).FirstOrDefaultAsync();
         }
 
-        public async Task<CallSessionData> GetCallSessionMediaTokenDataById(string id)
-        {
-            var project = Builders<CallSessionData>.Projection
-                .Include(d => d.Id)
-                .Include(d => d.MediaAuthToken)
-                .Include(d => d.MediaTokenExpiry)
-                .Include(d => d.MediaSessionId);
-
-            return await _callSessionsCollection.Find(c => c.Id == id).Project<CallSessionData>(project).FirstOrDefaultAsync();
-        }
-
         public async Task<CallSessionData> GetActiveCallSessionByModemIMEI(string imei)
         {
             var statuses = new[] { CallStatusEnum.Queued, CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing, CallStatusEnum.CallInProgress };
@@ -67,6 +56,13 @@ namespace MTInfrastructure.Repositories.Phone
         {
             var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
                         Builders<CallSessionData>.Filter.Eq(c => c.Status, status);
+            return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
+        }
+
+        public async Task<CallSessionData> GetCallSessionByStatusesAndModemImei(string imei, List<CallStatusEnum> statuses)
+        {
+            var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
+                        Builders<CallSessionData>.Filter.In(c => c.Status, statuses);
             return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
         }
 
@@ -99,6 +95,24 @@ namespace MTInfrastructure.Repositories.Phone
 
             // Set all ongoing calls as completed
             await _callSessionsCollection.UpdateManyAsync(Builders<CallSessionData>.Filter.Eq(d => d.Status, CallStatusEnum.CallInProgress), Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Unknown));
+        }
+
+        public async Task<bool> AddLogToCallSession(string id, string log)
+        {
+            var result = await _callSessionsCollection.UpdateOneAsync(c => c.Id == id, Builders<CallSessionData>.Update.Push(c => c.Logs, log));
+            return result.IsAcknowledged;
+        }
+
+        public async Task<bool> SetFailedCallSessionStatus(string id, string? log)
+        {
+            var update = Builders<CallSessionData>.Update.Set(d => d.Status, CallStatusEnum.Failed);
+            if (!string.IsNullOrEmpty(log))
+            {
+                update = update.Push(d => d.Logs, log);
+            }
+
+            var result = await _callSessionsCollection.UpdateOneAsync(c => c.Id == id, update);
+            return result.IsAcknowledged;
         }
     }
 }

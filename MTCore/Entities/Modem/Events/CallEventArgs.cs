@@ -22,6 +22,7 @@
         Active,
         Ended,
         Missed,
+        Busy,
         Failed
     }
 }

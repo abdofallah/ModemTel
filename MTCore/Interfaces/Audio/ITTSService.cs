@@ -2,6 +2,6 @@
 {
     public interface ITTSService
     {
-        Task SpeakAsync(string callSid, string modemImei, string text, string? voice, string? language, int loop);
+        Task<byte[]> SpeakAsync(string callSid, string modemImei, string text, string? voice, string? language, int loop);
     }
 }

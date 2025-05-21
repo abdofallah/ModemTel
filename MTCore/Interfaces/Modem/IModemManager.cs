@@ -29,6 +29,7 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<CallEventArgs>? OnCallAnswered;
         event EventHandler<CallEventArgs>? OnCallEnded;
         event EventHandler<CallEventArgs>? OnCallMissed;
+        event EventHandler<CallEventArgs>? OnCallBusy;
         event EventHandler<MessageEventArgs>? OnIncomingMessage;
         event EventHandler<ModemStateEventArgs>? OnStateChanged;
         event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
@@ -45,8 +46,8 @@ namespace MTCore.Interfaces.Modem
         // Call Management
         Task<bool> MakeCallAsync(string phoneNumber);
         Task<bool> AnswerCallAsync();
-        Task<bool> EndActiveCallAsync();
-        Task<bool> EndRingingCallsAsync();
+        Task<bool> EndActiveCallAsync(bool disableEndCallEventForNext = false); 
+        Task<bool> EndRingingCallsAsync(bool disableMissCallEventForNext = false);
 
         // SMS Management
         Task<bool> SendMessageAsync(string phoneNumber, string message);

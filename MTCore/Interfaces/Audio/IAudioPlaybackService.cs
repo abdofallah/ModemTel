@@ -2,6 +2,6 @@
 {
     public interface IAudioPlaybackService
     {
-        Task PlayUrlAsync(string callSid, string modemImei, string url, int loop);
+        Task<byte[]> PlayUrlAsync(string callSid, string modemImei, string url, int loop);
     }
 }

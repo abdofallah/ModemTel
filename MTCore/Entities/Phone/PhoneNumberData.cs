@@ -29,19 +29,8 @@ namespace MTCore.Entities.PhoneNumber
         public bool CanReceiveCalls { get; set; } = true;
         public bool CanReceiveSms { get; set; } = true;
 
-        // Old WebhookUrl, maybe rename or keep for backward compatibility for SMS, etc.
-        public string? WebhookUrl { get; set; } // General webhook for SMS, old call events
-        public string WebhookMethod { get; set; } = "POST";
-
-        // New fields for TwiML-like call handling (ModemTelML)
-        public string? VoiceUrl { get; set; } // URL ModemTel calls for ModemTelML on incoming voice call
-        public string VoiceMethod { get; set; } = "POST"; // "GET" or "POST"
-
-        public string? VoiceFallbackUrl { get; set; } // Optional: URL if primary VoiceUrl fails
-        public string VoiceFallbackMethod { get; set; } = "POST";
-
-        public string? StatusCallbackUrl { get; set; } // URL for asynchronous call status updates (completed, failed, etc.)
-        public string StatusCallbackMethod { get; set; } = "POST";
+        public string? IncomingCallEventWebhookUrl { get; set; }
+        public string? IncomingSMSEventWebhookUrl { get; set; }
 
         // Timestamps
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
