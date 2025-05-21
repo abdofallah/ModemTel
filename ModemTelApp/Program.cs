@@ -18,6 +18,7 @@ using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MTInfrastructure.Managers.ModemTelML;
 
 namespace ModemTelApp
 {
@@ -35,15 +36,18 @@ namespace ModemTelApp
 
             var builder = WebApplication.CreateBuilder(args);
 
-            // HTTP Client
             builder.Services.AddHttpClient("WebhookClient", client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
             });
+            builder.Services.AddHttpClient("ModemTelMLClient", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10); 
+                client.DefaultRequestHeaders.Add("User-Agent", $"ModemTel/{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}");
+            });
 
             await InitalizeBuilder(builder);
 
-            // Add services to the container.
             builder.Services.AddControllersWithViews();
 
             var app = builder.Build();
@@ -226,6 +230,20 @@ namespace ModemTelApp
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>()
             );
             builder.Services.AddSingleton<CallManager>(callManager);
+
+            ModemTelMLFetcherService modemTelMLFetcherService = new ModemTelMLFetcherService(
+                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>(),
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemTelMLFetcherService>>()
+            );
+            builder.Services.AddSingleton<ModemTelMLFetcherService>(modemTelMLFetcherService);
+
+            ModemTelMLExecutorService modemTelMLExecutorService = new ModemTelMLExecutorService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemTelMLExecutorService>>(),
+                modemPortsManager,
+                clientStreamConnectorService,
+                callSessionRepository
+            );
+            builder.Services.AddSingleton<ModemTelMLExecutorService>(modemTelMLExecutorService);
 
             MessageManager messageManager = new MessageManager(
                 messageRepository,

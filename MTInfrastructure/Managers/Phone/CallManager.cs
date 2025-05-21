@@ -12,6 +12,7 @@ using MongoDB.Driver;
 using System.Reactive.Subjects;
 using System.Security.Cryptography;
 using System.Net.WebSockets;
+using MTInfrastructure.Managers.ModemTelML;
 
 namespace MTInfrastructure.Managers.Phone
 {
@@ -21,6 +22,8 @@ namespace MTInfrastructure.Managers.Phone
         private readonly PhoneNumberManager _phoneNumberManager;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly WebhookManager _webhookManager;
+        private readonly ModemTelMLFetcherService _mlFetcherService;
+        private readonly ModemTelMLExecutorService _mlExecutorService;
         private readonly ILogger<CallManager> _logger;
 
         private readonly ClientStreamConnectorService _clientStreamConnectorService;
@@ -33,6 +36,8 @@ namespace MTInfrastructure.Managers.Phone
             PhoneNumberManager phoneNumberManager,
             ModemPortsManager modemPortsManager,
             WebhookManager webhookManager,
+            ModemTelMLFetcherService mlFetcherService,
+            ModemTelMLExecutorService mlExecutorService,
             IConfiguration configuration,
             ILogger<CallManager> logger,
             ClientStreamConnectorService clientStreamConnectorService
@@ -42,6 +47,8 @@ namespace MTInfrastructure.Managers.Phone
             _phoneNumberManager = phoneNumberManager;
             _modemPortsManager = modemPortsManager;
             _webhookManager = webhookManager;
+            _mlFetcherService = mlFetcherService;
+            _mlExecutorService = mlExecutorService;
             _logger = logger;
             _clientStreamConnectorService = clientStreamConnectorService;
 
@@ -571,17 +578,6 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
-                // Update call status
-                var now = DateTime.UtcNow;
-                var update = Builders<CallSessionData>.Update
-                    .Set(c => c.Status, CallStatusEnum.CallInProgress)
-                    .Set(c => c.AnsweredTime, now);
-
-                await _callSessionRepository.UpdateCallSession(call.Id, update);
-
-                // Send webhook notification
-                await _webhookManager.SendCallAnsweredEvent(call.PhoneNumberId, call.Id, call.From, call.To);
-
                 result.Success = true;
                 result.Data = true;
                 return result;
@@ -794,7 +790,7 @@ namespace MTInfrastructure.Managers.Phone
         }
         
 
-        public async Task<string?> HandleIncomingCall(string modemImei, string phoneNumber)
+        public async Task<string?> HandleIncomingCall(string modemImei, string callerPhoneNumber)
         {
             try
             {
@@ -814,12 +810,18 @@ namespace MTInfrastructure.Managers.Phone
                     return null;
                 }
 
+                // Check if number can receive calls
+                if (!phoneNumberData.CanReceiveCalls)
+                {
+                    return null;
+                }
+
                 // Create call session record
                 var callSession = new CallSessionData
                 {
                     PhoneNumberId = phoneNumberData.Id,
                     ModemIMEI = modemImei,
-                    From = phoneNumber,
+                    From = callerPhoneNumber,
                     To = $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
                     Direction = CallDirectionEnum.Inbound,
                     Status = CallStatusEnum.RingingIncoming,
@@ -831,25 +833,75 @@ namespace MTInfrastructure.Managers.Phone
                 var inserted = await _callSessionRepository.InsertCallSession(callSession);
                 if (!inserted)
                 {
-                    _logger.LogError($"Failed to create call session for incoming call from {phoneNumber}");
+                    _logger.LogError($"Failed to create call session for incoming call from {callerPhoneNumber}");
                     return null;
                 }
 
-                // Send webhook notification
-                await _webhookManager.SendCallIncomingEvent(
-                    phoneNumberData.Id,
-                    callSession.Id,
-                    phoneNumber,
-                    $"{phoneNumberData.CountryCode}{phoneNumberData.Number}"
-                );
+                if (string.IsNullOrWhiteSpace(phoneNumberData.VoiceUrl))
+                {
+                    await _webhookManager.SendSimpleCallIncomingEvent(
+                        phoneNumberData.Id,
+                        callSession.Id,
+                        callerPhoneNumber,
+                        callSession.To
+                    );
 
-                _logger.LogInformation($"Processed incoming call from {phoneNumber} to modem {modemImei}");
+                    return callSession.Id;
+                }
+
+                // Fetch and Execute ModemTelML
+                try
+                {
+                    var (modemTelMLString, updatedCallSession) = await _mlFetcherService.FetchMLAsync(
+                        callSession,
+                        phoneNumberData.VoiceUrl,
+                        phoneNumberData.VoiceMethod,
+                        phoneNumberData.VoiceFallbackUrl,
+                        phoneNumberData.VoiceFallbackMethod
+                    );
+
+                    callSession = updatedCallSession; // Use the potentially updated session from fetcher
+
+                    if (string.IsNullOrEmpty(modemTelMLString))
+                    {
+                        _logger.LogWarning($"CallSid {callSession.Id}: Failed to fetch ModemTelML or received empty response. Applying default rejection.");
+                        // Default action: Reject the call if ML fetch fails
+                        var (_, modemManager) = _modemPortsManager.GetModemByIMEI(callSession.ModemIMEI);
+                        if (modemManager != null) await modemManager.EndRingingCallsAsync();
+
+                        callSession.Status = CallStatusEnum.Failed;
+                        callSession.EndTime = DateTime.UtcNow;
+                        await _callSessionRepository.UpdateCallSessionFromObject(callSession);
+                        // Send status callback about failure
+                        await _webhookManager.SendStatusUpdateWebhook(callSession.StatusCallbackUrl, callSession.Id, callSession.Status.ToString(), callSession.From, callSession.To, callSession.Direction.ToString());
+                        return callSession.Id;
+                    }
+
+                    // Don't await this, let it run. The executor will handle call progression.
+                    _ = _mlExecutorService.ExecuteMLAsync(callSession, modemTelMLString);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, $"CallSid {callSession.Id}: Error in HandleIncomingCall during ML processing.");
+                    callSession.Status = CallStatusEnum.Failed;
+                    callSession.EndTime = DateTime.UtcNow;
+                    await _callSessionRepository.UpdateCallSessionFromObject(callSession);
+                    // Attempt to reject/hangup on modem if error
+                    var (_, modemManager) = _modemPortsManager.GetModemByIMEI(callSession.ModemIMEI);
+                    if (modemManager != null)
+                    {
+                        if (callSession.AnsweredTime.HasValue) await modemManager.EndActiveCallAsync();
+                        else await modemManager.EndRingingCallsAsync();
+                    }
+                    await _webhookManager.SendStatusUpdateWebhook(callSession.StatusCallbackUrl, callSession.Id, callSession.Status.ToString(), callSession.From, callSession.To, callSession.Direction.ToString());
+                }
+                return callSession.Id;
 
                 return callSession.Id;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Error handling incoming call from {phoneNumber} to modem {modemImei}");
+                _logger.LogError(ex, $"Error handling incoming call from {callerPhoneNumber} to modem {modemImei}");
             }
 
             return null;
@@ -875,11 +927,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
 
-                // Send webhook notification for inbound calls only (outbound calls are answered by the API client)
-                if (call.Direction == CallDirectionEnum.Inbound)
-                {
-                    await _webhookManager.SendCallAnsweredEvent(call.PhoneNumberId, call.Id, call.From, call.To);
-                }
+                await _webhookManager.SendStatusUpdateWebhook(call.StatusCallbackUrl, call.Id, call.Status.ToString(), call.From, call.To, call.Direction.ToString());
 
                 _logger.LogInformation($"Processed call answered event for modem {modemImei}");
             }
@@ -918,21 +966,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 await _callSessionRepository.UpdateCallSession(call.Id, update);
 
-                if (!string.IsNullOrEmpty(call.StatusCallbackUrl))
-                {
-                    await _webhookManager.SendStatusUpdateWebhook(
-                        call.StatusCallbackUrl,
-                        call.Id,
-                        CallStatusEnum.CallEndedByCaller.ToString(),
-                        call.From,
-                        call.To,
-                        call.Direction.ToString()
-                    );
-                }
-                else if (!string.IsNullOrEmpty(call.PhoneNumberId))
-                {
-                    await _webhookManager.SendCallEndedEvent(call.PhoneNumberId, call.Id, call.From, call.To);
-                }
+                await _webhookManager.SendStatusUpdateWebhook(call.StatusCallbackUrl, call.Id, call.Status.ToString(), call.From, call.To, call.Direction.ToString(), call.DurationSeconds);
             }
             catch (Exception ex)
             {

@@ -1,5 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using MTCore.Entities.Phone.Call;
+using MTInfrastructure.Managers.ModemPorts;
+using MTInfrastructure.Repositories.Phone;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -14,13 +16,22 @@ namespace MTInfrastructure.Managers.Phone
     public class ClientStreamConnectorService : IDisposable
     {
         private readonly ILogger<ClientStreamConnectorService> _logger;
-        private readonly CallManager _callManager; // To interact with modem audio/DTMF
+        private readonly CallManager _callManager;
+        private readonly CallSessionRepository _callSessionRepository;
+        private readonly ModemPortsManager _modemPortsManager;
         private readonly ConcurrentDictionary<string, (ClientWebSocket WebSocket, CancellationTokenSource Cts)> _activeStreams;
 
-        public ClientStreamConnectorService(ILogger<ClientStreamConnectorService> logger, CallManager callManager)
+        public ClientStreamConnectorService(
+            ILogger<ClientStreamConnectorService> logger,
+            CallManager callManager,
+            CallSessionRepository callSessionRepository,
+            ModemPortsManager modemPortsManager
+        )
         {
             _logger = logger;
             _callManager = callManager;
+            _modemPortsManager = modemPortsManager;
+            _callSessionRepository = callSessionRepository;
             _activeStreams = new ConcurrentDictionary<string, (ClientWebSocket, CancellationTokenSource)>();
         }
 
@@ -221,27 +232,63 @@ namespace MTInfrastructure.Managers.Phone
         {
             if (_activeStreams.TryRemove(callId, out var streamInfo))
             {
-                _logger.LogInformation($"Call {callId}: Closing client WebSocket stream. Reason: {reason}");
+                _logger.LogInformation($"CallSid {callId}: Closing client WebSocket stream. Reason: {reason}");
                 try
                 {
-                    streamInfo.Cts.Cancel(); // Signal all associated tasks to stop
+                    if (!streamInfo.Cts.IsCancellationRequested)
+                    {
+                        streamInfo.Cts.Cancel();
+                    }
                     if (streamInfo.WebSocket.State == WebSocketState.Open || streamInfo.WebSocket.State == WebSocketState.CloseReceived)
                     {
-                        await streamInfo.WebSocket.CloseAsync(closeStatus, reason, CancellationToken.None);
+                        // Give a short timeout for graceful close
+                        var closeCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                        await streamInfo.WebSocket.CloseAsync(closeStatus, reason, closeCts.Token);
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    _logger.LogWarning($"CallSid {callId}: WebSocket close operation timed out or was cancelled.");
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, $"Call {callId}: Error during WebSocket explicit close.");
+                    _logger.LogError(ex, $"CallSid {callId}: Error during WebSocket explicit close.");
                 }
                 finally
                 {
                     streamInfo.WebSocket.Dispose();
                     streamInfo.Cts.Dispose();
-                    _logger.LogInformation($"Call {callId}: Client WebSocket stream resources released.");
-                    // Important: Unsubscribe from modem events in CallManager
+                    _logger.LogInformation($"CallSid {callId}: Client WebSocket stream resources released.");
+
                     await _callManager.UnsubscribeFromCallAudio(callId);
-                    // Add DTMF unsubscription if separate
+                    // await _callManager.UnsubscribeFromCallDtmf(callId); // if separate
+
+                    // If the stream is closing, and the call was supposed to be active due to this stream, end the call.
+                    var callSession = await _callSessionRepository.GetCallSessionById(callId);
+                    if (callSession != null && callSession.Status == CallStatusEnum.CallInProgress && !string.IsNullOrEmpty(callSession.ClientStreamUrl))
+                    {
+                        // Check if ClientStreamUrl matches the one that initiated this stream logic,
+                        // to ensure we are ending the call due to the *correct* stream ending.
+                        // (This check is implicitly handled as CloseStreamAsync is called per callId)
+
+                        _logger.LogInformation($"CallSid {callId}: Client stream ended/closed. Instructing modem to hang up the call.");
+                        var (_, modemManager) = _modemPortsManager.GetModemByIMEI(callSession.ModemIMEI);
+                        if (modemManager != null)
+                        {
+                            // This will trigger modem events, leading to CallManager.HandleCallEnded
+                            bool hangupSuccess = await modemManager.EndActiveCallAsync();
+                            if (!hangupSuccess)
+                            {
+                                _logger.LogWarning($"CallSid {callId}: Failed to command modem to hang up after stream closed.");
+                                // Potentially update call status to a failed/error state directly if modem command fails
+                                // However, CallManager.HandleCallEnded should be the primary place for DB updates on call end.
+                            }
+                        }
+                        else
+                        {
+                            _logger.LogWarning($"CallSid {callId}: Modem not found to hang up call after stream closed.");
+                        }
+                    }
                 }
             }
         }

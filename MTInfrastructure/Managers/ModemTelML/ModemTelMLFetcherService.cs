@@ -2,7 +2,7 @@
 using MTCore.Entities.Phone.Call;
 using System.Web;
 
-namespace MTInfrastructure.Managers.Api
+namespace MTInfrastructure.Managers.ModemTelML
 {
     public class ModemTelMLFetcherService
     {
