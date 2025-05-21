@@ -146,7 +146,8 @@ namespace MTInfrastructure.Managers.Phone
                     ModemIMEI = null,
                     UserId = userId,
                     IsActive = true,
-                    WebhookUrl = model.WebhookUrl,
+                    IncomingCallEventWebhookUrl = model.WebhookUrl,
+                    IncomingSMSEventWebhookUrl = model.WebhookUrl,
                     CanMakeCalls = true,
                     CanSendSms = true,
                     CanReceiveCalls = true,
@@ -209,7 +210,8 @@ namespace MTInfrastructure.Managers.Phone
 
                 var update = Builders<PhoneNumberData>.Update
                     .Set(p => p.FriendlyName, model.FriendlyName)
-                    .Set(p => p.WebhookUrl, model.WebhookUrl)
+                    .Set(p => p.IncomingCallEventWebhookUrl, model.WebhookUrl)
+                    .Set(p => p.IncomingSMSEventWebhookUrl, model.WebhookUrl)
                     .Set(p => p.IsActive, model.IsActive)
                     .Set(p => p.UpdatedAt, DateTime.UtcNow);
 
@@ -290,7 +292,8 @@ namespace MTInfrastructure.Managers.Phone
                 FriendlyName = phoneNumber.FriendlyName,
                 ModemIMEI = phoneNumber.ModemIMEI,
                 IsActive = phoneNumber.IsActive,
-                WebhookUrl = phoneNumber.WebhookUrl,
+                IncomingCallEventWebhookUrl = phoneNumber.IncomingCallEventWebhookUrl,
+                IncomingSMSEventWebhookUrl = phoneNumber.IncomingSMSEventWebhookUrl,
                 CanMakeCalls = phoneNumber.CanMakeCalls,
                 CanSendSms = phoneNumber.CanSendSms,
                 CanReceiveCalls = phoneNumber.CanReceiveCalls,

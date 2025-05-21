@@ -5,20 +5,15 @@ namespace MTCore.Entities.ModemTelML
     public class Say : VerbBase
     {
         [XmlAttribute("voice")]
-        public string? Voice { get; set; }
+        public string Voice { get; set; } = string.Empty;
 
         [XmlAttribute("language")]
-        public string? Language { get; set; }
+        public string Language { get; set; } = string.Empty;
 
         [XmlAttribute("loop")]
-        public int Loop { get; set; }
+        public int Loop { get; set; } = 1;
 
         [XmlText]
         public string Text { get; set; } = string.Empty;
-
-        public Say()
-        {
-            Loop = 1;
-        }
     }
 }

@@ -8,7 +8,8 @@
         public string FriendlyName { get; set; } = string.Empty;
         public string? ModemIMEI { get; set; } = null;
         public bool IsActive { get; set; }
-        public string WebhookUrl { get; set; } = string.Empty;
+        public string IncomingCallEventWebhookUrl { get; set; } = string.Empty;
+        public string IncomingSMSEventWebhookUrl { get; set; } = string.Empty;
         public bool CanMakeCalls { get; set; }
         public bool CanSendSms { get; set; }
         public bool CanReceiveCalls { get; set; }

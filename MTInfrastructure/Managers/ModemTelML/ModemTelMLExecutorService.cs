@@ -4,6 +4,7 @@ using MTCore.Entities.ModemTelML;
 using MTCore.Entities.Phone.Call;
 using MTCore.Interfaces.Audio;
 using MTCore.Interfaces.Modem;
+using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Phone;
@@ -20,7 +21,7 @@ namespace MTInfrastructure.Managers.ModemTelML
         private readonly CallSessionRepository _callSessionRepository;
 
         private readonly ITTSService _ttsService;
-        private readonly IAudioPlaybackService _audioPlaybackService;
+        private readonly AudioPlaybackService _audioPlaybackService;
 
         public ModemTelMLExecutorService(
             ILogger<ModemTelMLExecutorService> logger,
@@ -28,7 +29,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             ClientStreamConnectorService clientStreamConnectorService,
             CallSessionRepository callSessionRepository,
             ITTSService ttsService,
-            IAudioPlaybackService audioPlaybackService
+            AudioPlaybackService audioPlaybackService
         )
         {
             _logger = logger;
@@ -187,14 +188,24 @@ namespace MTInfrastructure.Managers.ModemTelML
 
         private async Task ExecuteSayAsync(IModemManager modemManager, CallSessionData callSession, Say sayVerb)
         {
-            var dataToSpeak = await _ttsService.SpeakAsync(callSession.Id, callSession.ModemIMEI, sayVerb.Text, sayVerb.Voice, sayVerb.Language, sayVerb.Loop);
-            await modemManager.SendAudioDataAsync(dataToSpeak);
+            var dataToSpeak = await _ttsService.SpeakAsync(sayVerb.Text, sayVerb.Voice, sayVerb.Language);
+            int looped = 0;
+            while (looped < sayVerb.Loop)
+            {
+                await modemManager.SendAudioDataAsync(dataToSpeak);
+                looped++;
+            }
         }
 
         private async Task ExecutePlayAsync(IModemManager modemManager, CallSessionData callSession, Play playVerb)
         {
-            var dataToPlay = await _audioPlaybackService.PlayUrlAsync(callSession.Id, callSession.ModemIMEI, playVerb.Url, playVerb.Loop);
-            await modemManager.SendAudioDataAsync(dataToPlay);
+            var dataToPlay = await _audioPlaybackService.PlayUrlAsync(playVerb.Url);
+            int looped = 0;
+            while (looped < playVerb.Loop)
+            {
+                await modemManager.SendAudioDataAsync(dataToPlay);
+                looped++;
+            }
         }
 
         private async Task<bool> ExecuteConnectAsync(CallSessionData callSession, Connect connectVerb)

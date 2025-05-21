@@ -4,6 +4,7 @@ using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Repositories.Phone;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Reactive;
 using System.Reactive.Linq;
 using System.Text;
 
@@ -12,23 +13,26 @@ namespace MTInfrastructure.Managers.Phone
     public class ClientStreamConnectorService : IDisposable
     {
         private readonly ILogger<ClientStreamConnectorService> _logger;
-        private readonly CallManager _callManager;
+        private CallManager _callManager;
         private readonly CallSessionRepository _callSessionRepository;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly ConcurrentDictionary<string, (ClientWebSocket WebSocket, CancellationTokenSource Cts)> _activeStreams;
 
         public ClientStreamConnectorService(
             ILogger<ClientStreamConnectorService> logger,
-            CallManager callManager,
             CallSessionRepository callSessionRepository,
             ModemPortsManager modemPortsManager
         )
         {
             _logger = logger;
-            _callManager = callManager;
             _modemPortsManager = modemPortsManager;
             _callSessionRepository = callSessionRepository;
             _activeStreams = new ConcurrentDictionary<string, (ClientWebSocket, CancellationTokenSource)>();
+        }
+
+        public void SetDependencies(CallManager callManager)
+        {
+            _callManager = callManager;
         }
 
         public async Task<bool> StartStreamAsync(CallSessionData callSession)
@@ -87,8 +91,14 @@ namespace MTInfrastructure.Managers.Phone
 
             try
             {
+                var cancellationObservable = Observable.Create<Unit>(observer =>
+                {
+                    return token.Register(() => observer.OnCompleted());
+                });
+
+
                 await audioSubscriptionResult.Data
-                    .TakeUntil(Observable.FromEventPattern(h => token.Register(h), h => { })) // Completes when token is cancelled
+                    .TakeUntil(cancellationObservable)
                     .ForEachAsync(async audioData =>
                     {
                         if (webSocket.State == WebSocketState.Open && !token.IsCancellationRequested)
@@ -117,8 +127,13 @@ namespace MTInfrastructure.Managers.Phone
 
             try
             {
+                var cancellationObservable = Observable.Create<Unit>(observer =>
+                {
+                    return token.Register(() => observer.OnCompleted());
+                });
+
                 await dtmfSubscriptionResult.Data
-                   .TakeUntil(Observable.FromEventPattern(h => token.Register(h), h => { }))
+                   .TakeUntil(cancellationObservable)
                    .ForEachAsync(async dtmfDigit =>
                    {
                        if (webSocket.State == WebSocketState.Open && !token.IsCancellationRequested)

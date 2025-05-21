@@ -23,7 +23,6 @@ namespace MTInfrastructure.Managers.Phone
         private readonly PhoneNumberManager _phoneNumberManager;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly WebhookManager _webhookManager;
-        private readonly ModemTelMLFetcherService _mlFetcherService;
         private readonly ModemTelMLExecutorService _mlExecutorService;
         private readonly ILogger<CallManager> _logger;
 
@@ -37,7 +36,6 @@ namespace MTInfrastructure.Managers.Phone
             PhoneNumberManager phoneNumberManager,
             ModemPortsManager modemPortsManager,
             WebhookManager webhookManager,
-            ModemTelMLFetcherService mlFetcherService,
             ModemTelMLExecutorService mlExecutorService,
             IConfiguration configuration,
             ILogger<CallManager> logger,
@@ -48,7 +46,6 @@ namespace MTInfrastructure.Managers.Phone
             _phoneNumberManager = phoneNumberManager;
             _modemPortsManager = modemPortsManager;
             _webhookManager = webhookManager;
-            _mlFetcherService = mlFetcherService;
             _mlExecutorService = mlExecutorService;
             _logger = logger;
             _clientStreamConnectorService = clientStreamConnectorService;

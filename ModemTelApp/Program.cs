@@ -12,13 +12,13 @@ using MTInfrastructure.Repositories.Phone;
 using MTInfrastructure.Repositories.User;
 using Microsoft.OpenApi.Models;
 using ModemTelApp.Middlewares;
-using ModemTelApp.WebSockets;
 using Serialib_Port;
 using System.Diagnostics;
-using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using MTInfrastructure.Managers.ModemTelML;
+using MTInfrastructure.Managers.Audio;
+using MTCore.Interfaces.Audio;
 
 namespace ModemTelApp
 {
@@ -177,7 +177,6 @@ namespace ModemTelApp
 
             // INIT Managers
             WebhookManager webhookManager = new WebhookManager(
-                phoneNumberRepository,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<WebhookManager>>(),
                 builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>()
             );
@@ -217,33 +216,45 @@ namespace ModemTelApp
 
             ClientStreamConnectorService clientStreamConnectorService = new ClientStreamConnectorService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ClientStreamConnectorService>>(),
-                callManager
+                callSessionRepository,
+                modemPortsManager
             );
             builder.Services.AddSingleton<ClientStreamConnectorService>(clientStreamConnectorService);
+
+            PiperTTSService piperTTSService = new PiperTTSService(
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>()
+            );
+            builder.Services.AddSingleton<ITTSService>(piperTTSService);
+            await piperTTSService.Init();
+
+            AudioPlaybackService audioPlaybackService = new AudioPlaybackService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AudioPlaybackService>>()
+            );
+            builder.Services.AddSingleton<AudioPlaybackService>(audioPlaybackService);
+
+            ModemTelMLExecutorService modemTelMLExecutorService = new ModemTelMLExecutorService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemTelMLExecutorService>>(),
+                modemPortsManager,
+                clientStreamConnectorService,
+                callSessionRepository,
+                piperTTSService,
+                audioPlaybackService
+            );
+            builder.Services.AddSingleton<ModemTelMLExecutorService>(modemTelMLExecutorService);
 
             CallManager callManager = new CallManager(
                 callSessionRepository,
                 phoneNumberManager,
                 modemPortsManager,
                 webhookManager,
+                modemTelMLExecutorService,
                 builder.Services.BuildServiceProvider().GetRequiredService<IConfiguration>(),
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>()
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>(),
+                clientStreamConnectorService
             );
             builder.Services.AddSingleton<CallManager>(callManager);
 
-            ModemTelMLFetcherService modemTelMLFetcherService = new ModemTelMLFetcherService(
-                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>(),
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemTelMLFetcherService>>()
-            );
-            builder.Services.AddSingleton<ModemTelMLFetcherService>(modemTelMLFetcherService);
-
-            ModemTelMLExecutorService modemTelMLExecutorService = new ModemTelMLExecutorService(
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemTelMLExecutorService>>(),
-                modemPortsManager,
-                clientStreamConnectorService,
-                callSessionRepository
-            );
-            builder.Services.AddSingleton<ModemTelMLExecutorService>(modemTelMLExecutorService);
+            clientStreamConnectorService.SetDependencies(callManager);
 
             MessageManager messageManager = new MessageManager(
                 messageRepository,
