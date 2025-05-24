@@ -198,20 +198,30 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
-                if (!string.IsNullOrWhiteSpace(model.WebhookUrl))
+                if (!string.IsNullOrWhiteSpace(model.IncomingCallWebhookUrl))
                 {
-                    if (!Uri.IsWellFormedUriString(model.WebhookUrl, UriKind.Absolute))
+                    if (!Uri.IsWellFormedUriString(model.IncomingCallWebhookUrl, UriKind.Absolute))
                     {
                         result.Code = "UpdatePhoneNumber:3";
-                        result.Message = "Invalid webhook URL";
+                        result.Message = "Invalid incoming call webhook URL";
+                        return result;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(model.IncomingSMSWebhookUrl))
+                {
+                    if (!Uri.IsWellFormedUriString(model.IncomingSMSWebhookUrl, UriKind.Absolute))
+                    {
+                        result.Code = "UpdatePhoneNumber:3";
+                        result.Message = "Invalid incoming sms webhook URL";
                         return result;
                     }
                 }
 
                 var update = Builders<PhoneNumberData>.Update
                     .Set(p => p.FriendlyName, model.FriendlyName)
-                    .Set(p => p.IncomingCallEventWebhookUrl, model.WebhookUrl)
-                    .Set(p => p.IncomingSMSEventWebhookUrl, model.WebhookUrl)
+                    .Set(p => p.IncomingCallEventWebhookUrl, model.IncomingCallWebhookUrl)
+                    .Set(p => p.IncomingSMSEventWebhookUrl, model.IncomingSMSWebhookUrl)
                     .Set(p => p.IsActive, model.IsActive)
                     .Set(p => p.UpdatedAt, DateTime.UtcNow);
 

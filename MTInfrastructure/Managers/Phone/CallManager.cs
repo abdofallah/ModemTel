@@ -182,6 +182,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Start client stream
                 _ = _clientStreamConnectorService.StartStreamAsync(callSession);
 
+                // todo hmmm should this not be sent using webhook manager automatically? but nvm we keep here for now
                 // Format response
                 var response = new CallResponseModel
                 {
@@ -190,7 +191,7 @@ namespace MTInfrastructure.Managers.Phone
                     From = callSession.From,
                     To = callSession.To,
                     Direction = callSession.Direction.ToString(),
-                    Status = callSession.Status.ToString(),
+                    Status = "ringing",
                     StartTime = callSession.StartTime.ToString("o")
                 };
 
@@ -958,14 +959,14 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 // Get the active call for this modem
-                var callSessionData = await _callSessionRepository.GetCallSessionByStatusAndModemImei(modemImei, CallStatusEnum.RingingOutgoing);
+                var callSessionData = await _callSessionRepository.GetCallSessionByStatusesAndModemImei(modemImei, new List<CallStatusEnum>() { CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing });
                 if (callSessionData == null)
                 {
-                    _logger.LogWarning($"Received call busy notification but no incoming ringing call found for modem {modemImei}");
+                    _logger.LogWarning($"Received call busy notification but no incoming/outgoing ringing call found for modem {modemImei}");
                     return;
                 }
 
-                callSessionData.Status = CallStatusEnum.BusyOutgoing;
+                callSessionData.Status = callSessionData.Direction == CallDirectionEnum.Inbound ? CallStatusEnum.MissedCallIncoming : CallStatusEnum.BusyOutgoing;
                 callSessionData.EndTime = DateTime.UtcNow;
 
                 // Update call status

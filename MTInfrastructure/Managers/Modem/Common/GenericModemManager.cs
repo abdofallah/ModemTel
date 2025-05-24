@@ -7,6 +7,7 @@ using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
+using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -500,7 +501,8 @@ namespace MTInfrastructure.Managers.Modem.Common
                 var (success, response) = await _commandProcessor.SendCommandAsync(CallStatusATCommand);
                 if (!success)
                 {
-                    await LogEvent(ModemLogTypeEnum.Warning, "Failed to get call status (AT+CLCC).");
+
+                    await LogEvent(ModemLogTypeEnum.Warning, $"Failed to get call status (AT+CLCC): {string.Join("|", response)}");
                     return false; // Indicate error
                 }
 
@@ -512,6 +514,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // Parse +CLCC response
                 foreach (var line in response)
                 {
+                    
                     if (line.StartsWith("+CLCC:"))
                     {
                         // +CLCC: <id>,<dir>,<stat>,<mode>,<mpty>[,<number>,<type>[,<alpha>[,<priority>]]]
@@ -604,7 +607,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
                     else
                     {
-                        if (_ringStartTime.Value.Second >= 30)
+                        if (_ringStartTime.Value.Second >= 30) // let user configure this... could be 30 could be 40 could be anything lol
                         {
                             OnCallMissed?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Missed, false));
                         }

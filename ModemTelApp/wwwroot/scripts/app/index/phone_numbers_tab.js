@@ -12,7 +12,8 @@ const phoneNumberIdInput = $('#phoneNumberId');
 const phoneNumberFriendlyNameInput = $('#phoneNumberFriendlyName');
 const phoneNumberContryCodeSelect = $('#phoneNumberContryCodeSelect');
 const phoneNumberNumberInput = $('#phoneNumberNumberInput');
-const phoneNumberWebhookUrlInput = $('#phoneNumberWebhookUrl');
+const phoneNumberIncomingCallWebhookUrlInput = $('#phoneNumberIncomingCallWebhookUrl');
+const phoneNumberIncomingSMSWebhookUrlInput = $('#phoneNumberIncomingSMSWebhookUrl');
 const phoneNumberActiveCheck = $('#phoneNumberActiveCheck');
 const phoneNumberActiveContainer = $('#phoneNumberActiveContainer');
 const savePhoneNumberButton = $('#savePhoneNumberButton');
@@ -83,7 +84,8 @@ function createPhoneNumberTableElement(phone) {
     const modem = ModemsList.find(m => m.imei === phone.modemIMEI);
     const modemName = modem ? (modem.friendlyName || modem.imei) : '-';
 
-    const webhookUrl = phone.webhookUrl ? truncateMiddle(phone.webhookUrl, 30) : '-';
+    const incomingCallEventWebhookUrl = phone.incomingCallEventWebhookUrl ? truncateMiddle(phone.incomingCallEventWebhookUrl, 30) : '-';
+    const incomingSMSEventWebhookUrl = phone.incomingSMSEventWebhookUrl ? truncateMiddle(phone.incomingSMSEventWebhookUrl, 30) : '-';
 
     const rowHtml = `
             <tr phone-id="${phone.id}">
@@ -91,7 +93,8 @@ function createPhoneNumberTableElement(phone) {
                 <td>${escapeHtml(phone.friendlyName)}</td>
                 <td>${statusBadge}${usageBadge}</td>
                 <td>${escapeHtml(modemName)}</td>
-                <td><small>${webhookUrl}</small></td>
+                <td><small>${incomingCallEventWebhookUrl}</small></td>
+                <td><small>${incomingSMSEventWebhookUrl}</small></td>
                 <td>
                     <button class="btn btn-sm btn-info" data-phone-id="${phone.id}" phone-action="edit">
                         <i class="fa-regular fa-edit"></i>
@@ -107,7 +110,7 @@ function fillPhoneNumbersTable() {
     phoneNumbersTableBody.empty();
 
     if (!PhoneNumbersList || PhoneNumbersList.length === 0) {
-        phoneNumbersTableBody.append('<tr><td colspan="6" class="text-center">No phone numbers found</td></tr>');
+        phoneNumbersTableBody.append('<tr><td colspan="7" class="text-center">No phone numbers found</td></tr>');
         return;
     }
 
@@ -129,7 +132,8 @@ function populateCountryCodeSelect() {
 function resetPhoneNumberForm() {
     phoneNumberIdInput.val('');
     phoneNumberFriendlyNameInput.val('');
-    phoneNumberWebhookUrlInput.val('');
+    phoneNumberIncomingCallWebhookUrlInput.val('');
+    phoneNumberIncomingSMSWebhookUrlInput.val('');
     phoneNumberActiveCheck.prop('checked', true);
     phoneNumberContryCodeSelect.val('').change();
     phoneNumberNumberInput.val('');
@@ -146,7 +150,8 @@ function resetPhoneNumberForm() {
 function fillPhoneNumberForm(phoneNumber) {
     phoneNumberIdInput.val(phoneNumber.id);
     phoneNumberFriendlyNameInput.val(phoneNumber.friendlyName);
-    phoneNumberWebhookUrlInput.val(phoneNumber.webhookUrl);
+    phoneNumberIncomingCallWebhookUrlInput.val(phoneNumber.incomingCallEventWebhookUrl);
+    phoneNumberIncomingSMSWebhookUrlInput.val(phoneNumber.incomingSMSEventWebhookUrl);
     phoneNumberActiveCheck.prop('checked', phoneNumber.isActive);
     phoneNumberContryCodeSelect.val(phoneNumber.countryCode).change();
     phoneNumberNumberInput.val(phoneNumber.number);
@@ -214,7 +219,8 @@ function setupPhoneNumberEventHandlers() {
                 // Update existing phone number
                 const updateData = {
                     friendlyName: friendlyName,
-                    webhookUrl: phoneNumberWebhookUrlInput.val().trim(),
+                    incomingCallWebhookUrl: phoneNumberIncomingCallWebhookUrlInput.val().trim(),
+                    incomingSMSWebhookUrl: phoneNumberIncomingSMSWebhookUrlInput.val().trim(),
                     isActive: phoneNumberActiveCheck.is(':checked')
                 };
 
@@ -239,7 +245,8 @@ function setupPhoneNumberEventHandlers() {
                     friendlyName: friendlyName,
                     countryCode: countryCode,
                     phoneNumber: number,
-                    webhookUrl: phoneNumberWebhookUrlInput.val().trim()
+                    incomingCallWebhookUrl: phoneNumberIncomingCallWebhookUrlInput.val().trim(),
+                    incomingSMSWebhookUrl: phoneNumberIncomingSMSWebhookUrlInput.val().trim()
                 };
 
                 const newPhone = await new Promise((resolve, reject) => {
