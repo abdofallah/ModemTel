@@ -60,6 +60,7 @@ namespace MTCore.Interfaces.Modem
         Task<bool> StopAudioStreamAsync(); 
         Task<FunctionReturnResult> SendAudioDataAsync(byte[] data);
         Task<bool> SetAudioVolumeAsync(int volume);
+        Task<bool> ClearBufferedAudioAsync();
 
         // DTMF Management
         Task<bool> SendDtmfAsync(string digits);

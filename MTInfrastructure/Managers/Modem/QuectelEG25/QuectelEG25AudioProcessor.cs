@@ -276,6 +276,40 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
         }
 
+        public async Task<bool> ClearBufferedAudioAsync()
+        {
+            try
+            {
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    if (_waveOutProvider == null)
+                    {
+                        return false;
+                    }
+
+                    _waveOutProvider.ClearBuffer();
+                    return true;
+                }
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                {
+                    if (_alsaPlaybackQueue == null)
+                    {
+                        return false;
+                    }
+
+                    _alsaPlaybackQueue.TryDequeue(out _); // Clear queue
+                    _alsaPlaybackQueue.Clear();
+
+                    return true;
+                }
+
+                return false;
+            }
+            catch (Exception ex) {
+                return false;
+            }
+        }
+
         // WINDOWS Implementation
         private bool FindWindowsUacDevices()
         {

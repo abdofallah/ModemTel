@@ -52,6 +52,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         protected abstract Task<bool> ConfigureAudioParametersAsync();
         protected abstract Task<bool> StartModemAudioStreamAsync();
         protected abstract Task<bool> StopModemAudioStreamAsync();
+        public abstract Task<bool> ClearBufferedAudioAsync();
         protected abstract Task<FunctionReturnResult> SendModemAudioDataAsync(byte[] data);
         public abstract bool IsAudioEnabled { get; }
 
@@ -1375,5 +1376,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 _disposed = true;
             }
         }
+ 
     }
 }

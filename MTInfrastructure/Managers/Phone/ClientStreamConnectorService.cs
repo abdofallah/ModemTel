@@ -176,6 +176,10 @@ namespace MTInfrastructure.Managers.Phone
                             var digits = message.Substring("DTMF:".Length);
                             await _callManager.SendDtmf(callSession.ModemIMEI, digits);
                         }
+                        else if (message == "clear")
+                        {
+                            await _callManager.ClearBufferedAudio(callSession.ModemIMEI);
+                        }
                         // Add other commands like mute/unmute if needed via WebSocket
                     }
                     else if (result.MessageType == WebSocketMessageType.Close)

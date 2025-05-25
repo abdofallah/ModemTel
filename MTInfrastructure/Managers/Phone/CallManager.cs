@@ -724,6 +724,49 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
+        public async Task<FunctionReturnResult> ClearBufferedAudio(string modemImei)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                // Get the modem
+                var (modemInfo, modemManager) = _modemPortsManager.GetModemByIMEI(modemImei);
+                if (modemInfo == null || modemManager == null)
+                {
+                    result.Code = "ClearBufferedAudio:1";
+                    result.Message = "Modem not found or not connected";
+                    return result;
+                }
+
+                if (!modemManager.IsInCall)
+                {
+                    result.Code = "ClearBufferedAudio:2";
+                    result.Message = "Modem is not in call";
+                    return result;
+                }
+
+                // Clear buffered audio via modem
+                var cleared = await modemManager.ClearBufferedAudioAsync();
+                if (!cleared)
+                {
+                    result.Code = "ClearBufferedAudio:3";
+                    result.Message = "Failed to clear buffered audio via modem";
+                    return result;
+                }
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error clearing buffered audio");
+                result.Code = "ClearBufferedAudio:EXCEPTION";
+                result.Message = "Error clearing buffered audio";
+                return result;
+            }
+        }
+
         public async Task<FunctionReturnResult> MuteCall(string callId, bool mute)
         {
             var result = new FunctionReturnResult();

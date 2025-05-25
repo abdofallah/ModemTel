@@ -138,6 +138,11 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             return _quectelAudioProcessor.SendAudioDataAsync(data);
         }
 
+        public override Task<bool> ClearBufferedAudioAsync()
+        {
+            return _quectelAudioProcessor.ClearBufferedAudioAsync();
+        }
+
         // Quectel Specific Methods
         private async Task<FunctionReturnResult<int?>> ConfigureUacAsync()
         {

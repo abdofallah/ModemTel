@@ -111,6 +111,11 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             await StopAudioStreamAsync();
         }
 
+        public override Task<bool> ClearBufferedAudioAsync()
+        {
+            return _simcomAudioProcessor.ClearBufferedAudioAsync();
+        }
+
         // Dispose 
         protected override void Dispose(bool disposing)
         {

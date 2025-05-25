@@ -503,6 +503,20 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
 
+        public async Task<bool> ClearBufferedAudioAsync()
+        {
+            try
+            {
+                _audioWriteBuffer.TryDequeue(out _);
+                _audioWriteBuffer.Clear();
+                return true;
+            }
+            catch (Exception ex) {
+                await LogEvent(ModemLogTypeEnum.Error, $"Error clearing audio buffer: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task<bool> SetAudioSampleRateAsync(int sampleRate)
         {
             if (sampleRate != 8000 && sampleRate != 16000)
