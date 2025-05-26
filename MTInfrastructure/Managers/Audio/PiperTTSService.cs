@@ -26,39 +26,76 @@ namespace MTInfrastructure.Managers.Audio
                 await PiperDownloader.DownloadPiper().ExtractPiper(PiperDownloader.DefaultLocation);
             }
 
-            var modelsList = await PiperDownloader.GetHuggingFaceModelList();
-            foreach (var model in modelsList)
+            Dictionary<string, VoiceModel>? modelsList = null;
+            try
             {
-                var modelpath = Path.Join(PiperDownloader.DefaultModelLocation, model.Key);
-                if (Directory.Exists(modelpath))
+                modelsList = await PiperDownloader.GetHuggingFaceModelList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Error getting model list: {ex.Message}\n\nWill check if models already exist and load them...");
+            }
+            if (modelsList != null)
+            {
+                foreach (var model in modelsList)
                 {
+                    var modelpath = Path.Join(PiperDownloader.DefaultModelLocation, model.Key);
+                    if (Directory.Exists(modelpath))
+                    {
+                        try
+                        {
+                            _voiceModels.Add(model.Key, await VoiceModel.LoadModelByKey(model.Key));
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, $"Error loading model {model.Key}: {ex.Message}");
+                        }
+                        continue;
+                    }
+
+                    _logger.LogInformation($"Downloading missing piper model: {model.Key}...");
+                    VoiceModel voiceModel;
                     try
                     {
-                        _voiceModels.Add(model.Key, await VoiceModel.LoadModelByKey(model.Key));
+                        voiceModel = await PiperDownloader.DownloadModelByKey(model.Key);
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogError(ex, $"Error loading model {model.Key}: {ex.Message}");
+                        _logger.LogError(ex, $"Error downloading model: {ex.Message}");
+                        continue;
                     }
-                    continue;
+
+                    _voiceModels.Add(model.Key, voiceModel);
+                }
+            }
+            else
+            {
+                if (!Directory.Exists(PiperDownloader.DefaultModelLocation))
+                {
+                    throw new Exception($"Model directory not found: {PiperDownloader.DefaultModelLocation}");
                 }
 
-                _logger.LogInformation($"Downloading missing piper model: {model.Key}...");
-                VoiceModel voiceModel;
-                try
+                var directoryInnerDirectories = Directory.EnumerateDirectories(PiperDownloader.DefaultModelLocation);
+                if (directoryInnerDirectories.Count() == 0)
                 {
-                    voiceModel = await PiperDownloader.DownloadModelByKey(model.Key);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, $"Error downloading model: {ex.Message}");
-                    continue;
+                    throw new Exception($"Model directory is empty: {PiperDownloader.DefaultModelLocation}");
                 }
 
-                _voiceModels.Add(model.Key, voiceModel);
+                foreach (var model in directoryInnerDirectories)
+                {
+                    var modelpath = Path.Join(PiperDownloader.DefaultModelLocation, model);
+                    try
+                    {
+                        _voiceModels.Add(model, await VoiceModel.LoadModelByKey(model));
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, $"Error loading model {model}: {ex.Message}");
+                    }
+                }
             }
 
-            _logger.LogInformation("Initialized PiperTTS");
+                _logger.LogInformation("Initialized PiperTTS");
         }
 
         public readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };

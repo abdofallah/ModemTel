@@ -92,11 +92,6 @@ namespace ModemTelApp.Controllers.Api.v1
                     return BadRequest(new { error = new { message = "Invalid StreamUrl format", code = "invalid_stream_url" } });
                 }
 
-                if (string.IsNullOrEmpty(model.StreamToken))
-                {
-                    return BadRequest(new { error = new { message = "Stream token is required", code = "missing_stream_token" } });
-                }
-
                 if (!string.IsNullOrEmpty(model.StatusCallback) && !Uri.TryCreate(model.StatusCallback, UriKind.Absolute, out _))
                 {
                     return BadRequest(new { error = new { message = "Invalid Status callback URL format", code = "missing_status_callback" } });
@@ -110,7 +105,7 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Initiate call
-                var result = await _callManager.InitiateCall(apiKeyData.Id, model);
+                var result = await _callManager.InitiateCall(model);
                 if (!result.Success)
                 {
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });

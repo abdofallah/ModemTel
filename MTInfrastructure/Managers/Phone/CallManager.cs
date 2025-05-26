@@ -54,7 +54,7 @@ namespace MTInfrastructure.Managers.Phone
             _dtmfSubscriptions = new Dictionary<string, List<(Subject<string> Subject, EventHandler<DtmfEventArgs> Handler)>>();
         }
 
-        public async Task<FunctionReturnResult<CallResponseModel>> InitiateCall(string apiKeyId, CallInitiateModel model)
+        public async Task<FunctionReturnResult<CallResponseModel>> InitiateCall(CallInitiateModel model)
         {
             var result = new FunctionReturnResult<CallResponseModel>();
 
@@ -143,8 +143,6 @@ namespace MTInfrastructure.Managers.Phone
                     Direction = CallDirectionEnum.Outbound,
                     Status = CallStatusEnum.Queued,
                     StartTime = DateTime.UtcNow,
-                    ApiKeyId = apiKeyId,
-                    ClientStreamToken = model.StreamToken,
                     ClientStreamUrl = model.StreamUrl,
                     StatusCallbackUrl = model.StatusCallback
                 };

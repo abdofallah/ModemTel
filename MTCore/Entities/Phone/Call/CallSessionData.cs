@@ -19,18 +19,14 @@ namespace MTCore.Entities.Phone.Call
         public CallStatusEnum Status { get; set; } = CallStatusEnum.Queued;
 
         public DateTime StartTime { get; set; } = DateTime.UtcNow;
-        public DateTime? AnsweredTime { get; set; }
-        public DateTime? EndTime { get; set; }
+        public DateTime? AnsweredTime { get; set; } = null;
+        public DateTime? EndTime { get; set; } = null;
 
-        public int? DurationSeconds { get; set; }
+        public int? DurationSeconds { get; set; } = null;
 
         // Media session details
-        public string? ClientStreamUrl { get; set; } = string.Empty;
-        public string? ClientStreamToken { get; set; } = string.Empty;
-        public string? StatusCallbackUrl { get; set; } = string.Empty;
-
-        // Administrative
-        public string ApiKeyId { get; set; } = string.Empty;
+        public string? ClientStreamUrl { get; set; } = null;
+        public string? StatusCallbackUrl { get; set; } = null;
 
         // Logs
         public List<string> Logs { get; set; } = new List<string>();

@@ -65,7 +65,7 @@ namespace MTInfrastructure.Managers.ModemTelML
                 foreach (var verb in modemTelMLResponse.Verbs)
                 {
                     var currentCallState = await _callSessionRepository.GetCallSessionById(callSession.Id);
-                    if (currentCallState == null || currentCallState.Status == CallStatusEnum.RingingIncoming)
+                    if (currentCallState == null || currentCallState.Status != CallStatusEnum.RingingIncoming)
                     {
                         _logger.LogInformation($"CallSid {callSession.Id}: Call no longer active ({currentCallState?.Status}). Stopping ML execution.");
                         break;
@@ -191,22 +191,33 @@ namespace MTInfrastructure.Managers.ModemTelML
             var dataToSpeak = await _ttsService.SpeakAsync(sayVerb.Text, modemManager.AudioSampleRate, modemManager.AudioBitsPerSample, sayVerb.Voice, sayVerb.Language);
             int looped = 0;
 
+            double durationMs = (double)(dataToSpeak.Length * 1000.0) / (double)((modemManager.AudioBitsPerSample / 8) * modemManager.AudioSampleRate);
+            int awaitTime = (int)(durationMs + 1000);
+
             while (looped < sayVerb.Loop)
             {
                 await modemManager.SendAudioDataAsync(dataToSpeak);
                 looped++;
             }
+
+            await Task.Delay(awaitTime * sayVerb.Loop);
         }
 
         private async Task ExecutePlayAsync(IModemManager modemManager, CallSessionData callSession, Play playVerb)
         {
             var dataToPlay = await _audioPlaybackService.PlayUrlAsync(playVerb.Url);
             int looped = 0;
+
+            double durationMs = (double)(dataToPlay.Length * 1000.0) / (double)((modemManager.AudioBitsPerSample / 8) * modemManager.AudioSampleRate);
+            int awaitTime = (int)(durationMs + 1000);
+
             while (looped < playVerb.Loop)
             {
-                await modemManager.SendAudioDataAsync(dataToPlay);
+                await modemManager.SendAudioDataAsync(dataToPlay);              
                 looped++;
             }
+
+            await Task.Delay(awaitTime * playVerb.Loop);
         }
 
         private async Task<bool> ExecuteConnectAsync(CallSessionData callSession, Connect connectVerb)
@@ -218,12 +229,10 @@ namespace MTInfrastructure.Managers.ModemTelML
             }
 
             callSession.ClientStreamUrl = connectVerb.Stream.Url;
-            callSession.ClientStreamToken = connectVerb.Stream.Token;
 
             // Update to DB
             var updateDefinition = Builders<CallSessionData>.Update
-                .Set(x => x.ClientStreamUrl, callSession.ClientStreamUrl)
-                .Set(x => x.ClientStreamToken, callSession.ClientStreamToken);
+                .Set(x => x.ClientStreamUrl, callSession.ClientStreamUrl);
             await _callSessionRepository.UpdateCallSession(callSession.Id, updateDefinition); 
 
             // Initiate WebSocket connection from ModemTel to client

@@ -7,8 +7,6 @@ using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Linq;
-using System.Threading;
 using SerialPortInternal = Serialib_Port.SerialPort;
 
 namespace MTInfrastructure.Managers.Modem.Simcom7600
@@ -385,11 +383,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         private async Task ProcessAudioWriteAsync(CancellationToken cancellationToken)
         {
-            const int MaxChunkSize = 16384; // Max bytes per serial write call
-            // 4096 makes the audio sound way cracked, maybe try 8096 but 16384 is very smooth for now with enough buffer to stop fast
-            const int TargetLatencyMs = 40; // Try to send data in chunks covering this duration
-            int bytesPerSecond = AudioSampleRate * (AudioBitsPerSample / 8) * AudioChannels;
-            int bytesPerLatencyPeriod = (bytesPerSecond * TargetLatencyMs) / 1000;
+            const int MaxWriteChunkSize = 4096;
 
             var combinedBuffer = new List<byte>();
             var stopwatch = new Stopwatch();
@@ -406,7 +400,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     {
                         combinedBuffer.AddRange(dataChunk);
 
-                        if (combinedBuffer.Count > bytesPerSecond || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
+                        if (combinedBuffer.Count > MaxWriteChunkSize || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
                         {
                             break;
                         }
@@ -426,7 +420,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             break; // Exit inner write loop
                         }
 
-                        int currentChunkSize = Math.Min(MaxChunkSize, totalBytesToWrite - bytesWritten);
+                        int currentChunkSize = Math.Min(MaxWriteChunkSize, totalBytesToWrite - bytesWritten);
                         byte[] writeChunk = combinedBuffer.GetRange(bytesWritten, currentChunkSize).ToArray(); // Consider using Spans if possible later
 
                         try
@@ -436,6 +430,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                             if (writeResult == 1) // Success
                             {
                                 bytesWritten += currentChunkSize;
+
+                                int currentWriteDuration = (int)(((currentChunkSize * 1000) / ((AudioBitsPerSample / 8) * AudioSampleRate)) * 0.5);
+                                await Task.Delay(currentWriteDuration, cancellationToken);
                             }
                             else // Error or Timeout
                             {
