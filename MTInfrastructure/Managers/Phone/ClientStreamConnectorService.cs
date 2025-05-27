@@ -103,7 +103,17 @@ namespace MTInfrastructure.Managers.Phone
                     {
                         if (webSocket.State == WebSocketState.Open && !token.IsCancellationRequested)
                         {
-                            await webSocket.SendAsync(new ArraySegment<byte>(audioData), WebSocketMessageType.Binary, true, token);
+                            try
+                            {
+                                await webSocket.SendAsync(new ArraySegment<byte>(audioData), WebSocketMessageType.Binary, true, token);
+                            }
+                            catch (OperationCanceledException) { /** IGNORE **/ }
+                            catch (Exception ex)
+                            {
+                                _logger.LogError(ex, $"Call {callSession.Id}: Error in modem to client audio streaming.");
+                            }
+
+                            _logger.LogDebug($"Call {callSession.Id}: Sent {audioData.Length} bytes of audio data.");
                         }
                     }, token);
             }

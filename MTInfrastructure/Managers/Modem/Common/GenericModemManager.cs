@@ -608,14 +608,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
                     else
                     {
-                        if (_ringStartTime.Value.Second >= 30) // let user configure this... could be 30 could be 40 could be anything lol
-                        {
-                            OnCallMissed?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Missed, false));
-                        }
-                        else
-                        {
-                            OnCallBusy?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Busy, false));
-                        }
+                        OnCallMissed?.Invoke(this, new CallEventArgs(missedNumber, ModemCallStateEnum.Missed, false));       
                     }
 
                     await ResetCallStateAsync(false); // Reset state without firing OnCallEnded
@@ -626,6 +619,21 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (!foundDialingCall && !foundActiveCall && _currentOutgoingNumber != null && !_callAnswered)
                 {
                     string failedNumber = _currentOutgoingNumber;
+                    await Task.Delay(1000); // if the outbound call failed as soon as the atd command was sent, the app might still be in process of adding th session or connection websocket... so wait a sec here or figure out better way
+                    if (_ringStartTime.Value.Second >= 30) // let user configure this... could be 30 could be 40 could be anything lol
+                    {
+                        OnCallMissed?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Missed, false));
+                    }
+                    else if (_ringStartTime.Value.Second < 5) // if less than 5 should be failure but figure out which exactly
+                    {
+                        // this is bad design, i guess better way is that we send event with complete data: - direction - status > all within one event
+                        OnCallBusy?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Failed, false));
+                    }
+                    else
+                    {
+                        OnCallBusy?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Busy, false));
+                    }
+                    
                     await ResetCallStateAsync(true); // Treat as ended/failed
                     await LogEvent(ModemLogTypeEnum.Information, $"Outgoing call to {failedNumber} failed or was not answered.");
                 }

@@ -300,7 +300,7 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 // Check if call is active
-                if (call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
+                if (call.Status != CallStatusEnum.Queued && call.Status != CallStatusEnum.CallInProgress && call.Status != CallStatusEnum.RingingOutgoing && call.Status != CallStatusEnum.RingingIncoming)
                 {
                     result.Code = "SubscribeToCallAudioByData:2";
                     result.Message = "Call is not active";
@@ -967,6 +967,8 @@ namespace MTInfrastructure.Managers.Phone
 
                 if (callSessionData.Direction == CallDirectionEnum.Outbound)
                 {
+                    await _clientStreamConnectorService.CloseStreamAsync(callSessionData.Id, WebSocketCloseStatus.NormalClosure, "Call rang until missed by the recipient");
+
                     callSessionData.Status = CallStatusEnum.NoAnswerOutgoing;
                 }
                 else
@@ -1005,6 +1007,11 @@ namespace MTInfrastructure.Managers.Phone
                 {
                     _logger.LogWarning($"Received call busy notification but no incoming/outgoing ringing call found for modem {modemImei}");
                     return;
+                }
+
+                if (callSessionData.Direction == CallDirectionEnum.Outbound)
+                {
+                    await _clientStreamConnectorService.CloseStreamAsync(callSessionData.Id, WebSocketCloseStatus.NormalClosure, "Call rang but cancelled by or busy recipient");
                 }
 
                 callSessionData.Status = callSessionData.Direction == CallDirectionEnum.Inbound ? CallStatusEnum.MissedCallIncoming : CallStatusEnum.BusyOutgoing;

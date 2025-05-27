@@ -81,12 +81,12 @@ namespace MTInfrastructure.Managers.Audio
                     throw new Exception($"Model directory is empty: {PiperDownloader.DefaultModelLocation}");
                 }
 
-                foreach (var model in directoryInnerDirectories)
+                foreach (var modelPath in directoryInnerDirectories)
                 {
-                    var modelpath = Path.Join(PiperDownloader.DefaultModelLocation, model);
+                    var model = Path.GetFileName(modelPath);
                     try
                     {
-                        _voiceModels.Add(model, await VoiceModel.LoadModelByKey(model));
+                        _voiceModels.Add(model, await VoiceModel.LoadModelByKey(modelPath));
                     }
                     catch (Exception ex)
                     {
