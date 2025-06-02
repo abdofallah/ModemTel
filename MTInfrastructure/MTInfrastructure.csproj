@@ -22,11 +22,11 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
-    <PackageReference Include="MongoDB.Driver" Version="3.3.0" />
+    <PackageReference Include="MongoDB.Driver" Version="3.4.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
-    <PackageReference Include="PiperSharp" Version="1.0.5" />
-    <PackageReference Include="RJCP.IO.Device" Version="0.8.2" />
-    <PackageReference Include="StackExchange.Redis" Version="2.8.31" />
+    <PackageReference Include="PiperSharp" Version="1.0.6" />
+    <PackageReference Include="RJCP.IO.Device" Version="0.8.3" />
+    <PackageReference Include="StackExchange.Redis" Version="2.8.37" />
     <PackageReference Include="System.Reactive" Version="6.0.1" />
   </ItemGroup>
 

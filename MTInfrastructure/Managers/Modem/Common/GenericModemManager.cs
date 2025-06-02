@@ -494,12 +494,11 @@ namespace MTInfrastructure.Managers.Modem.Common
             await LogEvent(ModemLogTypeEnum.Information, "Call monitoring task finished.");
         }
 
-        private readonly ModemATCommandData CallStatusATCommand = new ModemATCommandData("AT+CLCC", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, timeout: 5000, isMultiLine: true, disableLogging: true);
         private async Task<bool> UpdateCallStatusInternalAsync()
         {
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync(CallStatusATCommand);
+                var (success, response) = await _commandProcessor.SendCommandAsync(new ModemATCommandData("AT+CLCC", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, timeout: 5000, isMultiLine: true, disableLogging: true));
                 if (!success)
                 {
 
@@ -695,6 +694,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
+            bool startedCall = false;
             try
             {
                 // Use pause mechanism for monitor task
@@ -706,6 +706,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 var (success, _) = await _commandProcessor.SendCommandAsync($"ATD{phoneNumber};");
                 if (success)
                 {
+                    startedCall = true;
                     await ResetCallStateAsync(false); // Clear any previous stale state
                     _currentOutgoingNumber = phoneNumber; // Set dialing state *after* command sent
                     _ringStartTime = DateTime.UtcNow;
@@ -728,7 +729,18 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
             finally
             {
-                _callMonitorPaused = false; // Resume monitoring
+                if (startedCall)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(5000);
+                        _callMonitorPaused = false;
+                    });
+                }
+                else
+                {
+                    _callMonitorPaused = false; // Resume monitoring
+                }
             }
         }
 
@@ -779,18 +791,28 @@ namespace MTInfrastructure.Managers.Modem.Common
 
                 // Standard hangup command ATH
                 // Some guides suggest AT+CVHU=0 first, but ATH is more universal. Add CVHU if needed.
-                var (success, _) = await _commandProcessor.SendCommandAsync("ATH");
+                var (success, _) = await _commandProcessor.SendCommandAsync("AT+CVHU=0");
                 if (success)
                 {
-                    await LogEvent(ModemLogTypeEnum.Information, "Hangup command (ATH) sent successfully.");
-                    // Call state will be fully reset by the monitor task or NO CARRIER URC.
-                    // Force reset here for faster UI feedback if needed, but might conflict with monitor
-                    // await ResetCallStateAsync(true); // Consider if immediate reset is desired vs letting monitor handle it
+                    await LogEvent(ModemLogTypeEnum.Information, "Hangup command (AT+CHUV=0) sent successfully.");
+                    var (altSuccess, _) = await _commandProcessor.SendCommandAsync("ATH");
+                    if (altSuccess)
+                    {
+                        await LogEvent(ModemLogTypeEnum.Information, "Hangup command (ATH) sent successfully.");
+                        // Call state will be fully reset by the monitor task or NO CARRIER URC.
+                        // Force reset here for faster UI feedback if needed, but might conflict with monitor
+                        // await ResetCallStateAsync(true); // Consider if immediate reset is desired vs letting monitor handle it
+                    }
+                    else
+                    {
+                        await LogEvent(ModemLogTypeEnum.Error, "Failed to send hangup command (ATH).");
+                    }
                 }
                 else
                 {
                     await LogEvent(ModemLogTypeEnum.Error, "Failed to send hangup command (ATH).");
                 }
+                
                 return success;
             }
             catch (Exception ex)

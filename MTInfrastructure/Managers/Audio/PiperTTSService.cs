@@ -86,7 +86,7 @@ namespace MTInfrastructure.Managers.Audio
                     var model = Path.GetFileName(modelPath);
                     try
                     {
-                        _voiceModels.Add(model, await VoiceModel.LoadModelByKey(modelPath));
+                        _voiceModels.Add(model, await VoiceModel.LoadModelByKey(model));
                     }
                     catch (Exception ex)
                     {
