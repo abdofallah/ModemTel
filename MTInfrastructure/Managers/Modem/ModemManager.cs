@@ -31,7 +31,6 @@ namespace MTInfrastructure.Managers.Modem
             "AT+CMGL",
             "AT+CMGD",
             "AT+CSCS",
-            "AT+CPIN",
             "AT+CFUN",
             "AT+CLVL",
             "AT+CLIP",

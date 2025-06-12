@@ -2,6 +2,7 @@
 using MTCore.Models.Phone.Call;
 using MTInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
+using MTCore.Entities.Phone.Call;
 
 namespace ModemTelApp.Controllers.Api.v1
 {
@@ -154,8 +155,9 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> GetCalls(
             [FromQuery] string phoneNumberId = null,
-            [FromQuery] string status = null,
-            [FromQuery] int limit = 100)
+            [FromQuery] string[] status = null,
+            [FromQuery] int limit = 100
+        )
         {
             try
             {
@@ -183,7 +185,7 @@ namespace ModemTelApp.Controllers.Api.v1
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
                 }
 
-                return Ok(new { data = result.Data });
+                return Ok(result.Data);
             }
             catch (Exception ex)
             {

@@ -206,18 +206,28 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(string? phoneNumberId = null, string? status = null, int limit = 100)
+        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(string? phoneNumberId = null, string[]? status = null, int limit = 100)
         {
             var result = new FunctionReturnResult<List<CallResponseModel>>();
 
             try
             {
                 // Parse status if provided
-                CallStatusEnum? statusEnum = null;
-                if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<CallStatusEnum>(status, true, out var parsedStatus))
+                List<CallStatusEnum> statusEnum = new List<CallStatusEnum>();
+                foreach (var s in status ?? Array.Empty<string>())
                 {
-                    statusEnum = parsedStatus;
+                    if (!string.IsNullOrWhiteSpace(s) && Enum.TryParse<CallStatusEnum>(s, true, out var parsedStatus))
+                    {
+                        statusEnum.Append(parsedStatus);
+                    }
+                    else
+                    {
+                        result.Code = "GetCalls:INVALID_STATUS";
+                        result.Message = $"Invalid status '{s}' provided";
+                        return result;
+                    }
                 }
+                
 
                 // Get calls from repository
                 var calls = await _callSessionRepository.GetCallSessions(phoneNumberId, statusEnum, limit);

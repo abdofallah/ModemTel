@@ -140,8 +140,15 @@ namespace MTInfrastructure.Managers.Modem.Common
             await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
 
             // Hang up any residual calls
-            await EndRingingCallsAsync();
-            await EndActiveCallAsync();
+            var endCallTransaction = _commandProcessor.CreateTransaction("EndCall");
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CVHU=0", disableLogging: true)); 
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CHUP", disableLogging: true));
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("ATH", disableLogging: true));
+            var (endCallTransactionOk, _) = await _commandProcessor.ExecuteTransactionAsync(endCallTransaction);
+            if (!endCallTransactionOk)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic kill any ongoing/ringing calls if any.");
+            }
 
             // Get IMEI
             if (!await UpdateModemInformationAsync(true))

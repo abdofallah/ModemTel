@@ -17,7 +17,7 @@ namespace MTInfrastructure.Repositories.Phone
             ResetCallStatusOnAppLaunch().GetAwaiter().GetResult();
         }
 
-        public async Task<List<CallSessionData>> GetCallSessions(string? phoneNumberId = null, CallStatusEnum? status = null, int limit = 100)
+        public async Task<List<CallSessionData>> GetCallSessions(string? phoneNumberId = null, List<CallStatusEnum>? status = null, int limit = 100)
         {
             var builder = Builders<CallSessionData>.Filter;
             var filter = builder.Empty;
@@ -27,9 +27,9 @@ namespace MTInfrastructure.Repositories.Phone
                 filter = filter & builder.Eq(c => c.PhoneNumberId, phoneNumberId);
             }
 
-            if (status.HasValue)
+            if (status != null && status.Count > 0)
             {
-                filter = filter & builder.Eq(c => c.Status, status.Value);
+                filter = filter & builder.In(c => c.Status, status);
             }
 
             return await _callSessionsCollection.Find(filter)
@@ -49,21 +49,14 @@ namespace MTInfrastructure.Repositories.Phone
             var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
                         Builders<CallSessionData>.Filter.In(c => c.Status, statuses);
 
-            return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
-        }
-
-        public async Task<CallSessionData> GetCallSessionByStatusAndModemImei(string imei, CallStatusEnum status)
-        {
-            var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
-                        Builders<CallSessionData>.Filter.Eq(c => c.Status, status);
-            return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
+            return await _callSessionsCollection.Find(filter).Sort(Builders<CallSessionData>.Sort.Descending(c => c.StartTime)).FirstOrDefaultAsync();
         }
 
         public async Task<CallSessionData> GetCallSessionByStatusesAndModemImei(string imei, List<CallStatusEnum> statuses)
         {
             var filter = Builders<CallSessionData>.Filter.Eq(c => c.ModemIMEI, imei) &
                         Builders<CallSessionData>.Filter.In(c => c.Status, statuses);
-            return await _callSessionsCollection.Find(filter).FirstOrDefaultAsync();
+            return await _callSessionsCollection.Find(filter).Sort(Builders<CallSessionData>.Sort.Descending(c => c.StartTime)).FirstOrDefaultAsync();
         }
 
         public async Task<bool> InsertCallSession(CallSessionData callSession)
