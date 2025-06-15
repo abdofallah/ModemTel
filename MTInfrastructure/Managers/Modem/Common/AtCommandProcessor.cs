@@ -489,6 +489,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                    line.StartsWith("+CLIP:") ||   // Calling line identification
                    line.StartsWith("+CRING:") ||  // Differentiated ring types
                    line.StartsWith("+CCWA:") ||  // Call waiting
+                   line.StartsWith("+RXDTMF:") ||    // DTMF Received
                    line.StartsWith("+DTMF:") ||   // DTMF Received
                    line.StartsWith("+QTONEDET:") ||   // DTMF for Quectel
                    line.StartsWith("+CUSD:") ||   // USSD Response
@@ -559,7 +560,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     {
                         await HandleSmsNotificationAsync(trimmedLine);
                     }
-                    else if (trimmedLine.StartsWith("+DTMF:"))
+                    else if (trimmedLine.StartsWith("+DTMF:") || trimmedLine.StartsWith("+RXDTMF:"))
                     {
                         await HandleDtmfAsync(trimmedLine);
                     }
