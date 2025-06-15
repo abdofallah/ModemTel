@@ -40,7 +40,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Validate phone number id
                 if (string.IsNullOrWhiteSpace(model.PhoneNumberId))
                 {
-                    result.Code = "SendMessage:1";
+                    result.Code = "SendMessage:PHONE_NUMBER_ID_REQUIRED";
                     result.Message = "Phone number ID is required";
                     return result;
                 }
@@ -48,7 +48,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Validate destination number
                 if (string.IsNullOrWhiteSpace(model.To))
                 {
-                    result.Code = "SendMessage:2";
+                    result.Code = "SendMessage:DESTINATION_REQUIRED";
                     result.Message = "Destination number is required";
                     return result;
                 }
@@ -56,7 +56,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Validate message body
                 if (string.IsNullOrWhiteSpace(model.Body))
                 {
-                    result.Code = "SendMessage:3";
+                    result.Code = "SendMessage:BODY_REQUIRED";
                     result.Message = "Message body is required";
                     return result;
                 }
@@ -64,7 +64,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Check message length
                 if (model.Body.Length > 1600)
                 {
-                    result.Code = "SendMessage:4";
+                    result.Code = "SendMessage:BODY_TOO_LONG";
                     result.Message = "Message body too long (max 1600 characters)";
                     return result;
                 }
@@ -73,7 +73,7 @@ namespace MTInfrastructure.Managers.Phone
                 var phoneNumber = await _phoneNumberManager.GetPhoneNumberData(model.PhoneNumberId);
                 if (phoneNumber == null)
                 {
-                    result.Code = "SendMessage:5";
+                    result.Code = "SendMessage:NUMBER_NOT_FOUND";
                     result.Message = "Phone number not found";
                     return result;
                 }
@@ -81,7 +81,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Check if phone number is active
                 if (!phoneNumber.IsActive)
                 {
-                    result.Code = "SendMessage:6";
+                    result.Code = "SendMessage:NUMBER_NOT_ACTIVE";
                     result.Message = "Phone number is not active";
                     return result;
                 }
@@ -89,7 +89,7 @@ namespace MTInfrastructure.Managers.Phone
                 // Check if phone number can send messages
                 if (!phoneNumber.CanSendSms)
                 {
-                    result.Code = "SendMessage:7";
+                    result.Code = "SendMessage:NUMBER_NOT_AUTHORIZED";
                     result.Message = "Phone number is not authorized to send messages";
                     return result;
                 }
@@ -98,7 +98,7 @@ namespace MTInfrastructure.Managers.Phone
                 var (modemInfo, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI);
                 if (modemInfo == null || modemManager == null)
                 {
-                    result.Code = "SendMessage:8";
+                    result.Code = "SendMessage:MODEM_NOT_FOUND";
                     result.Message = "Modem not found or not connected";
                     return result;
                 }
@@ -106,8 +106,15 @@ namespace MTInfrastructure.Managers.Phone
                 // Check if modem is ready
                 if (modemManager.State != MTCore.Entities.Modem.ModemStateEnum.Ready)
                 {
-                    result.Code = "SendMessage:9";
+                    result.Code = "SendMessage:STATUS_NOT_READY";
                     result.Message = "Modem is not in ready state";
+                    return result;
+                }
+
+                if (modemManager.IsInCall)
+                {
+                    result.Code = "SendMessage:IN_CALL";
+                    result.Message = "Modem is in call";
                     return result;
                 }
 

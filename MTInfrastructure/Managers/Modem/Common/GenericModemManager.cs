@@ -128,6 +128,26 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
             _commandProcessor.Start();
 
+            // In case the modem is stuck in text mode, try to kill it.
+            _commandProcessor.WriteToSerialPort("\x18");
+            _commandProcessor.WriteToSerialPort("\x1A");
+            var (disableMsgMode, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=0", disableLogging: true);
+            if (!disableMsgMode)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic disable SMS text mode.");
+            }
+
+            // Hang up any residual calls
+            var endCallTransaction = _commandProcessor.CreateTransaction("EndCall");
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CVHU=0", disableLogging: true));
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CHUP", disableLogging: true));
+            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("ATH", disableLogging: true));
+            var (endCallTransactionOk, _) = await _commandProcessor.ExecuteTransactionAsync(endCallTransaction);
+            if (!endCallTransactionOk)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic kill any ongoing/ringing calls if any.");
+            }
+
             // Basic AT communication test
             var (atOk, _) = await _commandProcessor.SendCommandAsync("AT", disableLogging: true);
             if (!atOk)
@@ -137,18 +157,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
 
             // Enable echo for reliable parsing
-            await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
-
-            // Hang up any residual calls
-            var endCallTransaction = _commandProcessor.CreateTransaction("EndCall");
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CVHU=0", disableLogging: true)); 
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CHUP", disableLogging: true));
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("ATH", disableLogging: true));
-            var (endCallTransactionOk, _) = await _commandProcessor.ExecuteTransactionAsync(endCallTransaction);
-            if (!endCallTransactionOk)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic kill any ongoing/ringing calls if any.");
-            }
+            await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);   
 
             // Get IMEI
             if (!await UpdateModemInformationAsync(true))
@@ -897,12 +906,11 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
-            // Ensure message length is reasonable (check modem limits if needed)
-            // PDU mode might be better for non-ASCII, but text mode is simpler for now.
-
             try
             {
-                // 1. Ensure Text Mode (redundant if done in init, but safe)
+                _callMonitorPaused = true;
+                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+
                 var (modeOk, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=1");
                 if (!modeOk)
                 {
@@ -910,40 +918,29 @@ namespace MTInfrastructure.Managers.Modem.Common
                     return false;
                 }
 
-                // 2. Initiate Send Command
-                // Expect "> " prompt
-                List<string> successPrompt = new List<string>() { "> " }; // Response we wait for
-                var (promptOk, _) = await _commandProcessor.SendCommandAsync($"AT+CMGS=\"{phoneNumber}\"", successResponses: successPrompt, timeout: 5000);
-
-                if (!promptOk)
-                {
-                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to get SMS prompt (AT+CMGS=\"{phoneNumber}\").");
-                    return false;
-                }
-
-                // 3. Write Message Body + Ctrl+Z Terminator
-                // WriteBytes is synchronous in the underlying library, but we do it after async SendCommand
+                var (promptOk, promptResponse) = await _commandProcessor.SendCommandAsync($"AT+CMGS=\"{phoneNumber}\"", timeout: 100);
                 if (!_commandProcessor.WriteToSerialPort(message + "\x1A")) // Ctrl+Z = \x1A
                 {
+                    _commandProcessor.WriteToSerialPort("\x18");
+                    _commandProcessor.WriteToSerialPort("\x1A");
                     await LogEvent(ModemLogTypeEnum.Error, "Failed to write SMS message body to serial port.");
                     // We might need to send AT ESC sequence to cancel CMGS? Unlikely to recover easily.
                     return false;
                 }
-
-                // 4. Wait for Final OK/ERROR
-                // The command processor's *next* read should pick up the final response after Ctrl+Z is processed.
-                // However, SendCommandAsync already returned on ">". We need a way to wait for the *actual* send confirmation.
-                // This is tricky with the current CommandProcessor design.
-                // Workaround: Assume success if write worked, rely on error logs if modem reports ERROR later.
-                // Ideal Fix: CommandProcessor handles prompt interaction better.
 
                 await LogEvent(ModemLogTypeEnum.Information, $"SMS message content sent to {phoneNumber}. Waiting for modem confirmation (may not be captured).");
                 return true; // Optimistic success
             }
             catch (Exception ex)
             {
+                _commandProcessor.WriteToSerialPort("\x18");
+                _commandProcessor.WriteToSerialPort("\x1A");
                 await LogEvent(ModemLogTypeEnum.Error, $"Exception sending SMS to {phoneNumber}: {ex.Message}");
                 return false;
+            }
+            finally
+            {
+                _callMonitorPaused = true;
             }
         }
 

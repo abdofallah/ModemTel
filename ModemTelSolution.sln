@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TestApp", "TestApp\TestApp.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MakeCallTest", "MakeCallTest\MakeCallTest.csproj", "{E39F6EA0-9C58-4ADD-B6A0-A83AD986EC17}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SendMessageTest", "SendMessageTest\SendMessageTest.csproj", "{6D020D9B-9501-448A-ABD8-C4C82158BF5B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -49,6 +51,10 @@ Global
 		{E39F6EA0-9C58-4ADD-B6A0-A83AD986EC17}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E39F6EA0-9C58-4ADD-B6A0-A83AD986EC17}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E39F6EA0-9C58-4ADD-B6A0-A83AD986EC17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6D020D9B-9501-448A-ABD8-C4C82158BF5B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6D020D9B-9501-448A-ABD8-C4C82158BF5B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6D020D9B-9501-448A-ABD8-C4C82158BF5B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6D020D9B-9501-448A-ABD8-C4C82158BF5B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -58,6 +64,7 @@ Global
 		{336DD38E-B498-457D-9A99-657A137C2176} = {22CBD865-B8AE-48C1-9AFE-17F69C9F36A2}
 		{05175569-2247-4B4B-A4B4-7662B2F7D703} = {3FCD6459-51ED-4D68-97BF-4D0E0EF29D86}
 		{E39F6EA0-9C58-4ADD-B6A0-A83AD986EC17} = {3FCD6459-51ED-4D68-97BF-4D0E0EF29D86}
+		{6D020D9B-9501-448A-ABD8-C4C82158BF5B} = {3FCD6459-51ED-4D68-97BF-4D0E0EF29D86}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {3A992657-5183-4D99-B795-0305FCDDB0D3}
