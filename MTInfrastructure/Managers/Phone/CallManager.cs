@@ -218,7 +218,7 @@ namespace MTInfrastructure.Managers.Phone
                 {
                     if (!string.IsNullOrWhiteSpace(s) && Enum.TryParse<CallStatusEnum>(s, true, out var parsedStatus))
                     {
-                        statusEnum.Append(parsedStatus);
+                        statusEnum.Add(parsedStatus);
                     }
                     else
                     {
