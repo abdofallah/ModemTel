@@ -14,7 +14,6 @@ using MTInfrastructure.Managers.Modem.Common;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem.Events;
 using MTInfrastructure.Managers.Modem;
-using System.Collections.Immutable;
 using MTInfrastructure.Managers.Modem.Quectel;
 
 namespace MTInfrastructure.Managers.ModemPorts
@@ -37,7 +36,6 @@ namespace MTInfrastructure.Managers.ModemPorts
         private const int InitializationDelaySeconds = 10;
 
         private readonly ConcurrentDictionary<string, bool> _hardwareCurrentlyInitializing;
-
 
         public ModemPortsService(
             ILogger<ModemPortsService> logger,
@@ -228,6 +226,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                     AtPort = hardwareInfo.AtPort,
                     AudioPort = hardwareInfo.AudioPort
                 };
+
                 var commandProcessor = new AtCommandProcessor(_logger, settings);
 
                 // Instantiate the correct manager based on type

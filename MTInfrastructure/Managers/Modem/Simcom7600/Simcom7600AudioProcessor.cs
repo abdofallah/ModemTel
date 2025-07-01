@@ -220,9 +220,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             if (!await EnablePcmStreamAsync())
             {
-                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream but ignoring false return.");
-                //CloseAudioPort();
-                //return false;
+                await LogEvent(ModemLogTypeEnum.Error, "Cannot start audio processing: Failed to enable PCM stream.");
+                CloseAudioPort();
+                return false;
             }
 
             _callAudioCts = CancellationTokenSource.CreateLinkedTokenSource(_instanceCts.Token);
