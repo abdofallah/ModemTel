@@ -32,6 +32,8 @@ namespace MTInfrastructure.Helpers.FindModemModules
         // --- Constants ---
         private const string SIMCOM_VID = "1E0E";
         private const string SIMCOM_7600_PID = "9001";
+        private const string SIMCOM_7670_PID = "9011";
+
         private const string QUECTEL_VID = "2C7C";
         private const string QUECTEL_EG25_PID = "0125";
 
@@ -161,7 +163,8 @@ namespace MTInfrastructure.Helpers.FindModemModules
                         foreach (var hwId in hardwareIds)
                         {
                             if (hwId.Contains($"VID_{SIMCOM_VID}", StringComparison.OrdinalIgnoreCase) &&
-                                hwId.Contains($"PID_{SIMCOM_7600_PID}", StringComparison.OrdinalIgnoreCase))
+                                (hwId.Contains($"PID_{SIMCOM_7600_PID}", StringComparison.OrdinalIgnoreCase) || hwId.Contains($"PID_{SIMCOM_7670_PID}", StringComparison.OrdinalIgnoreCase))
+                            )
                             {
                                 modemType = ModemTypeEnum.Simcom7600;
                                 break;
@@ -301,7 +304,10 @@ namespace MTInfrastructure.Helpers.FindModemModules
                                 atPort = portName;
                             }
 
-                            if (modemType == ModemTypeEnum.Simcom7600 && simcomAudioPort == null && (descLower.Contains("audio") || descLower.Contains($"pid_{SIMCOM_7600_PID}")))
+                            if (
+                                modemType == ModemTypeEnum.Simcom7600 && simcomAudioPort == null &&
+                                (descLower.Contains("audio") || (descLower.Contains($"pid_{SIMCOM_7600_PID}") || descLower.Contains($"pid_{SIMCOM_7670_PID}")))
+                            )
                             {
                                 simcomAudioPort = portName;
                             }
@@ -614,6 +620,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
 
                 bool isRelevantModem =
                     devicePath.Contains($"VID_{SIMCOM_VID}&PID_{SIMCOM_7600_PID}", StringComparison.OrdinalIgnoreCase) ||
+                    devicePath.Contains($"VID_{SIMCOM_VID}&PID_{SIMCOM_7670_PID}", StringComparison.OrdinalIgnoreCase) ||
                     devicePath.Contains($"VID_{QUECTEL_VID}&PID_{QUECTEL_EG25_PID}", StringComparison.OrdinalIgnoreCase);
 
                 if (isRelevantModem)

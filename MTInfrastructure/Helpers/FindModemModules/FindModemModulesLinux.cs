@@ -14,6 +14,8 @@ namespace MTInfrastructure.Helpers.FindModemModules
         // Constants for known Vendor/Product IDs
         private const string SIMCOM_VID = "1e0e";
         private const string SIMCOM_7600_PID = "9001";
+        private const string SIMCOM_7670_PID = "9011";
+
         private const string SIMCOM_AT_INTERFACE = "02";
         private const string SIMCOM_AUDIO_INTERFACE = "04";
 
@@ -57,7 +59,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
                                 if (string.IsNullOrEmpty(idVendor) || string.IsNullOrEmpty(idProduct)) continue;
 
                                 // Check if it's a modem we care about
-                                bool isSimcom7600 = idVendor == SIMCOM_VID && idProduct == SIMCOM_7600_PID;
+                                bool isSimcom7600 = idVendor == SIMCOM_VID && (idProduct == SIMCOM_7600_PID || idProduct == SIMCOM_7670_PID);
                                 bool isQuectelEG25 = idVendor == QUECTEL_VID && idProduct == QUECTEL_EG25_PID;
 
                                 if (!isSimcom7600 && !isQuectelEG25) continue;
@@ -101,7 +103,7 @@ namespace MTInfrastructure.Helpers.FindModemModules
                         if (string.IsNullOrEmpty(idVendor) || string.IsNullOrEmpty(idProduct)) continue;
 
                         // Identify SIMCOM 7600
-                        if (idVendor == SIMCOM_VID && idProduct == SIMCOM_7600_PID)
+                        if (idVendor == SIMCOM_VID && (idProduct == SIMCOM_7600_PID || idProduct == SIMCOM_7670_PID))
                         {
                             if (interfaces.TryGetValue(SIMCOM_AT_INTERFACE, out string? atPortPath) &&
                                 interfaces.TryGetValue(SIMCOM_AUDIO_INTERFACE, out string? audioPortPath))
