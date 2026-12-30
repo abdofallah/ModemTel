@@ -1,61 +1,46 @@
 ﻿using MTCore.Entities.Helpers;
-using MTCore.Entities.User;
 using MTCore.Models.Api;
+using MTCore.Models.App;
 using MTInfrastructure.Managers.Api;
-using MTInfrastructure.Managers.User;
+using MTInfrastructure.Managers.App;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.App.User
 {
-    public class AppUserSettingsController : Controller
+    public class AppUserSettingsController : DashboardControllerBase
     {
-        private readonly UserManager _userManager;
         private readonly ApiKeyManager _apiKeyManager;
+        private readonly AppSettingsManager _appSettingsManager;
+        private readonly NotificationManager _notificationManager;
 
-        public AppUserSettingsController(UserManager userManager, ApiKeyManager apiKeyManager)
+        public AppUserSettingsController(ApiKeyManager apiKeyManager, AppSettingsManager appSettingsManager, NotificationManager notificationManager)
         {
-            _userManager = userManager;
             _apiKeyManager = apiKeyManager;
+            _appSettingsManager = appSettingsManager;
+            _notificationManager = notificationManager;
+        }
+
+        [HttpGet("/app/settings")]
+        public async Task<FunctionReturnResult<AppSettingsModel>> GetSettings()
+        {
+            return await _appSettingsManager.GetSettings();
+        }
+
+        [HttpPut("/app/settings")]
+        public async Task<FunctionReturnResult<AppSettingsModel>> SaveSettings([FromBody] AppSettingsModel model)
+        {
+            return await _appSettingsManager.SaveSettings(model);
+        }
+
+        [HttpPost("/app/settings/notifications/test")]
+        public async Task<FunctionReturnResult> SendTestNotification([FromBody] NotificationTestModel model)
+        {
+            return await _notificationManager.SendTest(model.Channel);
         }
 
         [HttpGet("/app/api-keys")]
         public async Task<FunctionReturnResult<List<ApiKeyResponseModel>>> GetApiKeys()
         {
-            var result = new FunctionReturnResult<List<ApiKeyResponseModel>>();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "GetApiKeys:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "GetApiKeys:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "GetApiKeys:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "GetApiKeys:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
             // todo returning all api keys as admin
             return await _apiKeyManager.GetApiKeys(null);
         }
@@ -64,39 +49,6 @@ namespace ModemTelApp.Controllers.App.User
         public async Task<FunctionReturnResult<ApiKeyResponseModel>> CreateApiKey([FromBody] ApiKeyCreateModel model)
         {
             var result = new FunctionReturnResult<ApiKeyResponseModel>();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "CreateApiKey:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "CreateApiKey:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "CreateApiKey:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "CreateApiKey:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
 
             // Validate model
             if (string.IsNullOrWhiteSpace(model.Name))
@@ -107,49 +59,13 @@ namespace ModemTelApp.Controllers.App.User
             }
 
             // Create the API key
-            return await _apiKeyManager.CreateApiKey(user.Email, model);
+            return await _apiKeyManager.CreateApiKey(CurrentUser.Email, model);
         }
 
         [HttpDelete("/app/api-keys/{id}")]
         public async Task<FunctionReturnResult<bool>> DeleteApiKey(string id)
         {
-            var result = new FunctionReturnResult<bool>();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "DeleteApiKey:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "DeleteApiKey:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "DeleteApiKey:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "DeleteApiKey:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
-            // Delete the API key
-            return await _apiKeyManager.DeleteApiKey(user.Email, id);
+            return await _apiKeyManager.DeleteApiKey(CurrentUser.Email, id);
         }
     }
 }

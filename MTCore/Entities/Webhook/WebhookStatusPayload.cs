@@ -15,6 +15,9 @@ namespace MTCore.Entities.Webhook
         public int? Duration { get; set; } // Call duration in seconds
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? AudioSampleRate { get; set; } // Stream audio rate in Hz
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ErrorCode { get; set; } // If CallStatus is failed
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ErrorInfo { get; set; } // More details on the error

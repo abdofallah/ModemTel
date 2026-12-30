@@ -13,13 +13,24 @@ namespace MTInfrastructure.Managers.Audio
         private Dictionary<string, VoiceModel> _voiceModels = new Dictionary<string, VoiceModel>();
         private bool _useCuda = false;
 
-        public PiperTTSService(ILogger<PiperTTSService> logger)
+        private readonly string? _defaultVoice;
+        private readonly string? _defaultLanguage;
+
+        public PiperTTSService(ILogger<PiperTTSService> logger, string? defaultVoice = null, string? defaultLanguage = null)
         {
             _logger = logger;
+            _defaultVoice = defaultVoice;
+            _defaultLanguage = defaultLanguage;
         }
 
-        public async Task Init()
+        public async Task Init(bool downloadMissingVoices = true)
         {
+            if (!downloadMissingVoices)
+            {
+                await LoadInstalledVoicesAsync();
+                return;
+            }
+
             if (!File.Exists(PiperDownloader.DefaultPiperExecutableLocation))
             {
                 _logger.LogInformation("Downloading Piper...");
@@ -98,31 +109,56 @@ namespace MTInfrastructure.Managers.Audio
                 _logger.LogInformation("Initialized PiperTTS");
         }
 
-        public readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };
-
-        public async Task<byte[]> SpeakAsync(string text, int audioSampleRate, int audioBitrate, string? voice, string? language)
+        private async Task LoadInstalledVoicesAsync()
         {
-            if (string.IsNullOrEmpty(voice) || string.IsNullOrEmpty(language))
+            if (!File.Exists(PiperDownloader.DefaultPiperExecutableLocation))
             {
-                _logger.LogWarning("Voice or language parameter is null or empty");
-                return Array.Empty<byte>();
+                _logger.LogWarning("Piper is not installed and voice downloads are disabled, so text to speech is unavailable. Set PiperTTS:DownloadMissingVoices to true to download it.");
+                return;
             }
 
-            VoiceModel? voiceModel = null;
-            string selectedModelKey = string.Empty;
-
-            // Try to find a voice model with the specified quality
-            foreach (var quality in voiceQualites)
+            if (Directory.Exists(PiperDownloader.DefaultModelLocation))
             {
-                string modelKey = $"{language}-{voice}-{quality}";
-                if (_voiceModels.TryGetValue(modelKey, out voiceModel))
+                foreach (var modelPath in Directory.EnumerateDirectories(PiperDownloader.DefaultModelLocation))
                 {
-                    selectedModelKey = modelKey;
-                    break;
+                    var model = Path.GetFileName(modelPath);
+                    try
+                    {
+                        _voiceModels[model] = await VoiceModel.LoadModelByKey(model);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"Skipping voice {model}: {ex.Message}");
+                    }
                 }
             }
 
-            if (voiceModel == null)
+            _logger.LogInformation($"Loaded {_voiceModels.Count} installed voices. Voice downloads are disabled.");
+        }
+
+        private static readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };
+
+        public static string? SelectVoice(ICollection<string> installed, string? voice, string? language, string? defaultVoice, string? defaultLanguage)
+        {
+            string? requestedVoice = string.IsNullOrWhiteSpace(voice) ? null : voice.Trim();
+            string? requestedLanguage = string.IsNullOrWhiteSpace(language) ? null : language.Trim().Replace('-', '_');
+            if (requestedVoice != null && installed.Contains(requestedVoice)) return requestedVoice;
+
+            string? exact = voiceQualites
+                .Select(quality => $"{requestedLanguage ?? defaultLanguage}-{requestedVoice ?? defaultVoice}-{quality}")
+                .FirstOrDefault(installed.Contains);
+            if (exact != null) return exact;
+
+            var sorted = installed.OrderBy(key => key, StringComparer.Ordinal);
+            if (requestedVoice == null && requestedLanguage != null) return sorted.FirstOrDefault(key => key.StartsWith($"{requestedLanguage}-"));
+            if (requestedVoice != null && requestedLanguage == null) return sorted.FirstOrDefault(key => key.Contains($"-{requestedVoice}-"));
+            return null;
+        }
+
+        public async Task<byte[]> SpeakAsync(string text, int audioSampleRate, int audioBitrate, string? voice, string? language)
+        {
+            string? selectedModelKey = SelectVoice(_voiceModels.Keys, voice, language, _defaultVoice, _defaultLanguage);
+            if (selectedModelKey == null || !_voiceModels.TryGetValue(selectedModelKey, out var voiceModel))
             {
                 _logger.LogWarning($"No suitable voice model found for {language}-{voice}");
                 return Array.Empty<byte>();
@@ -147,28 +183,7 @@ namespace MTInfrastructure.Managers.Audio
                     return data;
                 }
 
-                // Resample audio data
-                using (var memoryStream = new MemoryStream())
-                {
-                    using (var resampler = CreateResampledStream(new RawSourceWaveStream(data, 0, data.Length, new WaveFormat((int)voiceModelSampleRate, 16, 1)), audioSampleRate, audioBitrate))
-                    {
-                        // Write the resampled audio to the output
-                        using (var writer = new WaveFileWriter(memoryStream, resampler.WaveFormat))
-                        {
-                            byte[] buffer = new byte[4096];
-                            int bytesRead;
-
-                            while ((bytesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
-                            {
-                                writer.Write(buffer, 0, bytesRead);
-                            }
-
-                            writer.Flush();
-                        }
-                    }
-
-                    return memoryStream.ToArray();
-                }
+                return ResamplePcm(data, (int)voiceModelSampleRate, audioSampleRate, audioBitrate);
             }
             catch (Exception ex)
             {
@@ -177,7 +192,22 @@ namespace MTInfrastructure.Managers.Audio
             }
         }
 
-        private WaveStream CreateResampledStream(IWaveProvider sourceProvider, int targetSampleRate, int targetBitrate = 16)
+        public static byte[] ResamplePcm(byte[] data, int sourceSampleRate, int targetSampleRate, int targetBitrate)
+        {
+            using var output = new MemoryStream();
+            using var resampler = CreateResampledStream(new RawSourceWaveStream(data, 0, data.Length, new WaveFormat(sourceSampleRate, 16, 1)), targetSampleRate, targetBitrate);
+
+            byte[] buffer = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                output.Write(buffer, 0, bytesRead);
+            }
+
+            return output.ToArray();
+        }
+
+        private static WaveStream CreateResampledStream(IWaveProvider sourceProvider, int targetSampleRate, int targetBitrate = 16)
         {
             var sourceSampleProvider = sourceProvider.ToSampleProvider();
             var resampler = new WdlResamplingSampleProvider(sourceSampleProvider, targetSampleRate);

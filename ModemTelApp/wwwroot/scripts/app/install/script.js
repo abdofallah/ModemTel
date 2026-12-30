@@ -1,123 +1,86 @@
-// Global
-const AlertManager = new BootstrapAlertManager();
+/** Global Variables & State **/
 
-// Variables
-const installContainer = $('.install-container');
-const installForm = installContainer.find("#installForm");
+let IsInstalling = false;
 
-const formFirstName = installForm.find("#firstname");
-const formLastName = installForm.find("#lastname");
-const formEmail = installForm.find("#email");
-const formPassword = installForm.find("#password");
-const formConfirmPassword = installForm.find("#confirm-password");
+/** Constants **/
 
-const submitButton = installForm.find("#submitForm");
+const MinPasswordLength = 8;
+const MaxPasswordLength = 64;
 
-// Functions
+/** Element Selectors **/
 
-// Init
+const installForm = $("#installForm");
+const installMessage = installForm.find("#installMessage");
+const installFirstNameInput = installForm.find("#installFirstNameInput");
+const installLastNameInput = installForm.find("#installLastNameInput");
+const installEmailInput = installForm.find("#installEmailInput");
+const installPasswordInput = installForm.find("#installPasswordInput");
+const installConfirmPasswordInput = installForm.find("#installConfirmPasswordInput");
+const installShareTelemetryCheck = installForm.find("#installShareTelemetryCheck");
+const installButton = installForm.find("#installButton");
+
+/** API Functions **/
+
+function InstallToAPI(installation) {
+	return sendDashboardRequest("POST", "/install", installation);
+}
+
+/** Functions **/
+
+function showInstallMessage(message) {
+	installMessage.prop("hidden", message === null).html(message === null ? "" : noticeHtml("danger", "warning", escapeHtml(message)));
+}
+
+function validateInstallForm() {
+	const password = installPasswordInput.val();
+	const hasValidLength = password.length >= MinPasswordLength && password.length <= MaxPasswordLength;
+	const checks = [
+		setFieldError(installFirstNameInput, installFirstNameInput.val().trim() === "" ? "Enter your first name." : null),
+		setFieldError(installLastNameInput, installLastNameInput.val().trim() === "" ? "Enter your last name." : null),
+		setFieldError(installEmailInput, isEmailAddress(installEmailInput.val().trim()) ? null : "Enter an email address."),
+		setFieldError(installPasswordInput, hasValidLength ? null : `Use ${MinPasswordLength} to ${MaxPasswordLength} characters.`),
+		setFieldError(installConfirmPasswordInput, installConfirmPasswordInput.val() === password ? null : "The passwords are not the same."),
+	];
+	return checks.every((isValid) => isValid);
+}
+
+async function install() {
+	if (IsInstalling) return;
+	showInstallMessage(null);
+	if (!validateInstallForm()) {
+		installForm.find(".is-invalid").first().trigger("focus");
+		return;
+	}
+
+	IsInstalling = true;
+	setButtonBusy(installButton, true);
+	try {
+		await InstallToAPI({
+			firstName: installFirstNameInput.val().trim(),
+			lastName: installLastNameInput.val().trim(),
+			email: installEmailInput.val().trim(),
+			password: installPasswordInput.val(),
+			shareTelemetry: installShareTelemetryCheck.prop("checked"),
+		});
+		window.location.href = "/login";
+	} catch (error) {
+		showInstallMessage(error.message);
+		IsInstalling = false;
+		setButtonBusy(installButton, false);
+	}
+}
+
+function bindInstallForm() {
+	installForm.on("submit", (event) => {
+		event.preventDefault();
+		install();
+	});
+	installForm.on("input", "input:not([type='checkbox'])", (event) => setFieldError($(event.target), null));
+}
+
+/** Init **/
+
 $(document).ready(() => {
-    installForm.on("submit", (event) => {
-        event.preventDefault();
-
-        var firstName = formFirstName.val();
-        var lastName = formLastName.val();
-        var email = formEmail.val();
-        var password = formPassword.val();
-        var confirmPassword = formConfirmPassword.val();
-        var shareTelemetry = $('#shareTelemetry').is(':checked');
-
-        if (firstName.trim() === "" || lastName.trim() === "") {
-            AlertManager.createAlert({
-                type: "danger",
-                message: "First name and last name are required.",
-                timeout: 6000,
-            });
-            return false;
-        }
-
-        // validate email
-        var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-            AlertManager.createAlert({
-                type: "danger",
-                message: "Invalid email address.",
-                timeout: 6000,
-            });
-            formEmail.addClass('is-invalid');
-            return false;
-        }
-
-        if (password !== confirmPassword) {
-            AlertManager.createAlert({
-                type: "danger",
-                message: "Passwords do not match.",
-                timeout: 6000,
-            });
-            formPassword.addClass('is-invalid');
-            formConfirmPassword.addClass('is-invalid');
-            return false;
-        }
-
-        const data = {
-            firstName: firstName,
-            lastName: lastName,
-            email: email,
-            password: password,
-            shareTelemetry: shareTelemetry
-        };
-
-        submitButton.prop('disabled', true);
-
-        $.ajax({
-            url: '/install',
-            method: 'POST',
-            data: JSON.stringify(data),
-            contentType: 'application/json',
-            success: (response) => {
-                if (response.success === false) {
-                    AlertManager.createAlert({
-                        type: "danger",
-                        message: "Installation failed. Check console logs for details.",
-                        timeout: 3000,
-                    });
-                    console.error('Installation failed: ', response);
-
-                    submitButton.prop('disabled', false);
-                    return;
-                }
-
-                AlertManager.createAlert({
-                    type: "success",
-                    message: "Installation successful. Redirecting to login page.",
-                    timeout: 1500,
-                });
-
-                setTimeout(() => {
-                    window.location.href = '/login';
-                }, 1500);
-            },
-            error: (xhr, status, error) => {
-                AlertManager.createAlert({
-                    type: "danger",
-                    message: "Installation failed. Please try again later.",
-                    timeout: 3000,
-                });
-                console.error('Installation error: ', error);
-                submitButton.prop('disabled', false);
-            }
-        });
-    });
-
-    formEmail.on('input', () => {
-        formEmail.removeClass('is-invalid');
-    });
-
-    formPassword.on('input', () => {
-        formPassword.removeClass('is-invalid');
-    });
-
-    formConfirmPassword.on('input', () => {
-        formConfirmPassword.removeClass('is-invalid');
-    });
+	bindInstallForm();
+	bindPasswordToggles();
 });

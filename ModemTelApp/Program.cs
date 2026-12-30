@@ -1,14 +1,19 @@
 using MTInfrastructure.Managers.Api;
 using MTInfrastructure.Managers.App;
+using MTInfrastructure.Managers.Live;
 using MTInfrastructure.Managers.Modem;
+using MTInfrastructure.Managers.Modem.Quectel;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Managers.Proxy;
+using MTInfrastructure.Managers.Proxy.DataPath;
 using MTInfrastructure.Managers.User;
 using MTInfrastructure.Managers.Webhook;
 using MTInfrastructure.Repositories.Api;
 using MTInfrastructure.Repositories.App;
 using MTInfrastructure.Repositories.Modem;
 using MTInfrastructure.Repositories.Phone;
+using MTInfrastructure.Repositories.Proxy;
 using MTInfrastructure.Repositories.User;
 using Microsoft.OpenApi.Models;
 using ModemTelApp.Middlewares;
@@ -39,6 +44,14 @@ namespace ModemTelApp
             builder.Services.AddHttpClient("WebhookClient", client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = 1024 * 1024;
+            });
+            builder.Services.AddHttpClient("GitHubClient", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = 1024 * 1024;
+                client.DefaultRequestHeaders.Add("User-Agent", $"ModemTel/{AppVersion}");
+                client.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
             });
             builder.Services.AddHttpClient("ModemTelMLClient", client =>
             {
@@ -93,6 +106,8 @@ namespace ModemTelApp
 
             // App Initalization
 
+            builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
+            builder.Configuration.AddEnvironmentVariables();
             var appConfig = builder.Configuration;
 
             // Load App Settings Config
@@ -119,7 +134,6 @@ namespace ModemTelApp
             );
             var appManager = new AppManager(appRepository);
             await appManager.CheckAndIntializeApp(AppVersion);
-            appManager.CheckAppForUpdate();
             builder.Services.AddSingleton(appManager);
 
             // Init User Repo
@@ -175,12 +189,96 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<MessageRepository>(messageRepository);
 
+            // Init Usage Limit Repo
+            UsageLimitRepository usageLimitRepository = new UsageLimitRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+            builder.Services.AddSingleton<UsageLimitRepository>(usageLimitRepository);
+
+            // Init Notification Repo
+            NotificationRepository notificationRepository = new NotificationRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+            builder.Services.AddSingleton<NotificationRepository>(notificationRepository);
+
+            // Init Proxy Repo
+            ProxyRepository proxyRepository = new ProxyRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+            builder.Services.AddSingleton<ProxyRepository>(proxyRepository);
+
             // INIT Managers
             WebhookManager webhookManager = new WebhookManager(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<WebhookManager>>(),
                 builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>()
             );
             builder.Services.AddSingleton<WebhookManager>(webhookManager);
+
+            LiveEventsManager liveEventsManager = new LiveEventsManager();
+            builder.Services.AddSingleton<LiveEventsManager>(liveEventsManager);
+
+            SmtpEmailService smtpEmailService = new SmtpEmailService(
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<SmtpEmailService>>(),
+                appConfig.GetSection("Smtp").Get<SmtpOptions>() ?? new SmtpOptions()
+            );
+            builder.Services.AddSingleton<SmtpEmailService>(smtpEmailService);
+
+            AppSettingsManager appSettingsManager = new AppSettingsManager(
+                appRepository,
+                smtpEmailService,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AppSettingsManager>>()
+            );
+            builder.Services.AddSingleton<AppSettingsManager>(appSettingsManager);
+
+            NotificationManager notificationManager = new NotificationManager(
+                notificationRepository,
+                appSettingsManager,
+                webhookManager,
+                smtpEmailService,
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<NotificationManager>>()
+            );
+            builder.Services.AddSingleton<NotificationManager>(notificationManager);
+
+            UpdateManager updateManager = new UpdateManager(
+                AppVersion,
+                appConfig.GetSection("Updates").Get<UpdateOptions>() ?? new UpdateOptions(),
+                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>(),
+                notificationManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<UpdateManager>>()
+            );
+            builder.Services.AddSingleton<UpdateManager>(updateManager);
+
+            PlanRepository planRepository = new PlanRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+            builder.Services.AddSingleton<IPlanStore>(planRepository);
+
+            PlanManager planManager = new PlanManager(
+                planRepository,
+                new PlanNumbers(phoneNumberRepository),
+                notificationManager,
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PlanManager>>()
+            );
+            builder.Services.AddSingleton<PlanManager>(planManager);
+
+            BalanceCheckGate balanceCheckGate = new BalanceCheckGate();
+            builder.Services.AddSingleton<BalanceCheckGate>(balanceCheckGate);
+
+            HistoryManager historyManager = new HistoryManager(
+                callSessionRepository,
+                messageRepository,
+                phoneNumberRepository,
+                modemRepository,
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<HistoryManager>>()
+            );
+            builder.Services.AddSingleton<HistoryManager>(historyManager);
 
             ApiKeyManager apiKeyManager = new ApiKeyManager(
                 apiKeyRepository,
@@ -197,7 +295,12 @@ namespace ModemTelApp
             ModemPortsService modemPortsService = new ModemPortsService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
                 modemRepository,
-                modemLogsRepository
+                modemLogsRepository,
+                new QuectelVoiceBridge(
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<QuectelVoiceBridge>>(),
+                    appConfig.GetSection("QuectelVoiceBridge").Get<QuectelVoiceBridgeOptions>() ?? new QuectelVoiceBridgeOptions()
+                ),
+                appConfig.GetValue("ModemAudio:SampleRate", 8000)
             );
             builder.Services.AddSingleton<ModemPortsService>(modemPortsService);
 
@@ -210,25 +313,30 @@ namespace ModemTelApp
             PhoneNumberManager phoneNumberManager = new PhoneNumberManager(
                 phoneNumberRepository,
                 modemPortsManager,
+                modemRepository,
+                planRepository,
+                liveEventsManager,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PhoneNumberManager>>()
             );
             builder.Services.AddSingleton<PhoneNumberManager>(phoneNumberManager);
 
             ClientStreamConnectorService clientStreamConnectorService = new ClientStreamConnectorService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ClientStreamConnectorService>>(),
-                callSessionRepository,
-                modemPortsManager
+                callSessionRepository
             );
             builder.Services.AddSingleton<ClientStreamConnectorService>(clientStreamConnectorService);
 
             PiperTTSService piperTTSService = new PiperTTSService(
-                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>()
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>(),
+                    appConfig.GetValue("PiperTTS:DefaultVoice", "lessac"),
+                    appConfig.GetValue("PiperTTS:DefaultLanguage", "en_US")
             );
             builder.Services.AddSingleton<ITTSService>(piperTTSService);
-            await piperTTSService.Init();
+            await piperTTSService.Init(appConfig.GetValue("PiperTTS:DownloadMissingVoices", true));
 
             AudioPlaybackService audioPlaybackService = new AudioPlaybackService(
-                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AudioPlaybackService>>()
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AudioPlaybackService>>(),
+                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>()
             );
             builder.Services.AddSingleton<AudioPlaybackService>(audioPlaybackService);
 
@@ -238,7 +346,8 @@ namespace ModemTelApp
                 clientStreamConnectorService,
                 callSessionRepository,
                 piperTTSService,
-                audioPlaybackService
+                audioPlaybackService,
+                webhookManager
             );
             builder.Services.AddSingleton<ModemTelMLExecutorService>(modemTelMLExecutorService);
 
@@ -250,7 +359,9 @@ namespace ModemTelApp
                 modemTelMLExecutorService,
                 builder.Services.BuildServiceProvider().GetRequiredService<IConfiguration>(),
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>(),
-                clientStreamConnectorService
+                clientStreamConnectorService,
+                planManager,
+                balanceCheckGate
             );
             builder.Services.AddSingleton<CallManager>(callManager);
 
@@ -261,21 +372,72 @@ namespace ModemTelApp
                 phoneNumberManager,
                 modemPortsManager,
                 webhookManager,
+                planManager,
+                balanceCheckGate,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<MessageManager>>()
             );
             builder.Services.AddSingleton<MessageManager>(messageManager);
+
+            PlanUsageTracker planUsageTracker = new PlanUsageTracker(
+                planManager,
+                callManager,
+                callSessionRepository,
+                messageRepository,
+                usageLimitRepository,
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PlanUsageTracker>>()
+            );
+            builder.Services.AddSingleton<PlanUsageTracker>(planUsageTracker);
+            await planUsageTracker.Start();
+
+            NetworkModeSwitcher networkModeSwitcher = new NetworkModeSwitcher(
+                modemRepository,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<NetworkModeSwitcher>>()
+            );
+            builder.Services.AddSingleton<NetworkModeSwitcher>(networkModeSwitcher);
 
             ModemManager modemManager = new ModemManager(
                 modemRepository,
                 modemLogsRepository,
                 modemPortsManager,
                 phoneNumberManager,
-                callSessionRepository
+                callSessionRepository,
+                callManager,
+                liveEventsManager,
+                balanceCheckGate,
+                networkModeSwitcher
             );
             builder.Services.AddSingleton<ModemManager>(modemManager);
 
+            ProxyManager proxyManager = new ProxyManager(
+                proxyRepository,
+                new ProxyModemSource(modemRepository, modemPortsManager, new AdapterNotIsolated()),
+                planManager,
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ProxyManager>>()
+            );
+            builder.Services.AddSingleton<ProxyManager>(proxyManager);
+            builder.Services.AddHostedService(_ => proxyManager);
+
+            BalanceCheckManager balanceCheckManager = new BalanceCheckManager(
+                planManager,
+                new PlanNumbers(phoneNumberRepository),
+                balanceCheckGate,
+                networkModeSwitcher,
+                imei => modemPortsManager.GetModemByIMEI(imei).modemManager,
+                async imei => (await callSessionRepository.GetActiveCallSessions()).Any(c => c.ModemIMEI == imei),
+                async imei => await notificationManager.NotifyNetworkMode((await modemRepository.GetModemByIMEI(imei))?.FriendlyName ?? "A modem"),
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<BalanceCheckManager>>()
+            );
+            builder.Services.AddSingleton<BalanceCheckManager>(balanceCheckManager);
+
+            builder.Services.AddSingleton<OverviewManager>();
+            builder.Services.AddSingleton<DashboardSessionFilter>();
+            builder.Services.AddHostedService<DashboardBackgroundService>();
+
             // Resolve Circular Dependencies
-            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager);
+            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher);
 
             // Init Swagger for API
             builder.Services.AddEndpointsApiExplorer();
@@ -283,7 +445,7 @@ namespace ModemTelApp
             {
                 c.SwaggerDoc("v1", new OpenApiInfo
                 {
-                    Title = "Iqra Physical Number API",
+                    Title = "ModemTel API",
                     Version = "v1",
                     Description = "API for making calls and sending messages",
                 });
@@ -360,6 +522,8 @@ namespace ModemTelApp
                 app.UseCors("AllowAnyDebug");
             #endif
 
+            app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
+
             // Init API Middleware
             app.UseMiddleware<ApiKeyAuthMiddleware>();
 
@@ -367,7 +531,7 @@ namespace ModemTelApp
             app.UseSwagger();
             app.UseSwaggerUI(c =>
             {
-                c.SwaggerEndpoint("/swagger/v1/swagger.json", "Phone System API v1");
+                c.SwaggerEndpoint("/swagger/v1/swagger.json", "ModemTel API v1");
                 c.RoutePrefix = "api/v1/docs";
 
                 if (!app.Environment.IsDevelopment())

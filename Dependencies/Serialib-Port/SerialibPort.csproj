@@ -5,6 +5,7 @@
     <RootNamespace>Serialib_Port</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,7 +20,7 @@
   </ItemGroup>
 
 	<ItemGroup>
-		<None Update="c-code\build-linux64\libserialib.so">
+		<None Update="c-code\build-linux64\lib\libserialib.so">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 			<TargetPath>runtimes\linux-x64\native\libserialib.so</TargetPath>
 		</None>

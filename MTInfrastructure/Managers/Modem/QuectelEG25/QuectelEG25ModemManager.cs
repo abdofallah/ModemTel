@@ -14,6 +14,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
     {
         private readonly QuectelEG25AudioProcessor? _quectelAudioProcessor;
         private readonly QuectelUacInfo? _uacInfo;
+        private readonly QuectelVoiceBridge? _voiceBridge;
 
         public override ModemTypeEnum ModemType => ModemTypeEnum.QuectelEG25;
         public override bool IsAudioEnabled => _quectelAudioProcessor.IsAudioEnabled;
@@ -23,16 +24,18 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             ModemLogger? modemLogger,
             ModemSettings settings,
             ILogger systemLogger,
-            QuectelUacInfo? uacInfo
+            QuectelUacInfo? uacInfo,
+            QuectelVoiceBridge? voiceBridge = null
         )
             : base(commandProcessor, modemLogger, settings, systemLogger)
         {
             _uacInfo = uacInfo;
+            _voiceBridge = voiceBridge;
 
             // Uac info could be null as it may require initalization
             if (_uacInfo != null)
             {
-                _quectelAudioProcessor = new QuectelEG25AudioProcessor(modemLogger, systemLogger, commandProcessor, _uacInfo, settings);
+                _quectelAudioProcessor = new QuectelEG25AudioProcessor(modemLogger, systemLogger, commandProcessor, _uacInfo, settings, voiceBridge);
                 _quectelAudioProcessor.OnAudioDataReceived += (sender, args) =>
                 {
                     RaiseAudioDataReceived(args);
@@ -63,6 +66,8 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                 await LogEvent(ModemLogTypeEnum.Warning, "Quectel modem requires reboot for UAC changes. Initialization will complete after restart.");
                 return false;
             }
+
+            if (_voiceBridge != null) await _voiceBridge.EnsureRunningAsync(AudioSampleRate);
 
             // Enable DTMF
             var dtmfEnableResult = await _commandProcessor.SendCommandAsync("AT+QTONEDET=1", disableLogging: true);
@@ -159,6 +164,14 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
 
             var (cfgSuccess, cfgResponse) = await _commandProcessor.SendCommandAsync("AT+QCFG=\"usbcfg\"", isMultiLine: true, disableLogging: true);
+            if (cfgSuccess && _uacInfo != null && !cfgResponse.Any(r => r.Contains("+QCFG: \"usbcfg\"")))
+            {
+                await LogEvent(ModemLogTypeEnum.Information, "Modem reports no usbcfg value, but its USB audio device is present. Using it.");
+
+                result.Success = true;
+                result.Data = 1;
+                return result;
+            }
             if (!cfgSuccess || !cfgResponse.Any(r => r.Contains("+QCFG: \"usbcfg\"")))
             {
                 await LogEvent(ModemLogTypeEnum.Error, "Failed to query USB configuration (AT+QCFG=\"usbcfg\").");

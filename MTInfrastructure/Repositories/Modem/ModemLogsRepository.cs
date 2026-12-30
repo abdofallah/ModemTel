@@ -8,6 +8,8 @@ namespace MTInfrastructure.Repositories.Modem
         private readonly string CollectionName = "ModemsLogs";
         private readonly IMongoCollection<ModemLogData> _modemLogsCollection;
 
+        public event Action<ModemLogData>? OnInserted;
+
         public ModemLogsRepository(string connectionString, string databaseName)
         {
             IMongoClient client = new MongoClient(connectionString);
@@ -30,18 +32,17 @@ namespace MTInfrastructure.Repositories.Modem
         public async Task InsertLog(ModemLogData log)
         {
             await _modemLogsCollection.InsertOneAsync(log);
+            OnInserted?.Invoke(log);
         }
 
-        public async Task<List<ModemLogData>> GetModemLogs(string imei, DateTime? since = null, DateTime? until = null, int maxLogs = 100)
+        public async Task<List<ModemLogData>> GetModemLogs(string imei, DateTime? since, DateTime? until, DateTime? cursorTimestamp, string? cursorId, int maxLogs)
         {
             var builder = Builders<ModemLogData>.Filter;
             var filter = builder.Eq(x => x.ModemIMEI, imei);
-            var sort = Builders<ModemLogData>.Sort.Ascending(x => x.Timestamp);
 
             if (since.HasValue)
             {
-                // Use Gt instead of Gte
-                filter &= builder.Gt(x => x.Timestamp, since.Value);
+                filter &= builder.Gte(x => x.Timestamp, since.Value);
             }
 
             if (until.HasValue)
@@ -49,13 +50,16 @@ namespace MTInfrastructure.Repositories.Modem
                 filter &= builder.Lte(x => x.Timestamp, until.Value);
             }
 
-            if (since.HasValue && !until.HasValue)
+            if (cursorTimestamp.HasValue)
             {
-                sort = Builders<ModemLogData>.Sort.Descending(x => x.Timestamp);
+                filter &= builder.Or(
+                    builder.Lt(x => x.Timestamp, cursorTimestamp.Value),
+                    builder.Eq(x => x.Timestamp, cursorTimestamp.Value) & builder.Lt(x => x.Id, cursorId)
+                );
             }
 
             return await _modemLogsCollection.Find(filter)
-                .Sort(sort)
+                .Sort(Builders<ModemLogData>.Sort.Descending(x => x.Timestamp).Descending(x => x.Id))
                 .Limit(maxLogs)
                 .ToListAsync();
         }

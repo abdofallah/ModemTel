@@ -43,7 +43,30 @@ namespace MTInfrastructure.Repositories.App
             return replaceResult.IsAcknowledged;
         }
 
+        public async Task<AppSettingsData> GetAppSettingsData()
+        {
+            var filter = Builders<BsonDocument>.Filter.Eq("_id", AppSettingsDataKey);
+            var result = await _appCollection.Find(filter).FirstOrDefaultAsync();
+            if (result == null) return new AppSettingsData();
+
+            return BsonSerializer.Deserialize<AppSettingsData>(result);
+        }
+
+        public async Task<bool> SaveAppSettingsData(AppSettingsData appSettingsData)
+        {
+            var document = appSettingsData.ToBsonDocument();
+            document.Add("_id", AppSettingsDataKey);
+
+            var replaceResult = await _appCollection.ReplaceOneAsync(
+                Builders<BsonDocument>.Filter.Eq("_id", AppSettingsDataKey),
+                document,
+                new ReplaceOptions { IsUpsert = true }
+            );
+            return replaceResult.IsAcknowledged;
+        }
+
         // Document Keys
+        private const string AppSettingsDataKey = "AppSettingsData";
         private const string AppInformationDataKey = "AppInformationData";
     }
 }

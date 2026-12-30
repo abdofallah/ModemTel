@@ -1,0 +1,24 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1a1a1a">
+<title>@ViewData["Title"] | ModemTel</title>
+
+<script>
+    (function () {
+        try {
+            if (window.localStorage.getItem('modemtel_theme') === 'light') {
+                document.documentElement.setAttribute('data-bs-theme', 'light');
+            }
+        }
+        catch (e) { }
+    })();
+</script>
+
+<link rel="preload" href="~/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link href="~/libs/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="~/css/structure.css" rel="stylesheet" asp-append-version="true">
+<link href="~/css/style.css" rel="stylesheet" asp-append-version="true">
+<link rel="icon" href="~/img/brand/favicon.ico" sizes="48x48" asp-append-version="true">
+<link rel="icon" type="image/svg+xml" href="~/img/brand/favicon.svg" asp-append-version="true">
+<link rel="apple-touch-icon" href="~/img/brand/apple-touch-icon.png" asp-append-version="true">

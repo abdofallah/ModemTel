@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
 using MTCore.Entities.Phone.Call;
-using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Repositories.Phone;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
@@ -12,20 +11,21 @@ namespace MTInfrastructure.Managers.Phone
 {
     public class ClientStreamConnectorService : IDisposable
     {
+        private readonly TimeSpan _connectTimeout;
+
         private readonly ILogger<ClientStreamConnectorService> _logger;
         private CallManager _callManager;
         private readonly CallSessionRepository _callSessionRepository;
-        private readonly ModemPortsManager _modemPortsManager;
         private readonly ConcurrentDictionary<string, (ClientWebSocket WebSocket, CancellationTokenSource Cts)> _activeStreams;
 
         public ClientStreamConnectorService(
             ILogger<ClientStreamConnectorService> logger,
             CallSessionRepository callSessionRepository,
-            ModemPortsManager modemPortsManager
+            TimeSpan? connectTimeout = null
         )
         {
+            _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(10);
             _logger = logger;
-            _modemPortsManager = modemPortsManager;
             _callSessionRepository = callSessionRepository;
             _activeStreams = new ConcurrentDictionary<string, (ClientWebSocket, CancellationTokenSource)>();
         }
@@ -35,25 +35,42 @@ namespace MTInfrastructure.Managers.Phone
             _callManager = callManager;
         }
 
-        public async Task<bool> StartStreamAsync(CallSessionData callSession)
+        public async Task<bool> StartStreamAsync(CallSessionData callSession, string? token = null)
         {
             var clientWebSocket = new ClientWebSocket();
             var cts = new CancellationTokenSource();
 
-            // How the token is passed depends on client expectation.
-            // Option 1: Query Parameter (Client includes it in StreamUrl)
-            // No extra action needed here if token is already in callSession.ClientStreamUrl
-
             try
             {
                 Uri streamUri = new Uri(callSession.ClientStreamUrl);
-                await clientWebSocket.ConnectAsync(streamUri, cts.Token);
+                clientWebSocket.Options.SetRequestHeader("X-Audio-Sample-Rate", callSession.AudioSampleRate.ToString());
+                clientWebSocket.Options.SetRequestHeader("X-Audio-Format", "pcm_s16le");
+                clientWebSocket.Options.SetRequestHeader("X-Audio-Channels", "1");
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    clientWebSocket.Options.SetRequestHeader("Authorization", $"Bearer {token.Trim()}");
+                }
+                using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token))
+                {
+                    connectCts.CancelAfter(_connectTimeout);
+                    await clientWebSocket.ConnectAsync(streamUri, connectCts.Token);
+                }
 
                 if (_activeStreams.TryAdd(callSession.Id, (clientWebSocket, cts)))
                 {
+                    var currentCall = await _callSessionRepository.GetCallSessionById(callSession.Id);
+                    if (currentCall == null || !CallSessionRepository.ActiveStatuses.Contains(currentCall.Status))
+                    {
+                        await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.NormalClosure, "Call already ended");
+                        return false;
+                    }
+                    callSession = currentCall;
+
                     _ = HandleModemToClientAudioAsync(callSession, clientWebSocket, cts.Token);
                     _ = HandleModemToClientDtmfAsync(callSession, clientWebSocket, cts.Token);
                     _ = HandleClientToModemMessagesAsync(callSession, clientWebSocket, cts.Token);
+
+                    if (!_activeStreams.ContainsKey(callSession.Id)) _callManager.RemoveCallSubscriptions(callSession.Id);
 
                     return true;
                 }
@@ -85,7 +102,7 @@ namespace MTInfrastructure.Managers.Phone
             var audioSubscriptionResult = _callManager.SubscribeToCallAudioByData(callSession);
             if (!audioSubscriptionResult.Success || audioSubscriptionResult.Data == null)
             {
-                await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.InternalServerError, "Audio subscription failed");
+                await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.InternalServerError, "Audio subscription failed", true);
                 return;
             }
 
@@ -194,7 +211,7 @@ namespace MTInfrastructure.Managers.Phone
                     }
                     else if (result.MessageType == WebSocketMessageType.Close)
                     {
-                        await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.NormalClosure, "Client initiated close");
+                        await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.NormalClosure, "Client initiated close", true);
                         break;
                     }
                 }
@@ -205,18 +222,19 @@ namespace MTInfrastructure.Managers.Phone
             {
                 _logger.LogError(ex, $"Call {callSession.Id}: Error receiving from client WebSocket.");
             }
+
+            if (!token.IsCancellationRequested)
+            {
+                await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.EndpointUnavailable, "Client connection lost", true);
+            }
         }
 
-        public async Task CloseStreamAsync(string callId, WebSocketCloseStatus closeStatus, string reason)
+        public async Task CloseStreamAsync(string callId, WebSocketCloseStatus closeStatus, string reason, bool endCall = false)
         {
             if (_activeStreams.TryRemove(callId, out var streamInfo))
             {
                 try
                 {
-                    if (!streamInfo.Cts.IsCancellationRequested)
-                    {
-                        streamInfo.Cts.Cancel();
-                    }
                     if (streamInfo.WebSocket.State == WebSocketState.Open || streamInfo.WebSocket.State == WebSocketState.CloseReceived)
                     {
                         var closeCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -224,37 +242,19 @@ namespace MTInfrastructure.Managers.Phone
                     }
                 }
                 catch (OperationCanceledException) { /** IGNORE **/ }
+                catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely) { /** IGNORE **/ }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, $"CallSid {callId}: Error during WebSocket explicit close.");
                 }
                 finally
                 {
+                    streamInfo.Cts.Cancel();
                     streamInfo.WebSocket.Dispose();
                     streamInfo.Cts.Dispose();
 
-                    await _callManager.UnsubscribeFromCallAudio(callId);
-
-                    var callSession = await _callSessionRepository.GetCallSessionById(callId);
-                    if (callSession != null && callSession.Status == CallStatusEnum.CallInProgress && !string.IsNullOrEmpty(callSession.ClientStreamUrl))
-                    {
-                        var (_, modemManager) = _modemPortsManager.GetModemByIMEI(callSession.ModemIMEI);
-                        if (modemManager != null)
-                        {
-                            // This will trigger modem events, leading to CallManager.HandleCallEnded
-                            bool hangupSuccess = await modemManager.EndActiveCallAsync();
-                            if (!hangupSuccess)
-                            {
-                                _logger.LogWarning($"CallSid {callId}: Failed to command modem to hang up after stream closed.");
-                                // Potentially update call status to a failed/error state directly if modem command fails
-                                // However, CallManager.HandleCallEnded should be the primary place for DB updates on call end.
-                            }
-                        }
-                        else
-                        {
-                            _logger.LogWarning($"CallSid {callId}: Modem not found to hang up call after stream closed.");
-                        }
-                    }
+                    _callManager.RemoveCallSubscriptions(callId);
+                    if (endCall) await _callManager.EndCallAfterStreamClosed(callId);
                 }
             }
         }
@@ -264,7 +264,7 @@ namespace MTInfrastructure.Managers.Phone
             var callIds = _activeStreams.Keys.ToList();
             foreach (var callId in callIds)
             {
-                _ = CloseStreamAsync(callId, WebSocketCloseStatus.NormalClosure, "Service shutting down");
+                _ = CloseStreamAsync(callId, WebSocketCloseStatus.NormalClosure, "Service shutting down", true);
             }
         }
     }

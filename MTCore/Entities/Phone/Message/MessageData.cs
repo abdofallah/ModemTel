@@ -27,5 +27,8 @@ namespace MTCore.Entities.Phone.Message
         // Administrative
         public string ApiKeyId { get; set; } = string.Empty;
         public string ErrorMessage { get; set; } = string.Empty;
+
+        [BsonIgnoreIfNull]
+        public string? StatusCallbackUrl { get; set; } = null;
     }
 }

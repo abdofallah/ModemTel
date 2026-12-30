@@ -1,8 +1,10 @@
-﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.Helpers;
 using MTCore.Entities.Phone.Message;
 using MTCore.Models.Phone.Message;
+using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Webhook;
+using MTInfrastructure.Plans;
 using MTInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
@@ -15,6 +17,8 @@ namespace MTInfrastructure.Managers.Phone
         private readonly PhoneNumberManager _phoneNumberManager;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly WebhookManager _webhookManager;
+        private readonly PlanManager _planManager;
+        private readonly BalanceCheckGate _balanceCheckGate;
         private readonly ILogger<MessageManager> _logger;
 
         public MessageManager(
@@ -22,18 +26,23 @@ namespace MTInfrastructure.Managers.Phone
             PhoneNumberManager phoneNumberManager,
             ModemPortsManager modemPortsManager,
             WebhookManager webhookManager,
+            PlanManager planManager,
+            BalanceCheckGate balanceCheckGate,
             ILogger<MessageManager> logger)
         {
             _messageRepository = messageRepository;
             _phoneNumberManager = phoneNumberManager;
             _modemPortsManager = modemPortsManager;
             _webhookManager = webhookManager;
+            _planManager = planManager;
+            _balanceCheckGate = balanceCheckGate;
             _logger = logger;
         }
 
         public async Task<FunctionReturnResult<MessageResponseModel>> SendMessage(string apiKeyId, MessageSendModel model)
         {
             var result = new FunctionReturnResult<MessageResponseModel>();
+            string? usedModemImei = null;
 
             try
             {
@@ -66,6 +75,13 @@ namespace MTInfrastructure.Managers.Phone
                 {
                     result.Code = "SendMessage:BODY_TOO_LONG";
                     result.Message = "Message body too long (max 1600 characters)";
+                    return result;
+                }
+
+                if (!string.IsNullOrWhiteSpace(model.StatusCallback) && !HttpUrl.IsValid(model.StatusCallback))
+                {
+                    result.Code = "SendMessage:INVALID_STATUS_CALLBACK";
+                    result.Message = "Status callback must be an http or https URL";
                     return result;
                 }
 
@@ -118,24 +134,43 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
+                if (!await _balanceCheckGate.EnterUse(phoneNumber.ModemIMEI, false))
+                {
+                    result.Code = PlanCodes.ModemBusy;
+                    result.Message = "The modem is checking the balance on 2G. Try again in a minute";
+                    return result;
+                }
+                usedModemImei = phoneNumber.ModemIMEI;
+
                 // Create message record
                 var message = new MessageData
                 {
                     PhoneNumberId = model.PhoneNumberId,
                     ModemIMEI = phoneNumber.ModemIMEI,
-                    From = $"{phoneNumber.CountryCode}{phoneNumber.Number}",
+                    From = PhoneNumberFormatter.ToE164(phoneNumber.CountryCode, phoneNumber.Number),
                     To = model.To,
                     Body = model.Body,
                     Direction = MessageDirectionEnum.Outbound,
                     Status = MessageStatusEnum.Queued,
                     CreatedAt = DateTime.UtcNow,
-                    ApiKeyId = apiKeyId
+                    ApiKeyId = apiKeyId,
+                    StatusCallbackUrl = string.IsNullOrWhiteSpace(model.StatusCallback) ? null : model.StatusCallback.Trim()
                 };
+
+                int parts = SmsParts.Count(model.Body);
+                var planResult = await _planManager.AllowSms(phoneNumber.Id, message.Id, model.To, parts);
+                if (!planResult.Success)
+                {
+                    result.Code = planResult.Code;
+                    result.Message = planResult.Message;
+                    return result;
+                }
 
                 // Save to database
                 var inserted = await _messageRepository.InsertMessage(message);
                 if (!inserted)
                 {
+                    await _planManager.Finish(phoneNumber.Id, message.Id, null);
                     result.Code = "SendMessage:10";
                     result.Message = "Failed to create message record";
                     return result;
@@ -146,21 +181,33 @@ namespace MTInfrastructure.Managers.Phone
                 await _messageRepository.UpdateMessage(message.Id,
                     Builders<MessageData>.Update.Set(m => m.Status, MessageStatusEnum.Sending));
 
-                var sendSuccess = await modemManager.SendMessageAsync(model.To, model.Body);
-                if (!sendSuccess)
+                var sendResult = await modemManager.SendMessageAsync(model.To, model.Body);
+                bool isUnconfirmed = sendResult.Code == "NOT_CONFIRMED";
+                await _planManager.Finish(phoneNumber.Id, message.Id, sendResult.Success || isUnconfirmed ? parts : null);
+                if (!sendResult.Success)
                 {
-                    // Update message status to Failed
+                    string sendError = sendResult.Message ?? "Failed to send message via modem";
+
+                    message.Status = isUnconfirmed ? MessageStatusEnum.NotConfirmed : MessageStatusEnum.Failed;
+                    message.ErrorMessage = sendError;
                     await _messageRepository.UpdateMessage(message.Id,
                         Builders<MessageData>.Update
-                            .Set(m => m.Status, MessageStatusEnum.Failed)
-                            .Set(m => m.ErrorMessage, "Failed to send message via modem"));
+                            .Set(m => m.Status, message.Status)
+                            .Set(m => m.ErrorMessage, sendError));
+
+                    if (isUnconfirmed)
+                    {
+                        _webhookManager.SendMessageNotConfirmedEvent(message).FireAndForget(_logger);
+                        result.Success = true;
+                        result.Data = MapMessageToResponseModel(message);
+                        return result;
+                    }
 
                     // Send webhook notification
-                    await _webhookManager.SendMessageFailedEvent(
-                        message.PhoneNumberId, message.Id, message.From, message.To, message.Body);
+                    _webhookManager.SendMessageFailedEvent(message).FireAndForget(_logger);
 
                     result.Code = "SendMessage:11";
-                    result.Message = "Failed to send message via modem";
+                    result.Message = sendError;
                     return result;
                 }
 
@@ -171,9 +218,11 @@ namespace MTInfrastructure.Managers.Phone
                         .Set(m => m.Status, MessageStatusEnum.Sent)
                         .Set(m => m.SentAt, now));
 
+                message.Status = MessageStatusEnum.Sent;
+                message.SentAt = now;
+
                 // Send webhook notification
-                await _webhookManager.SendMessageSentEvent(
-                    message.PhoneNumberId, message.Id, message.From, message.To, message.Body);
+                _webhookManager.SendMessageSentEvent(message).FireAndForget(_logger);
 
                 // Format response
                 var response = new MessageResponseModel
@@ -199,6 +248,10 @@ namespace MTInfrastructure.Managers.Phone
                 result.Code = "SendMessage:12";
                 result.Message = "Error sending message";
                 return result;
+            }
+            finally
+            {
+                if (usedModemImei != null) _balanceCheckGate.LeaveUse(usedModemImei);
             }
         }
 
@@ -276,13 +329,19 @@ namespace MTInfrastructure.Managers.Phone
                     return;
                 }
 
+                if (!phoneNumberData.CanReceiveSms)
+                {
+                    _logger.LogInformation($"Ignored an incoming message on modem {modemImei}: its phone number is set to not receive messages.");
+                    return;
+                }
+
                 // Create message record
                 var message = new MessageData
                 {
                     PhoneNumberId = phoneNumberData.Id,
                     ModemIMEI = modemImei,
                     From = phoneNumber,
-                    To = $"{phoneNumberData.CountryCode}{phoneNumberData.Number}",
+                    To = PhoneNumberFormatter.ToE164(phoneNumberData.CountryCode, phoneNumberData.Number),
                     Body = messageText,
                     Direction = MessageDirectionEnum.Inbound,
                     Status = MessageStatusEnum.Delivered,
@@ -299,9 +358,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Send webhook notification
-                await _webhookManager.SendMessageReceivedEvent(
-                    phoneNumberData.Id, message.Id, phoneNumber,
-                    $"{phoneNumberData.CountryCode}{phoneNumberData.Number}", messageText);
+                await _webhookManager.SendMessageReceivedEvent(phoneNumberData.IncomingSMSEventWebhookUrl, message);
 
                 _logger.LogInformation($"Processed incoming message from {phoneNumber} to modem {modemImei}");
             }
@@ -317,8 +374,8 @@ namespace MTInfrastructure.Managers.Phone
             {
                 Id = message.Id,
                 PhoneNumberId = message.PhoneNumberId,
-                From = message.From,
-                To = message.To,
+                From = message.Direction == MessageDirectionEnum.Outbound ? PhoneNumberFormatter.NormalizeStored(message.From) : message.From,
+                To = message.Direction == MessageDirectionEnum.Inbound ? PhoneNumberFormatter.NormalizeStored(message.To) : message.To,
                 Body = message.Body,
                 Direction = message.Direction.ToString(),
                 Status = message.Status.ToString(),

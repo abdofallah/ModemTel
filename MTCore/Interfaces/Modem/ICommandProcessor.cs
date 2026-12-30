@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Modem.Events;
+using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Manager;
 
 namespace MTCore.Interfaces.Modem
@@ -11,6 +11,7 @@ namespace MTCore.Interfaces.Modem
         bool IsPortOpen { get; }
 
         event EventHandler<CallEventArgs>? OnIncomingCall;
+        event EventHandler? OnRing;
         event EventHandler<MessageEventArgs>? OnIncomingMessage;
         event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         event EventHandler<UssdEventArgs>? OnUssdResponse;

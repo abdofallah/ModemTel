@@ -2,6 +2,9 @@
 using MTCore.Entities.PhoneNumber;
 using MTCore.Models.Phone.PhoneNumber;
 using MTInfrastructure.Managers.ModemPorts;
+using MTInfrastructure.Helpers;
+using MTInfrastructure.Managers.Live;
+using MTInfrastructure.Repositories.Modem;
 using MTInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
@@ -13,15 +16,24 @@ namespace MTInfrastructure.Managers.Phone
     {
         private readonly PhoneNumberRepository _phoneNumberRepository;
         private readonly ModemPortsManager _modemPortsManager;
+        private readonly ModemRepository _modemRepository;
+        private readonly IPlanStore _planStore;
+        private readonly LiveEventsManager _liveEventsManager;
         private readonly ILogger<PhoneNumberManager> _logger;
 
         public PhoneNumberManager(
             PhoneNumberRepository phoneNumberRepository,
             ModemPortsManager modemPortsManager,
+            ModemRepository modemRepository,
+            IPlanStore planStore,
+            LiveEventsManager liveEventsManager,
             ILogger<PhoneNumberManager> logger)
         {
             _phoneNumberRepository = phoneNumberRepository;
             _modemPortsManager = modemPortsManager;
+            _modemRepository = modemRepository;
+            _planStore = planStore;
+            _liveEventsManager = liveEventsManager;
             _logger = logger;
         }
 
@@ -110,9 +122,12 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
+                model.FriendlyName = model.FriendlyName.Trim();
+                model.PhoneNumber = model.PhoneNumber.Trim();
+                model.CountryCode = model.CountryCode.Trim();
+
                 // Validate Number
-                PhoneNumber number = PhoneNumberUtil.GetInstance().Parse(model.PhoneNumber, model.CountryCode);
-                if (!PhoneNumberUtil.GetInstance().IsValidNumber(number))
+                if (!IsValidNumber(model.CountryCode, model.PhoneNumber))
                 {
                     result.Code = "CreatePhoneNumber:4";
                     result.Message = "Invalid phone number";
@@ -127,14 +142,13 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
-                if (!string.IsNullOrWhiteSpace(model.WebhookUrl))
+                string? callWebhookUrl = NormalizeUrl(model.IncomingCallWebhookUrl) ?? NormalizeUrl(model.WebhookUrl);
+                string? smsWebhookUrl = NormalizeUrl(model.IncomingSMSWebhookUrl) ?? NormalizeUrl(model.WebhookUrl);
+                if ((callWebhookUrl != null && !HttpUrl.IsValid(callWebhookUrl)) || (smsWebhookUrl != null && !HttpUrl.IsValid(smsWebhookUrl)))
                 {
-                    if (!Uri.IsWellFormedUriString(model.WebhookUrl, UriKind.Absolute))
-                    {
-                        result.Code = "CreatePhoneNumber:6";
-                        result.Message = "Invalid webhook URL";
-                        return result;
-                    }
+                    result.Code = "CreatePhoneNumber:6";
+                    result.Message = "Webhooks must be http or https URLs";
+                    return result;
                 }
 
                 // Create new phone number
@@ -145,9 +159,9 @@ namespace MTInfrastructure.Managers.Phone
                     FriendlyName = model.FriendlyName,
                     ModemIMEI = null,
                     UserId = userId,
-                    IsActive = true,
-                    IncomingCallEventWebhookUrl = model.WebhookUrl,
-                    IncomingSMSEventWebhookUrl = model.WebhookUrl,
+                    IsActive = model.IsActive,
+                    IncomingCallEventWebhookUrl = callWebhookUrl,
+                    IncomingSMSEventWebhookUrl = smsWebhookUrl,
                     CanMakeCalls = true,
                     CanSendSms = true,
                     CanReceiveCalls = true,
@@ -159,13 +173,13 @@ namespace MTInfrastructure.Managers.Phone
                 var success = await _phoneNumberRepository.InsertPhoneNumber(phoneNumber);
                 if (!success)
                 {
-                    result.Code = "CreatePhoneNumber:5";
+                    result.Code = "CreatePhoneNumber:7";
                     result.Message = "Failed to create phone number";
                     return result;
                 }
 
                 result.Success = true;
-                result.Data = MapPhoneNumberToResponseModel(phoneNumber);
+                result.Data = PublishUpdated(phoneNumber);
                 return result;
             }
             catch (Exception ex)
@@ -198,31 +212,61 @@ namespace MTInfrastructure.Managers.Phone
                     return result;
                 }
 
-                if (!string.IsNullOrWhiteSpace(model.IncomingCallWebhookUrl))
+                string? callWebhookUrl = NormalizeUrl(model.IncomingCallWebhookUrl);
+                if (callWebhookUrl != null && !HttpUrl.IsValid(callWebhookUrl))
                 {
-                    if (!Uri.IsWellFormedUriString(model.IncomingCallWebhookUrl, UriKind.Absolute))
-                    {
-                        result.Code = "UpdatePhoneNumber:3";
-                        result.Message = "Invalid incoming call webhook URL";
-                        return result;
-                    }
+                    result.Code = "UpdatePhoneNumber:3";
+                    result.Message = "The incoming call webhook must be an http or https URL";
+                    return result;
                 }
 
-                if (!string.IsNullOrWhiteSpace(model.IncomingSMSWebhookUrl))
+                string? smsWebhookUrl = NormalizeUrl(model.IncomingSMSWebhookUrl);
+                if (smsWebhookUrl != null && !HttpUrl.IsValid(smsWebhookUrl))
                 {
-                    if (!Uri.IsWellFormedUriString(model.IncomingSMSWebhookUrl, UriKind.Absolute))
+                    result.Code = "UpdatePhoneNumber:3";
+                    result.Message = "The incoming SMS webhook must be an http or https URL";
+                    return result;
+                }
+
+                string countryCode = string.IsNullOrWhiteSpace(model.CountryCode) ? phoneNumber.CountryCode : model.CountryCode.Trim();
+                string number = string.IsNullOrWhiteSpace(model.PhoneNumber) ? phoneNumber.Number : model.PhoneNumber.Trim();
+                if (countryCode != phoneNumber.CountryCode || number != phoneNumber.Number)
+                {
+                    if (!IsValidNumber(countryCode, number))
                     {
-                        result.Code = "UpdatePhoneNumber:3";
-                        result.Message = "Invalid incoming sms webhook URL";
+                        result.Code = "UpdatePhoneNumber:5";
+                        result.Message = "Invalid phone number";
+                        return result;
+                    }
+
+                    var existingNumber = await _phoneNumberRepository.GetPhoneNumberByNumber(countryCode, number);
+                    if (existingNumber != null && existingNumber.Id != phoneNumber.Id)
+                    {
+                        result.Code = "UpdatePhoneNumber:6";
+                        result.Message = "Another phone number record already has this number";
+                        return result;
+                    }
+
+                    var (_, modemManager) = _modemPortsManager.GetModemByIMEI(phoneNumber.ModemIMEI ?? string.Empty);
+                    if (modemManager != null && (modemManager.IsInCall || modemManager.RingingIncomingCall != null))
+                    {
+                        result.Code = "UpdatePhoneNumber:7";
+                        result.Message = "This number is in a call. Change it after the call ends";
                         return result;
                     }
                 }
 
                 var update = Builders<PhoneNumberData>.Update
-                    .Set(p => p.FriendlyName, model.FriendlyName)
-                    .Set(p => p.IncomingCallEventWebhookUrl, model.IncomingCallWebhookUrl)
-                    .Set(p => p.IncomingSMSEventWebhookUrl, model.IncomingSMSWebhookUrl)
+                    .Set(p => p.FriendlyName, model.FriendlyName.Trim())
+                    .Set(p => p.CountryCode, countryCode)
+                    .Set(p => p.Number, number)
+                    .Set(p => p.IncomingCallEventWebhookUrl, callWebhookUrl)
+                    .Set(p => p.IncomingSMSEventWebhookUrl, smsWebhookUrl)
                     .Set(p => p.IsActive, model.IsActive)
+                    .Set(p => p.CanMakeCalls, model.CanMakeCalls ?? phoneNumber.CanMakeCalls)
+                    .Set(p => p.CanSendSms, model.CanSendSms ?? phoneNumber.CanSendSms)
+                    .Set(p => p.CanReceiveCalls, model.CanReceiveCalls ?? phoneNumber.CanReceiveCalls)
+                    .Set(p => p.CanReceiveSms, model.CanReceiveSms ?? phoneNumber.CanReceiveSms)
                     .Set(p => p.UpdatedAt, DateTime.UtcNow);
 
                 var success = await _phoneNumberRepository.UpdatePhoneNumber(id, update);
@@ -237,7 +281,7 @@ namespace MTInfrastructure.Managers.Phone
                 phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(id);
 
                 result.Success = true;
-                result.Data = MapPhoneNumberToResponseModel(phoneNumber);
+                result.Data = PublishUpdated(phoneNumber);
                 return result;
             }
             catch (Exception ex)
@@ -245,6 +289,54 @@ namespace MTInfrastructure.Managers.Phone
                 _logger.LogError(ex, "Error updating phone number");
                 result.Code = "UpdatePhoneNumber:-1";
                 result.Message = "Error updating phone number";
+                return result;
+            }
+        }
+
+        public async Task<FunctionReturnResult> DeletePhoneNumber(string id)
+        {
+            var result = new FunctionReturnResult();
+
+            try
+            {
+                var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(id);
+                if (phoneNumber == null)
+                {
+                    result.Code = "DeletePhoneNumber:NOT_FOUND";
+                    result.Message = "Phone number not found";
+                    return result;
+                }
+
+                var modem = await _modemRepository.GetModemByNumberId(id);
+                if (modem == null && !string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
+                {
+                    modem = await _modemRepository.GetModemByIMEI(phoneNumber.ModemIMEI);
+                }
+                if (modem != null || !string.IsNullOrWhiteSpace(phoneNumber.ModemIMEI))
+                {
+                    result.Code = "DeletePhoneNumber:MODEM_ASSIGNED";
+                    result.Message = $"This number is assigned to {modem?.FriendlyName ?? "a modem"}. Unassign it there first";
+                    return result;
+                }
+
+                if (!await _phoneNumberRepository.DeleteUnassignedPhoneNumber(id))
+                {
+                    result.Code = "DeletePhoneNumber:FAILED";
+                    result.Message = "Could not delete the phone number";
+                    return result;
+                }
+
+                await _planStore.DeletePlan(id);
+                _liveEventsManager.Publish("number.deleted", new { id });
+
+                result.Success = true;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting phone number");
+                result.Code = "DeletePhoneNumber:FAILED";
+                result.Message = "Could not delete the phone number";
                 return result;
             }
         }
@@ -290,6 +382,34 @@ namespace MTInfrastructure.Managers.Phone
         {
             var update = Builders<PhoneNumberData>.Update.Set(p => p.ModemIMEI, modemIMEI);
             await _phoneNumberRepository.UpdatePhoneNumber(phoneNumberId, update);
+
+            var phoneNumber = await _phoneNumberRepository.GetPhoneNumberById(phoneNumberId);
+            if (phoneNumber != null) PublishUpdated(phoneNumber);
+        }
+
+        public static bool IsValidNumber(string countryCode, string number)
+        {
+            try
+            {
+                var numberUtil = PhoneNumberUtil.GetInstance();
+                return numberUtil.IsValidNumber(numberUtil.Parse(number, countryCode));
+            }
+            catch (NumberParseException)
+            {
+                return false;
+            }
+        }
+
+        private static string? NormalizeUrl(string? url)
+        {
+            return string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+        }
+
+        private PhoneNumberResponseModel PublishUpdated(PhoneNumberData phoneNumber)
+        {
+            var model = MapPhoneNumberToResponseModel(phoneNumber);
+            _liveEventsManager.Publish("number.updated", model);
+            return model;
         }
 
         private PhoneNumberResponseModel MapPhoneNumberToResponseModel(PhoneNumberData phoneNumber)

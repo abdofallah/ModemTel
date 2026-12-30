@@ -1,4 +1,5 @@
 ﻿using MTCore.Entities.PhoneNumber;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace MTInfrastructure.Repositories.Phone
@@ -37,6 +38,7 @@ namespace MTInfrastructure.Repositories.Phone
 
         public async Task<PhoneNumberData> GetPhoneNumberById(string id)
         {
+            if (!ObjectId.TryParse(id, out _)) return null!;
             return await _phoneNumbersCollection.Find(p => p.Id == id).FirstOrDefaultAsync();
         }
 
@@ -73,9 +75,9 @@ namespace MTInfrastructure.Repositories.Phone
             return result.IsAcknowledged && result.ModifiedCount > 0;
         }
 
-        public async Task<bool> DeletePhoneNumber(string id)
+        public async Task<bool> DeleteUnassignedPhoneNumber(string id)
         {
-            var result = await _phoneNumbersCollection.DeleteOneAsync(p => p.Id == id);
+            var result = await _phoneNumbersCollection.DeleteOneAsync(p => p.Id == id && (p.ModemIMEI == null || p.ModemIMEI == ""));
             return result.IsAcknowledged && result.DeletedCount > 0;
         }
 

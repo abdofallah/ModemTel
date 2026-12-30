@@ -15,7 +15,7 @@ namespace SendMessageTest
 
             Console.Write("Enter API Key: ");
             string apiKey = Console.ReadLine(); // Consider more secure input for production
-            if (string.IsNullOrWhiteSpace(apiKey)) apiKey = "REMOVED";
+            if (string.IsNullOrWhiteSpace(apiKey)) apiKey = Environment.GetEnvironmentVariable("MODEMTEL_API_KEY") ?? "";
 
             Console.Write("Enter Phone Number ID (source): ");
             string phoneNumberId = Console.ReadLine();

@@ -1,102 +1,36 @@
-﻿using MTCore.Entities.Helpers;
-using MTCore.Entities.User;
+using MTCore.Entities.Helpers;
 using MTCore.Models.Modem;
+using MTCore.Models.Phone.Plan;
 using MTInfrastructure.Managers.Modem;
-using MTInfrastructure.Managers.User;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.App.User
 {
-    public class AppModemController : Controller
+    public class AppModemController : DashboardControllerBase
     {
-
-        private readonly UserManager _userManager;
         private readonly ModemManager _modemManager;
 
-        public AppModemController(UserManager userManager, ModemManager modemManager)
+        public AppModemController(ModemManager modemManager)
         {
-            _userManager = userManager;
             _modemManager = modemManager;
         }
 
         [HttpPost("/app/modems")]
-        public async Task<FunctionReturnResult<List<ModemModel>?>> GetModems(int page = 0, int pageSize = 10)
+        public async Task<FunctionReturnResult<List<ModemModel>?>> GetModems()
         {
-            var result = new FunctionReturnResult<List<ModemModel>?>();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "GetModems:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "GetModems:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "GetModems:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "GetModems:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
             return await _modemManager.GetModemListAsModel();
+        }
+
+        [HttpGet("/app/modems/{imei}")]
+        public async Task<FunctionReturnResult<ModemModel>> GetModem(string imei)
+        {
+            return await _modemManager.GetModem(imei);
         }
 
         [HttpPost("/app/modems/{imei}/configuration/save")]
         public async Task<FunctionReturnResult> SaveModemConfiguration(string imei, [FromBody] ModemConfigurationSaveModel model)
         {
             var result = new FunctionReturnResult();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "SaveModemConfiguration:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "SaveModemConfiguration:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "SaveModemConfiguration:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "SaveModemConfiguration:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
 
             var modemData = await _modemManager.GetModemDataFromDatabase(imei);
             if (!modemData.Success)
@@ -115,43 +49,16 @@ namespace ModemTelApp.Controllers.App.User
             return await _modemManager.SaveModemConfiguration(modemData.Data, model);
         }
 
-        [HttpPost("/app/modems/{imei}/logs")]
-        public async Task<FunctionReturnResult<List<ModemLogModel>?>> GetModemLogs(string imei, [FromBody] ModemLogsRequestModel request)
+        [HttpPut("/app/modems/{imei}/balance-check")]
+        public async Task<FunctionReturnResult> SaveBalanceCheck(string imei, [FromBody] BalanceCheckSaveModel model)
         {
-            var result = new FunctionReturnResult<List<ModemLogModel>?>();
+            return await _modemManager.SaveBalanceCheck(imei, model.SwitchTo2G);
+        }
 
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "GetModemLogs:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "GetModemLogs:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "GetModemLogs:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "GetModemLogs:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
+        [HttpPost("/app/modems/{imei}/logs")]
+        public async Task<FunctionReturnResult<ModemLogListModel?>> GetModemLogs(string imei, [FromBody] ModemLogsRequestModel request)
+        {
+            var result = new FunctionReturnResult<ModemLogListModel?>();
 
             // Validate request
             if (request.MaxLogs <= 0 || request.MaxLogs > 1000)
@@ -176,39 +83,6 @@ namespace ModemTelApp.Controllers.App.User
         {
             var result = new FunctionReturnResult<List<string>?>();
 
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "SendModemCommand:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "SendModemCommand:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "SendModemCommand:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "SendModemCommand:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
             // Validate request
             if (string.IsNullOrWhiteSpace(request.Command))
             {
@@ -227,85 +101,21 @@ namespace ModemTelApp.Controllers.App.User
             return await _modemManager.SendModemCommand(imei, request);
         }
 
+        [HttpPost("/app/modems/{imei}/command/rejectcall")]
+        public async Task<FunctionReturnResult> RejectModemCall(string imei)
+        {
+            return await _modemManager.RejectModemCall(imei);
+        }
+
         [HttpPost("/app/modems/{imei}/command/endcall")]
         public async Task<FunctionReturnResult> EndModemCall(string imei)
         {
-            var result = new FunctionReturnResult();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "EndModemCall:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "EndModemCall:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "EndModemCall:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "EndModemCall:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
             return await _modemManager.EndModemCall(imei);
         }
 
         [HttpPost("/app/modems/{imei}/command/cancelussd")]
         public async Task<FunctionReturnResult> CancelUssdSession(string imei)
         {
-            var result = new FunctionReturnResult();
-
-            string? sessionId = Request.Cookies["sessionId"];
-            string? authKey = Request.Cookies["authKey"];
-            string? userEmail = Request.Cookies["userEmail"];
-
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
-            {
-                result.Code = "CancelUssdSession:1";
-                result.Message = "Invalid session data";
-                return result;
-            }
-
-            if (!await _userManager.ValidateSession(userEmail, sessionId, authKey))
-            {
-                result.Code = "CancelUssdSession:2";
-                result.Message = "Session validation failed";
-                return result;
-            }
-
-            UserData? user = await _userManager.GetUserByEmail(userEmail);
-            if (user == null)
-            {
-                result.Code = "CancelUssdSession:3";
-                result.Message = "User not found";
-                return result;
-            }
-
-            if (!user.Permissions.IsAdmin)
-            {
-                result.Code = "CancelUssdSession:4";
-                result.Message = "User is not an admin";
-                return result;
-            }
-
             return await _modemManager.CancelUssdSession(imei);
         }
     }

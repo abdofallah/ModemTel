@@ -1,94 +1,48 @@
-﻿<html data-bs-theme="dark">
+﻿@{
+    ViewData["Title"] = "Sign in";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="robots" content="noindex">
-    <title>Login | ModemTel</title>
-    <link href="~/libs/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="~/css/structure.css" rel="stylesheet">
-    <link href="~/css/style.css" rel="stylesheet">
-    <link rel="icon" type="image/x-icon" href="~/img/favicon.ico">
-    <style>
-        body
-        {
-            margin: 0px !important;
-            padding: 0px !important;
-        }
-
-        .login-container {
-            width: 800px;
-            max-width: 100%;
-            padding: 40px 40px;
-            background-color: #2a2a2a;
-            border-radius: 5px;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
-            z-index: 20;
-        }
-
-        .logo {
-            width: 220px;
-            max-width: 100%;
-            margin: auto;
-            text-align: center;
-        }
-
-        a {
-            font-weight: 500;
-        }
-
-        button {
-            box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
-        }
-
-        button span {
-            font-weight: 500;
-        }
-    </style>
+    <partial name="_Head.cshtml" />
+    <link href="~/css/auth.css" rel="stylesheet" asp-append-version="true">
 </head>
 
 <body>
-    <div class="container d-flex flex-column justify-content-center align-items-center vh-100 main-container">
-        <!-- Login Container -->
-        <div class="py-4">
-            <div class="text-center mb-3">
-                <img src="~/img/logo/logo-light.png" alt="Logo" class="logo">
-            </div>
-            <div>
-                <h1 class="text-center mb-0">ModemTel</h1>
-                <h6 class="text-center mb-4" style="font-weight: 400; opacity: 0.7;">Cellular Module Telephony</h6>
-            </div>
-        </div>
-        <div class="login-container">
-            <div class="mb-4 text-center">
-                <h3 class="mb-1" style="letter-spacing: 2px;">Login | <span style="opacity: 0.3;">Enter your details</span></h3>
-            </div>
-            
-            <form id="loginForm">
-                <div class="mb-3">
-                    <label for="email" class="form-label">E-Mail</label>
-                    <input type="email" class="form-control" id="email" placeholder="Enter your email" required>
+    <div class="mt-auth">
+        <partial name="_AuthThemeButton.cshtml" />
+        <main class="mt-auth-main">
+            <img src="~/img/brand/logo-on-dark.svg" alt="ModemTel" class="mt-auth-logo mt-on-dark" asp-append-version="true">
+            <img src="~/img/brand/logo-on-light.svg" alt="ModemTel" class="mt-auth-logo mt-on-light" asp-append-version="true">
+            <h1 class="mt-auth-title">Sign in to ModemTel</h1>
+            <p class="mt-auth-text">Calls and messages through your own SIM cards.</p>
+
+            <form class="mt-auth-form" id="loginForm" novalidate>
+                <div id="loginMessage" role="alert" hidden></div>
+                <div>
+                    <label for="loginEmailInput" class="form-label">Email</label>
+                    <input type="email" class="form-control" id="loginEmailInput" autocomplete="username" autofocus aria-describedby="loginEmailInputError">
+                    <div class="invalid-feedback" id="loginEmailInputError"></div>
                 </div>
-                <div class="mb-4">
-                    <label for="password" class="form-label">Password</label>
-                    <input type="password" class="form-control" placeholder="Enter your password" id="password" required>
+                <div>
+                    <label for="loginPasswordInput" class="form-label">Password</label>
+                    <div class="mt-password">
+                        <input type="password" class="form-control" id="loginPasswordInput" autocomplete="current-password" aria-describedby="loginPasswordInputError">
+                        <button type="button" class="mt-icon-button" data-toggle-password="loginPasswordInput" aria-label="Show password" aria-pressed="false"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#show"></use></svg></button>
+                    </div>
+                    <div class="invalid-feedback" id="loginPasswordInputError"></div>
                 </div>
-                <button type="submit" class="btn btn-primary w-100">
-                    <span>Login</span>
-                </button>
+                <button type="submit" class="btn btn-primary" id="loginButton">Sign in</button>
             </form>
-        </div>
+        </main>
     </div>
 
-    <!-- Libs -->
     <script src="~/js/jquery-3.7.1.min.js"></script>
-    <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
-
-    <!-- Custom Libs -->
-    <script src="~/js/alert_manager.js"></script>
-
-    <!-- Scripts -->
-    <script src="~/scripts/app/authentication/script.js"></script>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard_core.js" asp-append-version="true"></script>
+    <script src="~/js/password_toggle.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/authentication/script.js" asp-append-version="true"></script>
 </body>
 
 </html>

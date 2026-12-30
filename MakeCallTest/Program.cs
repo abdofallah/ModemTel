@@ -18,7 +18,7 @@ namespace MakeCallTest
         // --- Configuration ---
         private static string TELEPHONY_SERVER_BASE_URL = "http://localhost:4220"; // Change to your server's URL
         private static string API_ENDPOINT = "/api/v1/calls"; // Change if your endpoint is different
-        private static string API_KEY = "REMOVED"; // Change to your actual API key
+        private static string API_KEY = Environment.GetEnvironmentVariable("MODEMTEL_API_KEY") ?? ""; // Change to your actual API key
 
         private static string CLIENT_WEBSOCKET_LISTEN_HOST = "localhost"; // Or your machine's IP if server is remote
         private static int CLIENT_WEBSOCKET_LISTEN_PORT = 8088; // Port for our WebSocket server

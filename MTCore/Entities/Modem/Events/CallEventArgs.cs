@@ -2,6 +2,8 @@
 {
     public class CallEventArgs : EventArgs
     {
+        public const string HiddenNumber = "anonymous";
+
         public string PhoneNumber { get; }
         public ModemCallStateEnum CallState { get; }
         public DateTime Timestamp { get; }

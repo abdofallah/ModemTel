@@ -1,4 +1,4 @@
-﻿namespace MTCore.Entities.Modem.Manager
+namespace MTCore.Entities.Modem.Manager
 {
     public class ModemSettings
     {
@@ -18,6 +18,12 @@
 
         // Monitoring & Behavior
         public int MonitoringIntervalMs { get; set; } = 3000; // Interval for status checks (SIM, Signal, etc.)
+        public int UssdNetworkTimeoutMs { get; set; } = 60000;
+        public int UssdUserTimeoutMs { get; set; } = 180000;
+        public uint AnswerTimeoutMs { get; set; } = 10000;
+        public int RingWaitMs { get; set; } = 3000;
+        public uint DialTimeoutMs { get; set; } = 5000;
+        public uint SmsConfirmationTimeoutMs { get; set; } = 60000;
         public int CommandRetryCount { get; set; } = 2;       // Default retry count for failed commands (optional usage)
         public int IncomingCallTimeoutSec { get; set; } = 60; // Seconds before considering an unanswered incoming call missed
         public int OutgoingCallTimeoutSec { get; set; } = 90; // Seconds before considering an unanswered outgoing call failed

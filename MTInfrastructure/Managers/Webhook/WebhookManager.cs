@@ -1,9 +1,12 @@
-﻿using MTCore.Entities.Webhook;
+using MTCore.Entities.Webhook;
 using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Text.Json;
 using MTCore.Entities.Helpers;
+using MTInfrastructure.Helpers;
+using MTInfrastructure.Plans;
 using MTCore.Entities.Phone.Call;
+using MTCore.Entities.Phone.Message;
 
 namespace MTInfrastructure.Managers.Webhook
 {
@@ -30,21 +33,27 @@ namespace MTInfrastructure.Managers.Webhook
          * 
         **/
 
-        public async Task<FunctionReturnResult<string?>> SendSimpleCallIncomingEvent(CallSessionData callSession)
+        public Task<FunctionReturnResult<string?>> SendSimpleCallIncomingEvent(CallSessionData callSession)
+        {
+            return RequestCallInstructions(callSession, callSession.StatusCallbackUrl, "incoming");
+        }
+
+        public async Task<FunctionReturnResult<string?>> RequestCallInstructions(CallSessionData callSession, string? url, string callStatus)
         {
             var result = new FunctionReturnResult<string?>();
 
             var webhooksatus = new WebhookStatusPayload()
             {
                 CallId = callSession.Id,
-                CallStatus = "incoming",
+                CallStatus = callStatus,
+                AudioSampleRate = callSession.AudioSampleRate,
                 From = callSession.From,
                 To = callSession.To,
                 Direction = "inbound",
                 Timestamp = DateTime.UtcNow
             };
 
-            var responseResult = await SendWebhookEvent(callSession.StatusCallbackUrl, webhooksatus);
+            var responseResult = await SendWebhookEvent(url, webhooksatus);
             if (!responseResult.Success)
             {
                 result.Code = "SendSimpleCallIncomingEvent:" + responseResult.Code;
@@ -63,6 +72,7 @@ namespace MTInfrastructure.Managers.Webhook
             {
                 CallId = callSession.Id,
                 CallStatus = "in-progress",
+                AudioSampleRate = callSession.AudioSampleRate,
                 From = callSession.From,
                 To = callSession.To,
                 Direction = callSession.Direction == CallDirectionEnum.Inbound ? "inbound" : "outbound",
@@ -82,7 +92,27 @@ namespace MTInfrastructure.Managers.Webhook
                 To = callSession.To,
                 Direction = callSession.Direction == CallDirectionEnum.Inbound ? "inbound" : "outbound",
                 Timestamp = DateTime.UtcNow,
-                Duration = callSession.DurationSeconds.Value
+                Duration = callSession.DurationSeconds,
+                ErrorCode = callSession.PlanCode,
+                ErrorInfo = callSession.PlanCode == null ? null : PlanView.GetRefusal(callSession.PlanCode)
+            };
+
+            await SendWebhookEvent(callSession.StatusCallbackUrl, webhooksatus);
+        }
+
+        public async Task SendCallFailedEvent(CallSessionData callSession, string code, string reason)
+        {
+            var webhooksatus = new WebhookStatusPayload()
+            {
+                CallId = callSession.Id,
+                CallStatus = "failed",
+                From = callSession.From,
+                To = callSession.To,
+                Direction = callSession.Direction == CallDirectionEnum.Inbound ? "inbound" : "outbound",
+                Timestamp = DateTime.UtcNow,
+                Duration = callSession.DurationSeconds,
+                ErrorCode = code,
+                ErrorInfo = reason
             };
 
             await SendWebhookEvent(callSession.StatusCallbackUrl, webhooksatus);
@@ -118,9 +148,16 @@ namespace MTInfrastructure.Managers.Webhook
             await SendWebhookEvent(callSession.StatusCallbackUrl, webhooksatus);
         }
 
-        private async Task<FunctionReturnResult<string?>> SendWebhookEvent(string webhookUrl, WebhookStatusPayload payload)
+        private async Task<FunctionReturnResult<string?>> SendWebhookEvent<TPayload>(string? webhookUrl, TPayload payload)
         {
             var result = new FunctionReturnResult<string?>();
+
+            if (!HttpUrl.IsValid(webhookUrl))
+            {
+                result.Code = "SendWebhookEvent:INVALID_URL";
+                result.Message = "The webhook URL must be an absolute http or https URL";
+                return result;
+            }
 
             try
             {
@@ -164,19 +201,65 @@ namespace MTInfrastructure.Managers.Webhook
          * 
         **/
 
-        public async Task SendMessageReceivedEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        public Task SendMessageReceivedEvent(string? webhookUrl, MessageData message)
         {
-            // TODO
+            return SendMessageEvent(webhookUrl, message, "received");
         }
 
-        public async Task SendMessageSentEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        public Task SendMessageSentEvent(MessageData message)
         {
-            // TODO
+            return SendMessageEvent(message.StatusCallbackUrl, message, "sent");
         }
 
-        public async Task SendMessageFailedEvent(string phoneNumberId, string messageId, string from, string to, string body)
+        public Task SendMessageFailedEvent(MessageData message)
         {
-            // TODO
+            return SendMessageEvent(message.StatusCallbackUrl, message, "failed");
+        }
+
+        public Task SendMessageNotConfirmedEvent(MessageData message)
+        {
+            return SendMessageEvent(message.StatusCallbackUrl, message, "not-confirmed");
+        }
+
+        private async Task SendMessageEvent(string? webhookUrl, MessageData message, string messageStatus)
+        {
+            if (string.IsNullOrWhiteSpace(webhookUrl)) return;
+
+            var payload = new MessageWebhookPayload()
+            {
+                MessageId = message.Id,
+                PhoneNumberId = message.PhoneNumberId,
+                From = message.From,
+                To = message.To,
+                Body = message.Body,
+                MessageStatus = messageStatus,
+                Direction = message.Direction == MessageDirectionEnum.Inbound ? "inbound" : "outbound",
+                ErrorInfo = string.IsNullOrEmpty(message.ErrorMessage) ? null : message.ErrorMessage
+            };
+
+            var result = await SendWebhookEvent(webhookUrl, payload);
+            if (!result.Success)
+            {
+                _logger.LogWarning($"Message {message.Id}: {messageStatus} webhook failed ({result.Code}).");
+            }
+        }
+
+        /**
+         * 
+         *
+         * PLANS
+         * 
+         * 
+        **/
+
+        public async Task<bool> SendPlanEvent(string webhookUrl, PlanWebhookPayload payload)
+        {
+            var result = await SendWebhookEvent(webhookUrl, payload);
+            if (!result.Success)
+            {
+                _logger.LogWarning($"Phone number {payload.PhoneNumberId}: plan webhook failed ({result.Code}).");
+            }
+            return result.Success;
         }
 
         

@@ -1,112 +1,80 @@
-// Global
-const AlertManager = new BootstrapAlertManager();
+/** Global Variables & State **/
 
-// Variables
-const loginContainer = $('.login-container');
-const loginForm = loginContainer.find("#loginForm");
+let IsSigningIn = false;
 
-const formEmail = loginForm.find("#email");
-const formPassword = loginForm.find("#password");
-const submitButton = loginForm.find("button[type='submit']");
+/** Constants **/
 
-// Functions
-function setCookie(name, value, hours) {
-    var expires = '';
-    if (hours) {
-        var date = new Date();
-        date.setTime(date.getTime() + (hours * 60 * 60 * 1000));
-        expires = '; expires=' + date.toUTCString();
-    }
-    document.cookie = name + '=' + (value || '') + expires + '; path=/';
+const SessionDurationHours = 24;
+
+/** Element Selectors **/
+
+const loginForm = $("#loginForm");
+const loginMessage = loginForm.find("#loginMessage");
+const loginEmailInput = loginForm.find("#loginEmailInput");
+const loginPasswordInput = loginForm.find("#loginPasswordInput");
+const loginButton = loginForm.find("#loginButton");
+
+/** API Functions **/
+
+function SignInToAPI(email, password) {
+	return sendDashboardRequest("POST", "/auth/login", { email: email, password: password });
 }
 
-// Init
+/** Functions **/
+
+function setSessionCookie(name, value) {
+	const expires = new Date(Date.now() + SessionDurationHours * 3600000).toUTCString();
+	const secure = window.location.protocol === "https:" ? "; Secure" : "";
+	document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax${secure}`;
+}
+
+function showLoginMessage(message) {
+	loginMessage.prop("hidden", message === null).html(message === null ? "" : noticeHtml("danger", "warning", escapeHtml(message)));
+}
+
+function validateLoginForm() {
+	const checks = [
+		setFieldError(loginEmailInput, isEmailAddress(loginEmailInput.val().trim()) ? null : "Enter your email address."),
+		setFieldError(loginPasswordInput, loginPasswordInput.val() === "" ? "Enter your password." : null),
+	];
+	return checks.every((isValid) => isValid);
+}
+
+async function signIn() {
+	if (IsSigningIn) return;
+	showLoginMessage(null);
+	if (!validateLoginForm()) {
+		loginForm.find(".is-invalid").first().trigger("focus");
+		return;
+	}
+
+	const email = loginEmailInput.val().trim();
+	IsSigningIn = true;
+	setButtonBusy(loginButton, true);
+	try {
+		const session = await SignInToAPI(email, loginPasswordInput.val());
+		setSessionCookie("sessionId", session.id);
+		setSessionCookie("authKey", session.token);
+		setSessionCookie("userEmail", email);
+		window.location.href = "/app";
+	} catch (error) {
+		showLoginMessage(error.message);
+		IsSigningIn = false;
+		setButtonBusy(loginButton, false);
+	}
+}
+
+function bindLoginForm() {
+	loginForm.on("submit", (event) => {
+		event.preventDefault();
+		signIn();
+	});
+	loginForm.on("input", (event) => setFieldError($(event.target), null));
+}
+
+/** Init **/
+
 $(document).ready(() => {
-    loginForm.on("submit", (event) => {
-        event.preventDefault();
-
-        var email = formEmail.val();
-        var password = formPassword.val();
-
-        // validate email
-        var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-            AlertManager.createAlert({
-                type: "danger",
-                message: "Invalid email address.",
-                timeout: 6000,
-            });
-            formEmail.addClass('is-invalid');
-            return false;
-        }
-
-        if (password.trim() === "") {
-            AlertManager.createAlert({
-                type: "danger",
-                message: "Password is required.",
-                timeout: 6000,
-            });
-            formPassword.addClass('is-invalid');
-            return false;
-        }
-
-        const loginData = {
-            email: email,
-            password: password
-        };
-
-        submitButton.prop('disabled', true);
-
-        $.ajax({
-            url: '/auth/login',
-            method: 'POST',
-            data: JSON.stringify(loginData),
-            contentType: 'application/json',
-            success: (response) => {
-                if (response.success === false) {
-                    AlertManager.createAlert({
-                        type: "danger",
-                        message: "Login failed. Please check your credentials.",
-                        timeout: 3000,
-                    });
-                    console.error('Login failed: ', response);
-
-                    submitButton.prop('disabled', false);
-                    return;
-                }
-
-                // set cookies
-                setCookie('sessionId', response.data.id, 24);
-                setCookie('authKey', response.data.token, 24);
-                setCookie('userEmail', email, 24);
-
-                AlertManager.createAlert({
-                    type: "success",
-                    message: "Login successful. Redirecting to app dashboard.",
-                    timeout: 1500,
-                });
-
-                setTimeout(() => {
-                    window.location.href = '/app';
-                }, 300);
-            },
-            error: (xhr, status, error) => {
-                AlertManager.createAlert({
-                    type: "danger",
-                    message: "Login failed. Please try again later.",
-                    timeout: 3000,
-                });
-                console.error('Login error: ', error);
-                submitButton.prop('disabled', false);
-            }
-        });
-    });
-
-    formEmail.on('input', () => {
-        formEmail.removeClass('is-invalid');
-    });
-
-    formPassword.on('input', () => {
-        formPassword.removeClass('is-invalid');
-    });
+	bindLoginForm();
+	bindPasswordToggles();
 });

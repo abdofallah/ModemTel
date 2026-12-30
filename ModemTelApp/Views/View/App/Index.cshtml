@@ -1,667 +1,168 @@
-<html data-bs-theme="dark">
+@{
+    ViewData["Title"] = "Dashboard";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="robots" content="noindex">
-    <title>Dashboard | ModemTel</title>
-    <link href="~/libs/bootstrap-5.3.3-dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="~/libs/fontawesome-pro-6.5.1-web-dist/css/fontawesome.min.css" rel="stylesheet">
-    <link href="~/libs/fontawesome-pro-6.5.1-web-dist/css/regular.min.css" rel="stylesheet">
-
-    <link href="~/css/structure.css" rel="stylesheet">
-    <link href="~/css/style.css" rel="stylesheet">
-
-    <link rel="icon" type="image/x-icon" href="~/img/favicon.ico">
-</head>
-
-<body id="body-pd" class="body-pd">
-    <div id="page-loader">
-        <div class="spinner-border" role="status">
-            <span class="visually-hidden">Loading...</span>
-        </div>
-    </div>
-
-    <header class="header header-body-pd" id="header">
-        <div class="header_toggle"> <i class='fa-regular fa-bars fa-bars' id="header-toggle"></i> </div>
-    </header>
-
-    <!-- Sidebar -->
-    <div class="l-navbar show" id="nav-bar">
-        <nav class="nav">
-            <div class="upper-navigation">
-                <a href="/" class="nav_logo">
-                    <img class="nav_logo-icon" src="~/img/logo/logo-light.png">
-                </a>
-                <div class="nav_list">
-                    <a class="nav_link active" for="modems-tab">
-                        <i class='fa-regular fa-router nav_icon'></i>
-                        <span class="nav_name">Modems</span>
-                    </a>
-                    <a class="nav_link" for="phone-numbers-tab">
-                        <i class="fa-regular fa-hashtag nav_icon"></i>
-                        <span class="nav_name">Phone Numbers</span>
-                    </a>
-                    <a class="nav_link" for="settings-tab">
-                        <i class='fa-regular fa-gear nav_icon'></i>
-                        <span class="nav_name">Settings</span>
-                    </a>
-                </div>
-            </div>
-            <div class="bottom-navigation">
-                <a href="/logout" class="nav_link mt-0">
-                    <i class='fa-regular fa-right-from-bracket nav_icon'></i>
-                    <span class="nav_name">Log out</span>
-                </a>
-            </div>
-        </nav>
-    </div>
-
-    <!-- Main Container -->
-    <div class="w-100 main-container-wrapper" id="tabs-list">
-
-        <!-- Modems Container -->
-        <div class="main-container fade w-100 show" id="modems-tab">
-            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-router'></i> <span>Modems</span></h3>
-
-            <div class="inner-header-container mb-3 d-none fade">
-
-                <div class="d-flex flex-row align-items-center justify-content-between mb-3">
-                    <nav aria-label="breadcrumb">
-                        <ol class="breadcrumb mb-0">
-                            <li class="breadcrumb-item">
-                                <a href="#" id="switchBackToModemsListButton">Modems</a>
-                            </li>
-                            <li class="breadcrumb-item active" aria-current="page"><span id="currentModemIdetifierName">Modem</span></li>
-                        </ol>
-                    </nav>
-                    <button class="btn btn-primary btn-sm btn-ic-span-align" id="saveModemManagerTabButton" disabled>
-                        <i class="fa-regular fa-floppy-disk"></i>
-                        <span>Save</span>
-                        <div class="spinner-border save-button-spinner d-none" role="status">
-                            <span class="visually-hidden">Loading...</span>
-                        </div>
-                    </button>
-                </div>
-
-                <ul class="nav nav-pill" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link me-2 active" id="modems-manager-details-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-details" type="button" role="tab" aria-controls="modems-manager-details" aria-selected="true">Details</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link me-2" id="modems-manager-configuration-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-configuration" type="button" role="tab" aria-controls="modems-manager-configuration" aria-selected="false">Configuration</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link me-2" id="modems-manager-console-tab" data-bs-toggle="tab" data-bs-target="#modems-manager-console" type="button" role="tab" aria-controls="modems-manager-console" aria-selected="false">Console</button>
-                    </li>
-                </ul>
-
-            </div>
-
-            <div class="inner-container">
-                <!-- Modems List Tab -->
-                <div class="fade show w-100" id="modemsListTab">
-                    <div class="d-flex flex-row justify-content-between align-items-center mb-4">
-                        <div class="input-group w-100">
-                            <input type="text" class="form-control" placeholder="Modem Name" aria-label="Modem Name" aria-describedby="searchModemButton" id="searchModemInput">
-                            <button class="input-group-button btn btn-primary" id="searchModemButton">
-                                <i class='fa-regular fa-magnifying-glass'></i>
-                            </button>
-                        </div>
-                        <button class="btn btn-primary ms-2 disabled" style="width: 200px" id="modemListLastUpdatedButton">Refreshed: -</button>
-                    </div>
-                    <table class="table mb-0">
-                        <thead>
-                            <tr>
-                                <th style="width: 150px"></th>
-                                <th>IMEI</th>
-                                <th>Friendly Name</th>
-                                <th>Assigned Number</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="modemsTableList">
-                            <tr><td colspan="5">No Modems Found</td></tr>
-                            <!-- Dynamically Generated -->
-                        </tbody>
-                    </table>
-                </div>
-                <!-- Modems Manager Tab -->
-                <div class="fade w-100 d-none" id="modemsManagerTab">
-                    <div class="tab-content w-100" id="modemsManagerTab-inner-tabContent">
-                        <!-- Details Tab -->
-                        <div class="tab-pane fade show active w-100" id="modems-manager-details" role="tabpanel" aria-labelledby="modems-manager-details-tab" tabindex="0">
-                            <div class="mb-3">
-                                <label for="modemPortInput" class="form-label">Port</label>
-                                <input type="text" class="form-control" id="modemPortInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemIMEIInput" class="form-label">IMEI</label>
-                                <input type="text" class="form-control" id="modemIMEIInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemStateInput" class="form-label">Modem State</label>
-                                <input type="text" class="form-control" id="modemStateInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemSimStateInput" class="form-label">Sim State</label>
-                                <input type="text" class="form-control" id="modemSimStateInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemNetworkProviderInput" class="form-label">Network Provider</label>
-                                <input type="text" class="form-control" id="modemNetworkProviderInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemSignalStrengthInput" class="form-label">Signal Strength</label>
-                                <input type="text" class="form-control" id="modemSignalStrengthInput" disabled>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemInCallInput" class="form-label">Is in call?</label>
-                                <input type="text" class="form-control" id="modemInCallInput" disabled>
-                            </div>
-                        </div>
-                        <!-- Configuration Tab -->
-                        <div class="tab-pane fade w-100" id="modems-manager-configuration" role="tabpanel" aria-labelledby="modems-manager-configuration-tab" tabindex="0">
-                            <div class="mb-3">
-                                <label for="modemFriendlyNameInput" class="form-label">Friendly Name</label>
-                                <input type="text" class="form-control" id="modemFriendlyNameInput">
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemAssignedNumberSelect" class="form-label">Assigned Number</label>
-                                <select class="form-select w-100" id="modemAssignedNumberSelect">
-                                    <!-- Dynamically filled -->
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="modemIsEnabledCheckInput" class="form-label">Is Enabled?</label>
-                                <input type="checkbox" class="form-check-input" id="modemIsEnabledCheckInput">
-                            </div>
-                        </div>
-                        <!-- Console Tab -->
-                        <div class="tab-pane fade w-100" id="modems-manager-console" role="tabpanel" aria-labelledby="modems-manager-console-tab" tabindex="0">
-                            <div class="console-settings mb-3">
-                                <div class="row g-3">
-                                    <div class="col-md-3">
-                                        <label for="consoleMaxLogsInput" class="form-label">Max Logs</label>
-                                        <input type="number" class="form-control" id="consoleMaxLogsInput" value="100" min="1" max="1000">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label for="consoleInitialFromInput" class="form-label">Initial From</label>
-                                        <select class="form-select" id="consoleInitialFromSelect">
-                                            <option value="1">Last 1 hour</option>
-                                            <option value="3">Last 3 hours</option>
-                                            <option value="6">Last 6 hours</option>
-                                            <option value="12">Last 12 hours</option>
-                                            <option value="24">Last 24 hours</option>
-                                            <option value="custom">Custom Range</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-8 custom-date-range d-none">
-                                        <div class="row g-2">
-                                            <div class="col-md-6">
-                                                <label for="consoleCustomFromInput" class="form-label">From</label>
-                                                <input type="datetime-local" class="form-control" id="consoleCustomFromInput">
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label for="consoleCustomToInput" class="form-label">To</label>
-                                                <input type="datetime-local" class="form-control" id="consoleCustomToInput">
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="form-check mt-4">
-                                            <input class="form-check-input" type="checkbox" id="consoleAutoRefreshCheck" checked>
-                                            <label class="form-check-label" for="consoleAutoRefreshCheck">
-                                                Auto Refresh
-                                            </label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="d-block">&nbsp;</label>
-                                        <button class="btn btn-primary w-100" id="consoleRefreshButton">
-                                            <i class="fa-regular fa-rotate"></i>
-                                            <span>Refresh</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="console-container">
-                                <div class="console-output" id="modemConsoleOutput">
-                                    <!-- Logs will be displayed here -->
-                                </div>
-                                <div class="console-controls p-2 border-top">
-                                    <div class="d-flex gap-2">
-                                        <button class="btn btn-danger btn-sm" id="modemEndCallButton" disabled>
-                                            <i class="fa-regular fa-phone-hangup"></i>
-                                            <span>End Call</span>
-                                        </button>
-                                        <button class="btn btn-warning btn-sm" id="modemCancelUssdButton" disabled>
-                                            <i class="fa-regular fa-xmark"></i>
-                                            <span>Cancel USSD</span>
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="console-input-group">
-                                    <div class="input-group">
-                                        <select class="form-select" id="commandTypeSelect" style="max-width: 150px;">
-                                            <option value="at">AT Command</option>
-                                            <option value="ussd">USSD Code</option>
-                                        </select>
-                                        <input type="text" class="form-control" id="commandInput" placeholder="Enter command...">
-                                        <button class="btn btn-primary" id="sendCommandButton">
-                                            <i class="fa-regular fa-paper-plane"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Phone Numbers Container -->
-        <div class="main-container fade w-100 d-none" id="phone-numbers-tab">
-            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-hashtag nav_icon'></i> <span>Phone Numbers</span></h3>
-            <div class="inner-container">
-                <div class="d-flex flex-row justify-content-between align-items-center mb-4">
-                    <div class="input-group w-100">
-                        <input type="text" class="form-control" placeholder="Phone Number" aria-label="Phone Number" aria-describedby="searchPhoneNumberButton" id="searchPhoneNumberButton">
-                        <button class="input-group-button btn btn-primary" id="searchPhoneNumberButton">
-                            <i class='fa-regular fa-magnifying-glass'></i>
-                        </button>
-                    </div>
-                    <button class="btn btn-primary ms-2" id="createPhoneNumberButton" style="min-width: 200px">
-                        <i class="fa-regular fa-plus"></i>
-                        <span>Add Number</span>
-                    </button>
-                </div>
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Number</th>
-                                <th>Friendly Name</th>
-                                <th>Status</th>
-                                <th>Modem</th>
-                                <th>Incoming Call Webhook URL</th>
-                                <th>Incoming SMS Webhook URL</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="phoneNumbersTableBody">
-                            <!-- Phone numbers will be populated here -->
-                            <tr>
-                                <td colspan="6" class="text-center">No phone numbers found</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- Settings Container -->
-        <div class="main-container fade w-100 d-none" id="settings-tab">
-            <h3 class="fw-bold tab-title mb-3"><i class='fa-regular fa-gear nav_icon'></i> <span>Settings</span></h3>
-
-            <div class="inner-header-container mb-3">
-                <ul class="nav" id="conversations-tab" role="tablist">
-                    <li class="nav-item me-2" role="presentation">
-                        <button class="nav-link active" id="settings-api-tab" data-bs-toggle="pill" data-bs-target="#settings-api" type="button" role="tab" aria-controls="settings-api" aria-selected="true">API</button>
-                    </li>
-                    <li class="nav-item me-2" role="presentation">
-                        <button class="nav-link disabled" id="settings-users-tab" data-bs-toggle="pill" data-bs-target="#settings-users" type="button" role="tab" aria-controls="settings-users" aria-selected="true">Users</button>
-                    </li>
-                </ul>
-            </div>
-
-            <div class="inner-container">
-                <div class="tab-content w-100" id="settings-tabContent">
-                    <!-- API Tab -->
-                    <div class="tab-pane fade show active w-100" id="settings-api" role="tabpanel" aria-labelledby="settings-api-tab" tabindex="0">
-                        <div class="d-flex flex-row justify-content-between align-items-center mb-4">
-                            <div class="input-group w-100">
-                                <input type="text" class="form-control" placeholder="API Key Name" aria-label="API Key Name" aria-describedby="searchAPIKeyButton" id="searchAPIKeyInput">
-                                <button class="input-group-button btn btn-primary" id="searchAPIKeyButton">
-                                    <i class='fa-regular fa-magnifying-glass'></i>
-                                </button>
-                            </div>
-                            <button class="btn btn-primary ms-2" id="createApiKeyButton" style="min-width: 200px">
-                                <i class="fa-regular fa-key"></i>
-                                <span>Create API Key</span>
-                            </button>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Key</th>
-                                        <th>Permissions</th>
-                                        <th>Created</th>
-                                        <th>Last Used</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="apiKeysTableBody">
-                                    <!-- API keys will be populated here -->
-                                    <tr>
-                                        <td colspan="6" class="text-center">No API keys found</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <!-- Users Tab -->
-                    <div class="tab-pane fade show w-100" id="settings-users" role="tabpanel" aria-labelledby="settings-users-tab" tabindex="0">
-                        // users
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- API Key Creation Modal -->
-        <div class="modal fade" id="createApiKeyModal" tabindex="-1" aria-labelledby="createApiKeyModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="createApiKeyModalLabel">Create API Key</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <form id="createApiKeyForm">
-                            <div class="mb-3">
-                                <label for="apiKeyName" class="form-label">Name</label>
-                                <input type="text" class="form-control" id="apiKeyName" required>
-                                <div class="form-text">Give this API key a descriptive name to help you identify it later.</div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Permissions</label>
-                                <div class="form-check mb-2">
-                                    <input class="form-check-input" type="checkbox" id="canManagePhoneNumbersCheck">
-                                    <label class="form-check-label" for="canManagePhoneNumbersCheck">
-                                        Manage Phone Numbers
-                                    </label>
-                                </div>
-                                <div class="form-check mb-2">
-                                    <input class="form-check-input" type="checkbox" id="canMakeCallsCheck" checked>
-                                    <label class="form-check-label" for="canMakeCallsCheck">
-                                        Make Calls
-                                    </label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="canSendSmsCheck" checked>
-                                    <label class="form-check-label" for="canSendSmsCheck">
-                                        Send SMS
-                                    </label>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn btn-primary" id="saveApiKeyButton">
-                            <span>Create</span>
-                            <div class="spinner-border spinner-border-sm d-none" role="status">
-                                <span class="visually-hidden">Loading...</span>
-                            </div>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- API Key Created Modal -->
-        <div class="modal fade" id="apiKeyCreatedModal" tabindex="-1" aria-labelledby="apiKeyCreatedModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="apiKeyCreatedModalLabel">API Key Created</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="alert alert-warning mb-3">
-                            <i class="fa-regular fa-triangle-exclamation"></i>
-                            <strong>Important:</strong> This is the only time your API key will be shown in full. Make sure to copy it now.
-                        </div>
-                        <div class="mb-3">
-                            <label for="newApiKeyValue" class="form-label">API Key</label>
-                            <div class="input-group">
-                                <input type="text" class="form-control" id="newApiKeyValue" readonly>
-                                <button class="btn btn-outline-secondary" type="button" id="copyApiKeyButton">
-                                    <i class="fa-regular fa-copy"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Phone Number Creation Modal -->
-        <div class="modal fade" id="phoneNumberModal" tabindex="-1" aria-labelledby="phoneNumberModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="phoneNumberModalLabel">Add Phone Number</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <form id="phoneNumberForm">
-                            <input type="hidden" id="phoneNumberId">
-                            <div class="mb-3">
-                                <label for="phoneNumberFriendlyName" class="form-label">Friendly Name</label>
-                                <input type="text" class="form-control" id="phoneNumberFriendlyName" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="phoneNumberContryCodeSelect" class="form-label">Country Code</label>
-                                <select class="form-select" id="phoneNumberContryCodeSelect" required>
-                                    <option value="" disabled selected>Select country</option>
-                                    <!-- country data will be populated here -->
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="phoneNumberNumberInput" class="form-label">Phone Number</label>
-                                <input type="tel" class="form-control" id="phoneNumberNumberInput" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="phoneNumberIncomingCallWebhookUrl" class="form-label">Incoming Call Webhook URL</label>
-                                <input type="url" class="form-control" id="phoneNumberIncomingCallWebhookUrl">
-                                <div class="form-text">URL where incoming call status event will be sent.</div>
-                            </div>
-                            <div class="mb-3">
-                                <label for="phoneNumberIncomingSMSWebhookUrl" class="form-label">Incoming SMS Webhook URL</label>
-                                <input type="url" class="form-control" id="phoneNumberIncomingSMSWebhookUrl">
-                                <div class="form-text">URL where incoming sms status event will be sent.</div>
-                            </div>
-                            <div class="mb-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="phoneNumberActiveCheck" checked>
-                                    <label class="form-check-label" for="phoneNumberActiveCheck">Active</label>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn btn-primary" id="savePhoneNumberButton">
-                            <span>Save</span>
-                            <div class="spinner-border spinner-border-sm d-none" role="status">
-                                <span class="visually-hidden">Loading...</span>
-                            </div>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- Libs -->
-    <script src="~/js/jquery-3.7.1.min.js"></script>
-    <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.js"></script>
-    <script src="~/js/moment-with-locales.js"></script>
-    <script src="~/js/moment-timezone-with-data.js"></script>
-
-    <!-- Custom Scripts -->
-    <script src="~/js/countries_list.js"></script>
-    <script src="~/js/alert_manager.js"></script>
-    <script src="~/js/confirm_dialog.js"></script>
-    <script src="~/js/script.js"></script>
-
-    <!-- Global -->
+    <partial name="_Head.cshtml" />
     <script>
-        // Storage
-        var ModemsList = null;
-        var PhoneNumbersList = null;
-        var ApiKeysList = null;
-
-        // Libs
-        var AlertManager = new BootstrapAlertManager();
-
-        // API Related Calls
-        function FetchModemsFromAPI(successCallback, errorCallback) {
-            $.ajax({
-                url: '/app/modems',
-                type: 'POST',
-                dataType: "json",
-                success: (response) => {
-                    if (!response.success) {
-                        errorCallback(response);
-                        return;
-                    }
-
-                    successCallback(response.data);
-                },
-                error: (error) => {
-                    errorCallback(error);
-                }
-            });
-        }
-
-        function FetchPhoneNumbersFromAPI(successCallback, errorCallback) {
-            $.ajax({
-                url: '/app/phone-numbers',
-                type: 'GET',
-                dataType: "json",
-                success: (response) => {
-                    if (!response.success) {
-                        errorCallback(response);
-                        return;
-                    }
-                    successCallback(response.data);
-                },
-                error: (error) => {
-                    errorCallback(error);
-                }
-            });
-        }
-
-        function FetchApiKeysFromAPI(successCallback, errorCallback) {
-            $.ajax({
-                url: '/app/api-keys',
-                type: 'GET',
-                dataType: "json",
-                success: (response) => {
-                    if (!response.success) {
-                        errorCallback(response);
-                        return;
-                    }
-                    successCallback(response.data);
-                },
-                error: (error) => {
-                    errorCallback(error);
-                }
-            });
-        }
-    </script>
-
-    <!-- PageLoader -->
-    <script>
-        const pageLoader = $("#page-loader");
-
-        var PageLoaderInterval = setInterval(
-            () => {
-                if (
-                    ModemsList != null
-                    &&
-                    PhoneNumbersList != null
-                    &&
-                    ApiKeysList != null
-                ) {
-                    clearInterval(PageLoaderInterval);
-
-                    pageLoader.css("opacity", "0");
-                    setTimeout(() => {
-                        pageLoader.addClass("d-none");
-                    }, 300);
+        (function () {
+            try {
+                if (window.localStorage.getItem('modemtel_sidebar') === 'collapsed') {
+                    document.documentElement.classList.add('mt-nav-collapsed');
                 }
             }
-        , 100);
+            catch (e) { }
+        })();
     </script>
+    <link href="~/css/dashboard.css" rel="stylesheet" asp-append-version="true">
+</head>
 
-    <!-- Scripts -->
-    <script src="~/scripts/app/index/modems_tab.js"></script>
-    <script src="~/scripts/app/index/phone_numbers_tab.js"></script>
-    <script src="~/scripts/app/index/settings_api_tab.js"></script>
+<body>
+    <a href="#mainContent" class="mt-skip" id="skipLink">Skip to content</a>
 
-    <!-- Init -->
+    <div class="mt-app">
+        <aside class="mt-sidebar" id="sidebar">
+            <a href="#overview" class="mt-brand" aria-label="ModemTel overview">
+                <img src="~/img/brand/mark-on-dark.svg" alt="" class="mt-brand-mark mt-on-dark" asp-append-version="true">
+                <img src="~/img/brand/mark-on-light.svg" alt="" class="mt-brand-mark mt-on-light" asp-append-version="true">
+                <img src="~/img/brand/logo-on-dark.svg" alt="" class="mt-brand-logo mt-on-dark" asp-append-version="true">
+                <img src="~/img/brand/logo-on-light.svg" alt="" class="mt-brand-logo mt-on-light" asp-append-version="true">
+            </a>
+            <nav class="mt-nav" aria-label="Main">
+                <a href="#overview" class="mt-nav-link" data-nav="overview" data-tip="Overview">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#overview"></use></svg>
+                    <span>Overview</span>
+                    <span class="mt-nav-count" id="activeCallsCount" hidden></span>
+                </a>
+                <a href="#modems" class="mt-nav-link" data-nav="modems" data-tip="Modems">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#modem"></use></svg>
+                    <span>Modems</span>
+                </a>
+                <a href="#numbers" class="mt-nav-link" data-nav="numbers" data-tip="Phone numbers">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#number"></use></svg>
+                    <span>Phone numbers</span>
+                </a>
+                <a href="#plans" class="mt-nav-link" data-nav="plans" data-tip="SIM plans">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#sim"></use></svg>
+                    <span>SIM plans</span>
+                </a>
+                <a href="#calls" class="mt-nav-link" data-nav="calls" data-tip="Calls">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#phone"></use></svg>
+                    <span>Calls</span>
+                </a>
+                <a href="#messages" class="mt-nav-link" data-nav="messages" data-tip="Messages">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#message"></use></svg>
+                    <span>Messages</span>
+                </a>
+                <a href="#settings" class="mt-nav-link" data-nav="settings" data-tip="Settings">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#settings"></use></svg>
+                    <span>Settings</span>
+                </a>
+            </nav>
+            <div class="mt-nav-foot">
+                <a href="/api/v1/docs" target="_blank" rel="noopener" class="mt-nav-link" data-tip="API reference">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#code"></use></svg>
+                    <span>API reference</span>
+                </a>
+                <a href="/logout" class="mt-nav-link" data-tip="Sign out">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#sign-out"></use></svg>
+                    <span>Sign out</span>
+                </a>
+            </div>
+        </aside>
+
+        <div class="mt-main">
+            <header class="mt-topbar">
+                <button type="button" class="mt-icon-button mt-menu-button" id="menuButton" aria-label="Main menu" aria-controls="sidebar" aria-expanded="true">
+                    <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#menu"></use></svg>
+                </button>
+                <span class="mt-topbar-title" id="topbarTitle">Overview</span>
+                <div class="mt-topbar-end">
+                    <span class="mt-connection" id="connectionStatus" data-state="connecting" role="status">Connecting</span>
+                    <span class="mt-soft mt-small mt-user" id="signedInUser" hidden></span>
+                    <a href="#settings/notifications" class="mt-icon-button mt-bell" id="notificationsLink" aria-label="Notifications">
+                        <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#bell"></use></svg>
+                        <span class="mt-bell-count" id="unreadNotificationsCount" hidden></span>
+                    </a>
+                    <button type="button" class="mt-icon-button" id="themeToggle" aria-label="Switch to light theme">
+                        <svg class="mt-icon mt-on-dark" aria-hidden="true"><use href="/img/icons.svg#sun"></use></svg>
+                        <svg class="mt-icon mt-on-light" aria-hidden="true"><use href="/img/icons.svg#moon"></use></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div class="mt-offline" id="offlineBanner" role="status" hidden>
+                <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#disconnected"></use></svg>
+                <span id="offlineBannerText"></span>
+            </div>
+
+            <main class="mt-content" id="mainContent" tabindex="-1">
+                <partial name="_OverviewTab.cshtml" />
+                <partial name="_ModemsTab.cshtml" />
+                <partial name="_PhoneNumbersTab.cshtml" />
+                <partial name="_PlansTab.cshtml" />
+                <partial name="_CallsTab.cshtml" />
+                <partial name="_MessagesTab.cshtml" />
+                <partial name="_SettingsTab.cshtml" />
+            </main>
+        </div>
+    </div>
+    <div class="mt-backdrop" id="sidebarBackdrop"></div>
+
+    <script src="~/js/jquery-3.7.1.min.js"></script>
+    <script src="~/libs/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <script src="~/js/countries_list.js" asp-append-version="true"></script>
+    <script src="~/js/changes_helper.js" asp-append-version="true"></script>
+    <script src="~/js/alert_manager.js" asp-append-version="true"></script>
+    <script src="~/js/confirm_dialog.js" asp-append-version="true"></script>
+    <script>
+        const AlertManager = new BootstrapAlertManager();
+    </script>
+    <script src="~/js/dashboard_core.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard_live.js" asp-append-version="true"></script>
+    <script src="~/js/history_list.js" asp-append-version="true"></script>
+    <script src="~/js/plan_helpers.js" asp-append-version="true"></script>
+    <script src="~/js/script.js" asp-append-version="true"></script>
+
+    <script src="~/scripts/app/index/overview_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/modem_console_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/modem_proxy_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/modems_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/phone_numbers_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/plan_setup_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/plan_balance_check_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/plans_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/calls_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/plan_history_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/messages_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/settings_api_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/settings_notifications_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/settings_tab.js" asp-append-version="true"></script>
+
     <script>
         $(document).ready(() => {
-            // Load Modems
-            FetchModemsFromAPI(
-                (modemsResult) => {
-                    ModemsList = modemsResult;
-
-                    // Load API keys
-                    FetchApiKeysFromAPI(
-                        (apiKeys) => {
-                            ApiKeysList = apiKeys;
-
-                            FetchPhoneNumbersFromAPI(
-                                (phoneNumbersResult) => {
-                                    PhoneNumbersList = phoneNumbersResult;
-
-                                    initModemsTab();
-                                    initPhoneNumbersTab();
-                                    initApiKeysTab();
-                                },
-                                (error) => {
-                                    AlertManager.createAlert({
-                                        type: 'danger',
-                                        message: 'Error occured while fetching phone numbers. Check browser console for logs.',
-                                        enableDismiss: false
-                                    });
-                                    console.error('Error occured while fetching phone numbers:', error);
-                                }
-                            )
-                        },
-                        (error) => {
-                            AlertManager.createAlert({
-                                type: 'danger',
-                                message: 'Error occured while fetching API keys. Check browser console for logs.',
-                                enableDismiss: false
-                            });
-                            console.error('Error occured while fetching API keys:', error);
-                        }
-                    );
-
-                    
-                },
-                (modemsResultError) => {
-                    AlertManager.createAlert({
-                        type: 'danger',
-                        message: 'Error occured while fetching modems list. Check browser console for logs.',
-                        enableDismiss: false
-                    });
-
-                    console.error('Error occured while fetching modems list: ' + modemsResultError);
-                }
-            );
+            initDashboardCore();
+            initDashboardShell();
+            initOverviewTab();
+            initModemConsoleTab();
+            initModemProxyTab();
+            initModemsTab();
+            initPhoneNumbersTab();
+            initPlanSetupTab();
+            initPlanBalanceCheckTab();
+            initPlansTab();
+            initCallsTab();
+            initPlanHistoryTab();
+            initMessagesTab();
+            initApiKeysTab();
+            initNotificationsTab();
+            initSettingsTab();
+            startDashboard();
+            initLiveUpdates();
         });
     </script>
 </body>

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using MTCore.Entities.Enums;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem;
@@ -35,7 +35,32 @@ namespace MTInfrastructure.Managers.Modem.Common
         // Call State Tracking
         private Task? _callMonitorTask;
         private bool _callMonitorProcessing;
+        private static readonly TimeSpan DialMonitorPause = TimeSpan.FromSeconds(5);
         private bool _callMonitorPaused;
+        private static readonly TimeSpan HiddenNumberDelay = TimeSpan.FromSeconds(2);
+        private const uint DigitTimeoutMs = 3000;
+        private const int DialCheckAttempts = 6;
+        private const int DialCheckDelayMs = 500;
+        private const int ReadsWithoutCall = 3;
+        private const int HangUpAttempts = 3;
+        private static readonly TimeSpan UntrackedCallWatch = TimeSpan.FromSeconds(5);
+        private static readonly string[] NeverSentResponses = { "ERROR: Port not open", "MODEM_UNAVAILABLE" };
+        private enum DialState { Listed, NotListed, Unknown }
+        private readonly object _dialLock = new object();
+        private TaskCompletionSource<bool>? _pendingDial;
+        private ModemATCommandData? _dialCommand;
+        private volatile bool _isDialCanceled;
+        private long _untrackedCallUntil;
+        private DateTime? _hiddenCallSince;
+        private const int AnswerAttempts = 4;
+        private const int AnswerRetryDelayMs = 500;
+        private static readonly TimeSpan RingBeforeCall = TimeSpan.FromSeconds(5);
+        private long _lastRingTicks;
+        private static readonly List<string> AnswerFailures = new List<string> { "ERROR", "NO CARRIER", "NO ANSWER" };
+        private readonly SemaphoreSlim _callStatusLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _answerLock = new SemaphoreSlim(1, 1);
+        private volatile ModemATCommandData? _answerCommand;
+        private volatile bool _isAnswerCanceled;
         private string? _currentIncomingNumber;
         private string? _currentOutgoingNumber;
         private DateTime? _ringStartTime;
@@ -44,7 +69,10 @@ namespace MTInfrastructure.Managers.Modem.Common
         private bool _ignoreCurrentCallMissEvent = false;
 
         // USSD State Tracking
-        private bool _isUssdSessionActive;
+        private enum UssdState { None, WaitingForNetwork, WaitingForUser }
+        private readonly object _ussdLock = new object();
+        private UssdState _ussdState = UssdState.None;
+        private int _ussdVersion;
 
         // Abstract Properties/Methods
         public abstract ModemTypeEnum ModemType { get; }
@@ -65,7 +93,10 @@ namespace MTInfrastructure.Managers.Modem.Common
         public int SignalStrength => _signalStrength;
         public bool IsInCall => _isInCall;
         public bool IsInitialized => _isInitialized;
-        public bool IsUssdSessionActive => _isUssdSessionActive;
+        public bool IsUssdSessionActive => _ussdState != UssdState.None;
+        public bool IsUssdReplyExpected => _ussdState == UssdState.WaitingForUser;
+        public ModemInformationData Information { get; private set; } = new ModemInformationData();
+        public (string Number, DateTime Since)? RingingIncomingCall => _currentIncomingNumber is string number && !_callAnswered ? (number, _ringStartTime ?? DateTime.UtcNow) : null;
         public int AudioSampleRate => _settings.AudioSampleRate;
         public int AudioBitsPerSample => _settings.AudioBitsPerSample;
         public int AudioChannels => _settings.AudioChannels;
@@ -102,6 +133,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private void RegisterCommandProcessorEvents()
         {
+            _commandProcessor.OnRing += HandleRingFromProcessor;
             _commandProcessor.OnIncomingMessage += HandleIncomingMessageFromProcessor;
             _commandProcessor.OnDtmfReceived += HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse += HandleUssdFromProcessor;
@@ -109,11 +141,14 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private void UnregisterCommandProcessorEvents()
         {
+            _commandProcessor.OnRing -= HandleRingFromProcessor;
             _commandProcessor.OnIncomingMessage -= HandleIncomingMessageFromProcessor;
             _commandProcessor.OnDtmfReceived -= HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse -= HandleUssdFromProcessor;
         }
 
+
+        public Func<IModemManager, Task>? BeforeReady { get; set; }
 
         // Core Methods
         public virtual async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
@@ -129,8 +164,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _commandProcessor.Start();
 
             // In case the modem is stuck in text mode, try to kill it.
-            _commandProcessor.WriteToSerialPort("\x18");
-            _commandProcessor.WriteToSerialPort("\x1A");
+            _commandProcessor.WriteToSerialPort("\x1B");
             var (disableMsgMode, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=0", disableLogging: true);
             if (!disableMsgMode)
             {
@@ -166,10 +200,13 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
+            if (BeforeReady != null) await BeforeReady(this);
+
             // SMS Configuration
             var smsInitTransaction = _commandProcessor.CreateTransaction("SmsInitialization");
             smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CMGF=1", disableLogging: true)); // Set SMS to Text Mode
             smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CNMI=1,2,0,0,0", disableLogging: true)); // Route SMS URCs (+CMT) directly to TE
+            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CSDH=1", disableLogging: true));
             var (smsInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(smsInitTransaction);
             if (!smsInitOk)
             {
@@ -217,6 +254,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 var (success, response) = await _commandProcessor.SendCommandAsync("ATI", timeout: 5000, isMultiLine: true, disableLogging: disableLogging);
                 if (success && response.Count > 0)
                 {
+                    Information = ModemInformationParser.Parse(response);
                     foreach (var line in response)
                     {
                         if (line.StartsWith("IMEI:"))
@@ -482,13 +520,14 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task MonitorCallStatusAsync()
         {
-            while (!_instanceCts.Token.IsCancellationRequested)
+            CancellationToken stopToken = _instanceCts.Token;
+            while (!stopToken.IsCancellationRequested)
             {
                 try
                 {
                     if (_callMonitorPaused || _currentState != ModemStateEnum.Ready || !_isRadioEnabled)
                     {
-                        await Task.Delay(50, _instanceCts.Token);
+                        await Task.Delay(50, stopToken);
                         continue;
                     }
 
@@ -505,12 +544,26 @@ namespace MTInfrastructure.Managers.Modem.Common
                     _callMonitorProcessing = false;
                 }
 
-                await Task.Delay(50, _instanceCts.Token);
+                try { await Task.Delay(50, stopToken); }
+                catch (OperationCanceledException) { break; }
             }
             await LogEvent(ModemLogTypeEnum.Information, "Call monitoring task finished.");
         }
 
         private async Task<bool> UpdateCallStatusInternalAsync()
+        {
+            await _callStatusLock.WaitAsync(_instanceCts.Token);
+            try
+            {
+                return await ReadCallStatusAsync();
+            }
+            finally
+            {
+                _callStatusLock.Release();
+            }
+        }
+
+        private async Task<bool> ReadCallStatusAsync()
         {
             try
             {
@@ -519,6 +572,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 {
 
                     await LogEvent(ModemLogTypeEnum.Warning, $"Failed to get call status (AT+CLCC): {string.Join("|", response)}");
+                    if (Interlocked.Read(ref _untrackedCallUntil) != 0) WatchForUntrackedCall();
                     return false; // Indicate error
                 }
 
@@ -535,7 +589,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     {
                         // +CLCC: <id>,<dir>,<stat>,<mode>,<mpty>[,<number>,<type>[,<alpha>[,<priority>]]]
                         var parts = line.Split(',');
-                        if (parts.Length >= 6 &&
+                        if (parts.Length >= 5 &&
                             int.TryParse(parts[1].Trim(), out int dir) && // 0=MO, 1=MT
                             int.TryParse(parts[2].Trim(), out int stat) &&// 0=active, 1=held, 2=dialing, 3=alerting, 4=incoming, 5=waiting, 6=disconnect
                             int.TryParse(parts[3].Trim(), out int mode) && // 0=voice, 1=data, 2=fax
@@ -589,6 +643,8 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
                 }
 
+                await EndUntrackedCallAsync(GetOutgoingCalls(response).Count > 0);
+
                 // --- State Transition Logic ---
 
                 // Call Connected: If we newly detected an active call
@@ -603,10 +659,21 @@ namespace MTInfrastructure.Managers.Modem.Common
                     await ResetCallStateAsync(true); // Reset state and fire OnCallEnded
                 }
 
+                if (foundIncomingCall && incomingNumber == null && _currentIncomingNumber == null)
+                {
+                    _hiddenCallSince ??= DateTime.UtcNow;
+                    if (DateTime.UtcNow - _hiddenCallSince >= HiddenNumberDelay) incomingNumber = CallEventArgs.HiddenNumber;
+                }
+                else
+                {
+                    _hiddenCallSince = null;
+                }
+
                 // New Incoming Call: If incoming found and we didn't know about it
                 if (foundIncomingCall && incomingNumber != null && _currentIncomingNumber == null)
                 {
                     _currentIncomingNumber = incomingNumber;
+                    _ignoreCurrentCallMissEvent = false;
                     _ringStartTime = DateTime.UtcNow;
                     _callAnswered = false;
                     OnIncomingCall?.Invoke(this, new CallEventArgs(incomingNumber, ModemCallStateEnum.Ringing, false));
@@ -634,12 +701,13 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (!foundDialingCall && !foundActiveCall && _currentOutgoingNumber != null && !_callAnswered)
                 {
                     string failedNumber = _currentOutgoingNumber;
+                    TimeSpan ringDuration = DateTime.UtcNow - (_ringStartTime ?? DateTime.UtcNow);
                     await Task.Delay(1000); // if the outbound call failed as soon as the atd command was sent, the app might still be in process of adding th session or connection websocket... so wait a sec here or figure out better way
-                    if (_ringStartTime.Value.Second >= 30) // let user configure this... could be 30 could be 40 could be anything lol
+                    if (ringDuration >= TimeSpan.FromSeconds(30)) // let user configure this... could be 30 could be 40 could be anything lol
                     {
                         OnCallMissed?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Missed, false));
                     }
-                    else if (_ringStartTime.Value.Second < 5) // if less than 5 should be failure but figure out which exactly
+                    else if (ringDuration < DialMonitorPause + TimeSpan.FromSeconds(1)) // if less than 5 should be failure but figure out which exactly
                     {
                         // this is bad design, i guess better way is that we send event with complete data: - direction - status > all within one event
                         OnCallBusy?.Invoke(this, new CallEventArgs(_currentOutgoingNumber, ModemCallStateEnum.Failed, false));
@@ -684,6 +752,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _currentIncomingNumber = null;
             _currentOutgoingNumber = null;
             _ringStartTime = null;
+            Interlocked.Exchange(ref _lastRingTicks, 0);
             _callAnswered = false;
             if (_isInCall)
             {
@@ -692,101 +761,257 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
 
 
-        public virtual async Task<bool> MakeCallAsync(string phoneNumber)
+        public virtual async Task<CallStartResultEnum> MakeCallAsync(string phoneNumber)
         {
             if (string.IsNullOrWhiteSpace(phoneNumber))
             {
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot make call: Phone number is empty.");
-                return false;
-            }
-            if (_isInCall || _currentOutgoingNumber != null) //  || _currentIncomingNumber != null not needed ig
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Already in a call state.");
-                return false;
+                return CallStartResultEnum.Failed;
             }
             if (_currentState != ModemStateEnum.Ready || SimState != ModemSimStateEnum.Ready)
             {
                 await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Modem not ready or SIM not ready.");
-                return false;
+                return CallStartResultEnum.Failed;
+            }
+
+            var pendingDial = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool isBusy;
+            lock (_dialLock)
+            {
+                isBusy = _isInCall || _currentOutgoingNumber != null || _pendingDial != null;
+                if (!isBusy)
+                {
+                    _pendingDial = pendingDial;
+                    _isDialCanceled = false;
+                }
+            }
+            if (isBusy)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, $"Cannot make call to {phoneNumber}: Already in a call state.");
+                return CallStartResultEnum.Failed;
             }
 
             bool startedCall = false;
+            bool isHungUp = true;
             try
             {
-                // Use pause mechanism for monitor task
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token); // Wait if monitor is mid-check
+                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
 
+                var command = _commandProcessor.CreateCommand($"ATD{phoneNumber};", timeout: _settings.DialTimeoutMs);
+                command.IsSentOnce = true;
+                lock (_dialLock)
+                {
+                    _dialCommand = command;
+                    if (_isDialCanceled) command.Abort();
+                }
 
-                // ATD<number>; (semicolon for voice call)
-                var (success, _) = await _commandProcessor.SendCommandAsync($"ATD{phoneNumber};");
-                if (success)
+                var (success, response) = await _commandProcessor.SendCommandAsync(command);
+                bool isNeverSent = response.Any(NeverSentResponses.Contains);
+                bool isRefused = response.Any(l => l == "ERROR" || l.StartsWith("+CME ERROR") || l.StartsWith("+CMS ERROR"));
+                if (!success) await LogEvent(ModemLogTypeEnum.Warning, $"The modem did not confirm the call to {phoneNumber} ({string.Join("|", response)}).");
+
+                var state = success ? DialState.Listed : isNeverSent ? DialState.NotListed : await CheckDialedCallAsync(phoneNumber, isRefused);
+                await ResetCallStateAsync(false);
+                if (state == DialState.Listed)
                 {
-                    startedCall = true;
-                    await ResetCallStateAsync(false); // Clear any previous stale state
-                    _currentOutgoingNumber = phoneNumber; // Set dialing state *after* command sent
-                    _ringStartTime = DateTime.UtcNow;
-                    _callAnswered = false; // Explicitly reset
-                    await LogEvent(ModemLogTypeEnum.Information, $"Call initiated to {phoneNumber}");
+                    lock (_dialLock)
+                    {
+                        if (!_isDialCanceled)
+                        {
+                            _currentOutgoingNumber = phoneNumber;
+                            _ringStartTime = DateTime.UtcNow;
+                            _pendingDial = null;
+                            startedCall = true;
+                        }
+                    }
+                    if (startedCall)
+                    {
+                        await LogEvent(ModemLogTypeEnum.Information, $"Call initiated to {phoneNumber}");
+                        return CallStartResultEnum.Started;
+                    }
                 }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to initiate call command (ATD{phoneNumber};).");
-                    // Reset state if command fails immediately
-                    await ResetCallStateAsync(false);
-                }
-                return success;
+
+                if (!isNeverSent && (_isDialCanceled || state == DialState.Unknown)) isHungUp = await HangUpAsync();
+                if (!isNeverSent && !(isRefused && state == DialState.NotListed)) WatchForUntrackedCall();
+
+                await LogEvent(ModemLogTypeEnum.Error, _isDialCanceled ? $"The call to {phoneNumber} was canceled while it was dialed." : $"The call to {phoneNumber} could not be started.");
+                return _isDialCanceled ? CallStartResultEnum.Canceled : CallStartResultEnum.Failed;
             }
             catch (Exception ex)
             {
+                isHungUp = false;
+                WatchForUntrackedCall();
                 await LogEvent(ModemLogTypeEnum.Error, $"Exception making call to {phoneNumber}: {ex.Message}");
-                await ResetCallStateAsync(false);
-                return false;
+                return CallStartResultEnum.Failed;
             }
             finally
             {
+                lock (_dialLock)
+                {
+                    _dialCommand = null;
+                    if (_pendingDial == pendingDial) _pendingDial = null;
+                }
+                pendingDial.TrySetResult(isHungUp);
+
                 if (startedCall)
                 {
                     _ = Task.Run(async () =>
                     {
-                        await Task.Delay(5000);
+                        await Task.Delay(DialMonitorPause);
                         _callMonitorPaused = false;
                     });
                 }
                 else
                 {
-                    _callMonitorPaused = false; // Resume monitoring
+                    _callMonitorPaused = false;
                 }
             }
         }
 
-        public virtual async Task<bool> AnswerCallAsync()
+        private async Task<DialState> CheckDialedCallAsync(string phoneNumber, bool isRefused)
         {
-            if (_currentIncomingNumber == null || _callAnswered)
+            int readsWithoutCall = 0;
+            for (int attempt = 0; attempt < DialCheckAttempts; attempt++)
             {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot answer call: No incoming call or already answered.");
-                return false;
+                if (attempt > 0) await Task.Delay(DialCheckDelayMs, _instanceCts.Token);
+                if (_isDialCanceled) return DialState.Unknown;
+
+                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CLCC", timeout: 2000, isMultiLine: true);
+                if (!success) continue;
+
+                var calls = GetOutgoingCalls(response);
+                if (calls.Any(c => IsSameNumber(c, phoneNumber))) return DialState.Listed;
+                if (calls.Count > 0) return DialState.Unknown;
+                if (++readsWithoutCall >= (isRefused ? 1 : ReadsWithoutCall)) return DialState.NotListed;
+            }
+            return DialState.Unknown;
+        }
+
+        private static List<string> GetOutgoingCalls(List<string> response)
+        {
+            return response
+                .Select(line => Regex.Match(line, @"^\+CLCC:\s*\d+\s*,\s*0\s*,\s*[0-3]\s*,\s*0\s*,\s*\d+(?:\s*,\s*""([^""]*)"")?"))
+                .Where(match => match.Success)
+                .Select(match => match.Groups[1].Value)
+                .ToList();
+        }
+
+        private static bool IsSameNumber(string listed, string dialed)
+        {
+            string a = string.Concat(listed.Where(char.IsAsciiDigit)).TrimStart('0');
+            string b = string.Concat(dialed.Where(char.IsAsciiDigit)).TrimStart('0');
+            if (a.Length == 0 || a == b) return true;
+            return Math.Min(a.Length, b.Length) >= 6 && (a.EndsWith(b) || b.EndsWith(a));
+        }
+
+        private async Task<bool> HangUpAsync()
+        {
+            for (int attempt = 0; attempt < HangUpAttempts; attempt++)
+            {
+                if (attempt > 0) await Task.Delay(300, _instanceCts.Token);
+                if ((await _commandProcessor.SendCommandAsync("AT+CHUP")).success || (await _commandProcessor.SendCommandAsync("ATH")).success) return true;
+            }
+            await LogEvent(ModemLogTypeEnum.Error, "The modem did not confirm the hang-up. ModemTel will check again.");
+            return false;
+        }
+
+        private void WatchForUntrackedCall()
+        {
+            Interlocked.Exchange(ref _untrackedCallUntil, (DateTime.UtcNow + UntrackedCallWatch).Ticks);
+        }
+
+        private async Task EndUntrackedCallAsync(bool isOutgoingCallListed)
+        {
+            long until = Interlocked.Read(ref _untrackedCallUntil);
+            if (until == 0) return;
+
+            if (isOutgoingCallListed && _currentOutgoingNumber == null)
+            {
+                WatchForUntrackedCall();
+                await LogEvent(ModemLogTypeEnum.Warning, "An outgoing call that was reported as failed is still running. Ending it.");
+                await HangUpAsync();
+            }
+            else if (_currentOutgoingNumber != null || DateTime.UtcNow.Ticks > until)
+            {
+                Interlocked.Exchange(ref _untrackedCallUntil, 0);
+            }
+        }
+
+        public virtual async Task<CallAnswerResultEnum> AnswerCallAsync()
+        {
+            string? number = _currentIncomingNumber;
+            if (number == null)
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot answer call: No incoming call.");
+                return CallAnswerResultEnum.CallerGone;
             }
 
+            await _answerLock.WaitAsync();
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("ATA");
-                if (success)
+                _isAnswerCanceled = false;
+                DateTime callSeenAt = _ringStartTime ?? DateTime.UtcNow;
+                DateTime ringWaitEnd = callSeenAt.AddMilliseconds(_settings.RingWaitMs);
+                bool hasRingLine = ModemType != ModemTypeEnum.QuectelEG25;
+                if (hasRingLine) await WaitForRingAsync(number, callSeenAt - RingBeforeCall, ringWaitEnd);
+
+                _callMonitorPaused = true;
+                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+
+                DateTime lastTryAt = DateTime.MinValue;
+                for (int attempt = 0; attempt < AnswerAttempts || (!hasRingLine && lastTryAt < ringWaitEnd); attempt++)
                 {
-                    // State updated by CLCC monitor, but log immediately
-                    await LogEvent(ModemLogTypeEnum.Information, $"Answering call from {_currentIncomingNumber}.");
-                    // _callAnswered and _isInCall flags will be set by the monitor task shortly
+                    if (attempt > 0) await WaitForRingAsync(number, DateTime.UtcNow, DateTime.UtcNow.AddMilliseconds(AnswerRetryDelayMs));
+                    if (_isAnswerCanceled) return CallAnswerResultEnum.HungUp;
+                    if (_callAnswered) return CallAnswerResultEnum.Answered;
+                    if (_currentIncomingNumber != number) return CallAnswerResultEnum.CallerGone;
+
+                    await LogEvent(ModemLogTypeEnum.Information, attempt == 0 ? $"Answering call from {number}." : $"The call from {number} still rings. Answering it again.");
+                    var command = _commandProcessor.CreateCommand("ATA", failureResponses: AnswerFailures, timeout: _settings.AnswerTimeoutMs);
+                    command.HasTotalTimeout = true;
+                    command.IsSentOnce = true;
+                    _answerCommand = command;
+                    if (_isAnswerCanceled) return CallAnswerResultEnum.HungUp;
+
+                    lastTryAt = DateTime.UtcNow;
+                    var (success, response) = await _commandProcessor.SendCommandAsync(command);
+                    if (_isAnswerCanceled) return CallAnswerResultEnum.HungUp;
+                    if (!success) await LogEvent(ModemLogTypeEnum.Warning, $"The modem did not confirm the answer ({string.Join("|", response)}). Checking the call.");
+
+                    if (!await UpdateCallStatusInternalAsync())
+                    {
+                        await Task.Delay(300, _instanceCts.Token);
+                        await UpdateCallStatusInternalAsync();
+                    }
+                    if (_callAnswered) return CallAnswerResultEnum.Answered;
+                    if (_currentIncomingNumber != number) return CallAnswerResultEnum.CallerGone;
+                    if (success) return CallAnswerResultEnum.Answered;
                 }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Error, "Failed to send answer command (ATA).");
-                }
-                return success;
+
+                if (_isAnswerCanceled) return CallAnswerResultEnum.HungUp;
+                await LogEvent(ModemLogTypeEnum.Error, $"The call from {number} could not be answered.");
+                return CallAnswerResultEnum.Failed;
             }
             catch (Exception ex)
             {
                 await LogEvent(ModemLogTypeEnum.Error, $"Exception answering call: {ex.Message}");
-                return false;
+                return CallAnswerResultEnum.Failed;
+            }
+            finally
+            {
+                _answerCommand = null;
+                _callMonitorPaused = false;
+                _answerLock.Release();
+            }
+        }
+
+        private async Task WaitForRingAsync(string number, DateTime since, DateTime until)
+        {
+            while (DateTime.UtcNow < until && Interlocked.Read(ref _lastRingTicks) < since.Ticks
+                && !_isAnswerCanceled && !_callAnswered && _currentIncomingNumber == number)
+            {
+                await Task.Delay(50, _instanceCts.Token);
             }
         }
 
@@ -844,17 +1069,32 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         public virtual async Task<bool> EndRingingCallsAsync(bool disableMissCallEventForNext = false)
         {
+            Task<bool>? pendingDial = null;
+            lock (_dialLock)
+            {
+                if (_pendingDial != null)
+                {
+                    _isDialCanceled = true;
+                    _dialCommand?.Abort();
+                    pendingDial = _pendingDial.Task;
+                }
+            }
+            if (pendingDial != null) return await pendingDial;
+
             if (_currentIncomingNumber == null && _currentOutgoingNumber == null)
             {
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot end ringing call: No incoming/outgoing call");
                 return false;
             }
+
+            _isAnswerCanceled = true;
+            _answerCommand?.Abort();
             try
             {
                 _callMonitorPaused = true;
                 while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
 
-                _ignoreCurrentCallEndEvent = disableMissCallEventForNext;
+                _ignoreCurrentCallMissEvent = disableMissCallEventForNext && _currentIncomingNumber != null;
 
                 // AT+CHUP is often used to hang up an MT call *before* answering
                 var (success, _) = await _commandProcessor.SendCommandAsync("AT+CHUP");
@@ -878,6 +1118,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
                     success = athSuccess; // Result is based on fallback if needed
                 }
+                if (!success) _ignoreCurrentCallMissEvent = false;
                 return success;
             }
             catch (Exception ex)
@@ -893,17 +1134,25 @@ namespace MTInfrastructure.Managers.Modem.Common
 
 
         // --- SMS Management Implementation ---
-        public virtual async Task<bool> SendMessageAsync(string phoneNumber, string message)
+        public virtual async Task<FunctionReturnResult> SendMessageAsync(string phoneNumber, string message)
         {
-            if (string.IsNullOrWhiteSpace(phoneNumber) || string.IsNullOrWhiteSpace(message))
+            var result = new FunctionReturnResult();
+
+            string number = Regex.Replace(phoneNumber ?? string.Empty, @"[\s().-]", string.Empty);
+            string text = string.Concat((message ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !char.IsControl(c) || c == '\n' || c == '\t'));
+            if (!Regex.IsMatch(number, @"^\+?[0-9]{2,20}\z") || string.IsNullOrWhiteSpace(text))
             {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send SMS: Phone number or message is empty.");
-                return false;
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send SMS: Phone number is not valid or message is empty.");
+                result.Code = "INVALID_MESSAGE";
+                result.Message = "The destination number is not valid or the message is empty";
+                return result;
             }
             if (_currentState != ModemStateEnum.Ready || SimState != ModemSimStateEnum.Ready)
             {
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot send SMS: Modem or SIM not ready.");
-                return false;
+                result.Code = "NOT_READY";
+                result.Message = "The modem or its SIM card is not ready";
+                return result;
             }
 
             try
@@ -915,32 +1164,39 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (!modeOk)
                 {
                     await LogEvent(ModemLogTypeEnum.Error, "Failed to set SMS text mode (AT+CMGF=1).");
-                    return false;
+                    result.Code = "TEXT_MODE_FAILED";
+                    result.Message = "The modem could not switch to SMS text mode";
+                    return result;
                 }
 
-                var (promptOk, promptResponse) = await _commandProcessor.SendCommandAsync($"AT+CMGS=\"{phoneNumber}\"", timeout: 100);
-                if (!_commandProcessor.WriteToSerialPort(message + "\x1A")) // Ctrl+Z = \x1A
+                var command = _commandProcessor.CreateCommand($"AT+CMGS=\"{number}\"", timeout: _settings.SmsConfirmationTimeoutMs, isMultiLine: true);
+                command.Payload = text;
+                var (sent, response) = await _commandProcessor.SendCommandAsync(command);
+                if (!sent)
                 {
-                    _commandProcessor.WriteToSerialPort("\x18");
-                    _commandProcessor.WriteToSerialPort("\x1A");
-                    await LogEvent(ModemLogTypeEnum.Error, "Failed to write SMS message body to serial port.");
-                    // We might need to send AT ESC sequence to cancel CMGS? Unlikely to recover easily.
-                    return false;
+                    string? error = response.LastOrDefault(l => l.Contains("ERROR") || l == "MODEM_UNAVAILABLE");
+                    result.Code = error == null ? "NOT_CONFIRMED" : "REFUSED";
+                    result.Message = error == null
+                        ? "The modem did not confirm the message, so it is not known whether it was sent"
+                        : $"The modem did not send the message ({error})";
+                    await LogEvent(ModemLogTypeEnum.Error, $"SMS to {number}: {result.Message}");
+                    return result;
                 }
 
-                await LogEvent(ModemLogTypeEnum.Information, $"SMS message content sent to {phoneNumber}. Waiting for modem confirmation (may not be captured).");
-                return true; // Optimistic success
+                await LogEvent(ModemLogTypeEnum.Information, $"SMS to {number} was sent and confirmed.");
+                result.Success = true;
+                return result;
             }
             catch (Exception ex)
             {
-                _commandProcessor.WriteToSerialPort("\x18");
-                _commandProcessor.WriteToSerialPort("\x1A");
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception sending SMS to {phoneNumber}: {ex.Message}");
-                return false;
+                await LogEvent(ModemLogTypeEnum.Error, $"Exception sending SMS to {number}: {ex.Message}");
+                result.Code = "EXCEPTION";
+                result.Message = "Error sending the message";
+                return result;
             }
             finally
             {
-                _callMonitorPaused = true;
+                _callMonitorPaused = false;
             }
         }
 
@@ -1085,7 +1341,9 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
             try
             {
-                var (success, _) = await _commandProcessor.SendCommandAsync($"AT+CMGD={index}");
+                var command = _commandProcessor.CreateCommand($"AT+CMGD={index}");
+                command.IsSentOnce = true;
+                var (success, _) = await _commandProcessor.SendCommandAsync(command);
                 if (success)
                 {
                     await LogEvent(ModemLogTypeEnum.Information, $"Deleted SMS at index {index}");
@@ -1201,15 +1459,21 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             try
             {
-                // AT+VTS="<digits>" [,<duration>] (duration optional)
-                var (success, _) = await _commandProcessor.SendCommandAsync($"AT+VTS=\"{digits}\"");
+                bool success = true;
+                foreach (char digit in digits)
+                {
+                    var command = _commandProcessor.CreateCommand($"AT+VTS=\"{digit}\"", timeout: DigitTimeoutMs);
+                    command.IsSentOnce = true;
+                    (success, _) = await _commandProcessor.SendCommandAsync(command);
+                    if (!success) break;
+                }
                 if (success)
                 {
                     await LogEvent(ModemLogTypeEnum.Information, $"DTMF tones sent: {digits}");
                 }
                 else
                 {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Failed to send DTMF tones: {digits}");
+                    await LogEvent(ModemLogTypeEnum.Warning, $"Not all DTMF tones were confirmed: {digits}");
                 }
                 return success;
             }
@@ -1224,10 +1488,11 @@ namespace MTInfrastructure.Managers.Modem.Common
         public virtual async Task<(bool success, List<string>? response)> SendUssdCodeAsync(string code, string commandSource = "system")
         {
             if (string.IsNullOrWhiteSpace(code)) return (false, null);
-            if (_isUssdSessionActive)
+            UssdState previousState = _ussdState;
+            if (previousState == UssdState.WaitingForNetwork)
             {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send USSD code: Session already active.");
-                return (false, new List<string> { "ERROR: Session active" });
+                await LogEvent(ModemLogTypeEnum.Warning, "Cannot send USSD: the network has not answered the previous request yet.");
+                return (false, new List<string> { "The network has not answered the previous USSD request yet. Wait for it or cancel it." });
             }
             if (_currentState != ModemStateEnum.Ready || SimState != ModemSimStateEnum.Ready)
             {
@@ -1235,35 +1500,22 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return (false, new List<string> { "ERROR: Modem/SIM not ready" });
             }
 
+            int version = SetUssdState(UssdState.WaitingForNetwork);
             try
             {
-                // AT+CUSD=[<n>[,<str>[,<dcs>]]]
-                // n=1: Initiate session
-                // str: USSD string
-                // dcs=15: Standard GSM 7-bit default alphabet (usually safe)
-                // Set GSM character set first? Sometimes needed.
-                // await _commandProcessor.SendCommandAsync("AT+CSCS=\"GSM\""); // Optional
+                await LogEvent(ModemLogTypeEnum.USSDCommand, previousState == UssdState.WaitingForUser ? $"USSD answer sent: {code}" : $"USSD code sent: {code}");
+                var command = _commandProcessor.CreateCommand($"AT+CUSD=1,\"{code}\",15", timeout: 30000, isMultiLine: true, commandSource: commandSource);
+                command.IsSentOnce = true;
+                var (success, cmdResponse) = await _commandProcessor.SendCommandAsync(command);
+                if (success) return (true, null);
 
-                // The response will come via URC (+CUSD:) handled by the processor
-                _isUssdSessionActive = true; // Assume active until URC says otherwise
-                var (success, cmdResponse) = await _commandProcessor.SendCommandAsync($"AT+CUSD=1,\"{code}\",15", timeout: 30000, isMultiLine: true, commandSource: commandSource);
-
-                if (success)
-                {
-                    await LogEvent(ModemLogTypeEnum.Information, $"USSD code sent: {code}. Waiting for response URC.");
-                    // Response will be handled by OnUssdResponse event
-                    return (true, null); // Indicate command sent, response pending via event
-                }
-                else
-                {
-                    _isUssdSessionActive = false; // Command failed, session not active
-                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to send USSD command (AT+CUSD=1,\"{code}\",15). Response: {string.Join("|", cmdResponse)}");
-                    return (false, cmdResponse); // Return command error response
-                }
+                SetUssdState(previousState, version);
+                await LogEvent(ModemLogTypeEnum.Error, $"The modem refused the USSD request {code}. Response: {string.Join("|", cmdResponse)}");
+                return (false, cmdResponse);
             }
             catch (Exception ex)
             {
-                _isUssdSessionActive = false;
+                SetUssdState(previousState, version);
                 await LogEvent(ModemLogTypeEnum.Error, $"Exception sending USSD code {code}: {ex.Message}");
                 return (false, new List<string> { $"ERROR: {ex.Message}" });
             }
@@ -1271,16 +1523,15 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         public virtual async Task<bool> CancelUssdSessionAsync()
         {
-            if (!_isUssdSessionActive) return true; // Nothing to cancel
+            if (_ussdState == UssdState.None) return true;
 
             try
             {
-                // n=2: Cancel session
                 var (success, _) = await _commandProcessor.SendCommandAsync("AT+CUSD=2");
                 if (success)
                 {
-                    _isUssdSessionActive = false;
-                    await LogEvent(ModemLogTypeEnum.Information, "USSD session cancelled command sent.");
+                    SetUssdState(UssdState.None);
+                    await LogEvent(ModemLogTypeEnum.Information, "USSD session canceled.");
                 }
                 else
                 {
@@ -1295,11 +1546,48 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
+        private int SetUssdState(UssdState state, int? expectedVersion = null)
+        {
+            int version;
+            lock (_ussdLock)
+            {
+                if (expectedVersion.HasValue && expectedVersion.Value != _ussdVersion) return _ussdVersion;
+                _ussdState = state;
+                version = ++_ussdVersion;
+            }
+
+            if (state != UssdState.None) EndUssdAfterTimeoutAsync(state, version, _instanceCts.Token).FireAndForget(_systemLogger);
+            return version;
+        }
+
+        private async Task EndUssdAfterTimeoutAsync(UssdState state, int version, CancellationToken stopToken)
+        {
+            int timeoutMs = state == UssdState.WaitingForNetwork ? _settings.UssdNetworkTimeoutMs : _settings.UssdUserTimeoutMs;
+            await Task.Delay(timeoutMs, stopToken);
+            if (_ussdVersion != version) return;
+
+            await _commandProcessor.SendCommandAsync("AT+CUSD=2");
+            lock (_ussdLock)
+            {
+                if (_ussdVersion != version) return;
+                _ussdState = UssdState.None;
+                _ussdVersion++;
+            }
+
+            string message = state == UssdState.WaitingForNetwork
+                ? $"The network did not answer the USSD request within {timeoutMs / 1000} seconds, so it was closed. Some networks do not answer USSD on 4G."
+                : $"The USSD session was closed because it was not answered within {timeoutMs / 1000} seconds.";
+            OnUssdResponse?.Invoke(this, new UssdEventArgs(message, false, false));
+            await LogEvent(ModemLogTypeEnum.Warning, message);
+        }
+
         // --- General Control & Diagnostics ---
         public Task<(bool success, List<string> response)> SendCommandAsync(
            string command, uint timeout = 1000, bool isMultiLine = false, bool disableLogging = false, string commandSource = "user")
         {
-            return _commandProcessor.SendCommandAsync(command, null, null, timeout, isMultiLine, disableLogging, commandSource);
+            var data = _commandProcessor.CreateCommand(command, null, null, timeout, isMultiLine, disableLogging, commandSource);
+            data.IsSentOnce = commandSource == "user";
+            return _commandProcessor.SendCommandAsync(data);
         }
 
         public virtual async Task<bool> EnableAsync()
@@ -1363,6 +1651,10 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
 
         // --- Event Handlers for ICommandProcessor ---
+        private void HandleRingFromProcessor(object? sender, EventArgs e)
+        {
+            Interlocked.Exchange(ref _lastRingTicks, DateTime.UtcNow.Ticks);
+        }
         private void HandleIncomingMessageFromProcessor(object? sender, MessageEventArgs e)
         {
             OnIncomingMessage?.Invoke(this, e);
@@ -1373,8 +1665,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
         private void HandleUssdFromProcessor(object? sender, UssdEventArgs e)
         {
-            // Update local state based on URC
-            _isUssdSessionActive = e.IsSessionActive;
+            if (_ussdState == UssdState.None && !e.IsNetworkText) return;
+
+            SetUssdState(e.IsSessionActive ? UssdState.WaitingForUser : UssdState.None);
             OnUssdResponse?.Invoke(this, e);
         }
         

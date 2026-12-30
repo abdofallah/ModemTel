@@ -12,6 +12,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
     public class Simcom7600ModemManager : GenericModemManager
     {
         private readonly Simcom7600AudioProcessor _simcomAudioProcessor;
+        private readonly SemaphoreSlim _callAudioLock = new SemaphoreSlim(1, 1);
 
         public override ModemTypeEnum ModemType => ModemTypeEnum.Simcom7600;
 
@@ -37,6 +38,9 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
             _commandProcessor.OnVoiceCallBeginRecieved += HandleVoiceCallBeginFromProcessor;
             _commandProcessor.OnVoiceCallEndRecieved += HandleVoiceCallEndFromProcessor;
+
+            OnCallAnswered += async (sender, args) => await StartCallAudioAsync("call answered");
+            OnCallEnded += async (sender, args) => await StopCallAudioAsync();
         }
 
         public override async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
@@ -104,11 +108,48 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         private async void HandleVoiceCallBeginFromProcessor(object? sender, object? e)
         {
-            await StartAudioStreamAsync();
+            await StartCallAudioAsync("voice call begin");
         }
         private async void HandleVoiceCallEndFromProcessor(object? sender, object? e)
         {
-            await StopAudioStreamAsync();
+            await StopCallAudioAsync();
+        }
+
+        private async Task StartCallAudioAsync(string reason)
+        {
+            await _callAudioLock.WaitAsync();
+            try
+            {
+                if (IsAudioEnabled) return;
+
+                bool started = await StartAudioStreamAsync();
+                await LogEvent(started ? ModemLogTypeEnum.Information : ModemLogTypeEnum.Error, started ? $"Call audio started ({reason})." : $"Call audio failed to start ({reason}).");
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Exception starting call audio ({reason}): {ex.Message}");
+            }
+            finally
+            {
+                _callAudioLock.Release();
+            }
+        }
+
+        private async Task StopCallAudioAsync()
+        {
+            await _callAudioLock.WaitAsync();
+            try
+            {
+                await StopAudioStreamAsync();
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"Exception stopping call audio: {ex.Message}");
+            }
+            finally
+            {
+                _callAudioLock.Release();
+            }
         }
 
         public override Task<bool> ClearBufferedAudioAsync()

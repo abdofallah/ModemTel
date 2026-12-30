@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+using MTCore.Entities.Modem;
+using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using MTCore.Entities.ModemTelML;
 using MTCore.Entities.Phone.Call;
@@ -7,6 +8,8 @@ using MTCore.Interfaces.Modem;
 using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Helpers;
+using MTInfrastructure.Managers.Webhook;
 using MTInfrastructure.Repositories.Phone;
 using System.Xml.Serialization;
 
@@ -14,7 +17,10 @@ namespace MTInfrastructure.Managers.ModemTelML
 {
     public class ModemTelMLExecutorService
     {
+        private const int MaxRedirects = 10;
+
         private readonly ILogger<ModemTelMLExecutorService> _logger;
+        private readonly WebhookManager _webhookManager;
 
         private readonly ModemPortsManager _modemPortsManager;
         private readonly ClientStreamConnectorService _clientStreamConnectorService;
@@ -29,7 +35,8 @@ namespace MTInfrastructure.Managers.ModemTelML
             ClientStreamConnectorService clientStreamConnectorService,
             CallSessionRepository callSessionRepository,
             ITTSService ttsService,
-            AudioPlaybackService audioPlaybackService
+            AudioPlaybackService audioPlaybackService,
+            WebhookManager webhookManager
         )
         {
             _logger = logger;
@@ -38,6 +45,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             _callSessionRepository = callSessionRepository;
             _ttsService = ttsService;
             _audioPlaybackService = audioPlaybackService;
+            _webhookManager = webhookManager;
         }
 
         public async Task ExecuteMLAsync(CallSessionData callSession, string modemTelMLString)
@@ -57,15 +65,18 @@ namespace MTInfrastructure.Managers.ModemTelML
                 return;
             }
 
+            string? currentUrl = callSession.StatusCallbackUrl;
+            int redirects = 0;
             bool callAnsweredByML = false;
             bool connectVerbEncountered = false;
 
             try
             {
-                foreach (var verb in modemTelMLResponse.Verbs)
+                var verbs = new Queue<VerbBase>(modemTelMLResponse.Verbs);
+                while (verbs.TryDequeue(out var verb))
                 {
                     var currentCallState = await _callSessionRepository.GetCallSessionById(callSession.Id);
-                    if (currentCallState == null || currentCallState.Status != CallStatusEnum.RingingIncoming)
+                    if (currentCallState == null || (currentCallState.Status != CallStatusEnum.RingingIncoming && currentCallState.Status != CallStatusEnum.CallInProgress))
                     {
                         _logger.LogInformation($"CallSid {callSession.Id}: Call no longer active ({currentCallState?.Status}). Stopping ML execution.");
                         break;
@@ -95,12 +106,11 @@ namespace MTInfrastructure.Managers.ModemTelML
 
                             if (callAnsweredByML)
                             {
-                                await ExecutePlayAsync(modemManager, callSession, playVerb);
+                                await ExecutePlayAsync(modemManager, currentUrl, playVerb);
                             }
                             break;
 
                         case Connect connectVerb:
-                            connectVerbEncountered = true;
                             if (!callAnsweredByML)
                             {
                                 callAnsweredByML = await AnswerCallIfNeededAsync(modemManager, callSession);
@@ -108,7 +118,11 @@ namespace MTInfrastructure.Managers.ModemTelML
 
                             if (callAnsweredByML)
                             {
-                                await ExecuteConnectAsync(callSession, connectVerb);
+                                connectVerbEncountered = await ExecuteConnectAsync(callSession, connectVerb);
+                                if (!connectVerbEncountered)
+                                {
+                                    await _callSessionRepository.AddLogToCallSession(callSession.Id, "Connect failed: the stream could not be opened.");
+                                }
                             }
                             // For simplicity, let's assume <Connect> is the last effective action for now regarding ML doc.
                             goto EndLoop;
@@ -119,9 +133,26 @@ namespace MTInfrastructure.Managers.ModemTelML
                             goto EndLoop;
 
                         case Redirect redirectVerb:
-                            // todo redirect
-                            //await ExecuteRedirectAsync(modemManager, callSession, redirectVerb, callAnsweredByML);
-                            //goto EndLoop;
+                            redirects++;
+                            if (redirects > MaxRedirects || !HttpUrl.TryResolve(currentUrl, redirectVerb.Url, out var redirectUri))
+                            {
+                                await _callSessionRepository.AddLogToCallSession(callSession.Id, redirects > MaxRedirects ? "Redirect stopped: too many redirects." : "Redirect stopped: only http and https URLs are supported.");
+                                await ExecuteHangupOrRejectAsync(modemManager, callSession);
+                                goto EndLoop;
+                            }
+
+                            var redirectResult = await _webhookManager.RequestCallInstructions(callSession, redirectUri.ToString(), callSession.Status == CallStatusEnum.CallInProgress ? "in-progress" : "incoming");
+                            var redirectResponse = redirectResult.Success ? ParseModemTelML(redirectResult.Data ?? string.Empty, callSession.Id) : null;
+                            if (redirectResponse?.Verbs == null || redirectResponse.Verbs.Count == 0)
+                            {
+                                await _callSessionRepository.AddLogToCallSession(callSession.Id, $"Redirect stopped: {redirectResult.Code ?? "the new instructions were empty or invalid"}.");
+                                await ExecuteHangupOrRejectAsync(modemManager, callSession);
+                                goto EndLoop;
+                            }
+
+                            currentUrl = redirectUri.ToString();
+                            verbs = new Queue<VerbBase>(redirectResponse.Verbs);
+                            break;
 
                         default:
                             _logger.LogWarning($"CallSid {callSession.Id}: Unknown ModemTelML verb: {verb.GetType().Name}");
@@ -145,6 +176,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             var finalCallState = await _callSessionRepository.GetCallSessionById(callSession.Id);
             if (finalCallState != null && finalCallState.Status == CallStatusEnum.CallInProgress && !connectVerbEncountered)
             {
+                callSession.Status = finalCallState.Status;
                 await ExecuteHangupOrRejectAsync(modemManager, callSession);
             }
         }
@@ -170,25 +202,57 @@ namespace MTInfrastructure.Managers.ModemTelML
         {
             if (callSession.Status == CallStatusEnum.RingingIncoming)
             {
-                bool answered = await modemManager.AnswerCallAsync();
-                if (answered)
+                if (await AnswerCallAsync(modemManager, callSession) == CallAnswerResultEnum.Answered)
                 {
-                    await Task.Delay(500); // Wait a bit to allow OnCallAnswered to fire and set status to call in progress // todo how much to wait or find better way
-                    return true;
+                    for (int i = 0; i < 50 && callSession.Status == CallStatusEnum.RingingIncoming; i++)
+                    {
+                        await Task.Delay(100);
+                        var currentCall = await _callSessionRepository.GetCallSessionById(callSession.Id);
+                        if (currentCall == null) return false;
+                        callSession.Status = currentCall.Status;
+                        callSession.AnsweredTime = currentCall.AnsweredTime;
+                    }
+                    return callSession.Status == CallStatusEnum.CallInProgress || callSession.Status == CallStatusEnum.RingingIncoming;
                 }
-                else
-                {
-                    await _callSessionRepository.SetFailedCallSessionStatus(callSession.Id, "Failed to answer call by modem.");
-                    return false;
-                }
+                return false;
             }
 
             return callSession.Status == CallStatusEnum.CallInProgress;
         }
 
+        public Task<CallAnswerResultEnum> AnswerCallAsync(IModemManager modemManager, CallSessionData callSession)
+        {
+            const string reason = "The modem could not answer the call, so it was rejected.";
+            return new IncomingAnswerGuard
+            {
+                Answer = modemManager.AnswerCallAsync,
+                MarkFailed = () => _callSessionRepository.UpdateCallSessionInStatus(callSession.Id, new[] { CallStatusEnum.RingingIncoming }, Builders<CallSessionData>.Update
+                    .Set(c => c.Status, CallStatusEnum.Failed)
+                    .Set(c => c.EndTime, DateTime.UtcNow)
+                    .Push(c => c.Logs, reason)),
+                Reject = async () =>
+                {
+                    for (int attempt = 0; attempt < 3; attempt++)
+                    {
+                        if (modemManager.IsInCall ? await modemManager.EndActiveCallAsync() : await modemManager.EndRingingCallsAsync()) return;
+                        if (!modemManager.IsInCall && modemManager.RingingIncomingCall == null) return;
+                        await Task.Delay(500);
+                    }
+                    _logger.LogWarning($"Call {callSession.Id}: could not reject the call.");
+                },
+                Notify = () => string.IsNullOrEmpty(callSession.StatusCallbackUrl) ? Task.CompletedTask : _webhookManager.SendCallFailedEvent(callSession, "ANSWER_FAILED", reason)
+            }.Run();
+        }
+
         private async Task ExecuteSayAsync(IModemManager modemManager, CallSessionData callSession, Say sayVerb)
         {
             var dataToSpeak = await _ttsService.SpeakAsync(sayVerb.Text, modemManager.AudioSampleRate, modemManager.AudioBitsPerSample, sayVerb.Voice, sayVerb.Language);
+            if (dataToSpeak.Length == 0)
+            {
+                await _callSessionRepository.AddLogToCallSession(callSession.Id, $"Say was silent: no speech for voice '{sayVerb.Voice}' and language '{sayVerb.Language}'. Check that a matching voice is installed.");
+                return;
+            }
+
             int looped = 0;
 
             double durationMs = (double)(dataToSpeak.Length * 1000.0) / (double)((modemManager.AudioBitsPerSample / 8) * modemManager.AudioSampleRate);
@@ -203,21 +267,34 @@ namespace MTInfrastructure.Managers.ModemTelML
             await Task.Delay(awaitTime * sayVerb.Loop);
         }
 
-        private async Task ExecutePlayAsync(IModemManager modemManager, CallSessionData callSession, Play playVerb)
+        private async Task ExecutePlayAsync(IModemManager modemManager, string? baseUrl, Play playVerb)
         {
-            var dataToPlay = await _audioPlaybackService.PlayUrlAsync(playVerb.Url);
-            int looped = 0;
+            var dataToPlay = await _audioPlaybackService.PlayUrlAsync(baseUrl, playVerb.Url, modemManager.AudioSampleRate);
+            if (dataToPlay.Length == 0) return;
 
-            double durationMs = (double)(dataToPlay.Length * 1000.0) / (double)((modemManager.AudioBitsPerSample / 8) * modemManager.AudioSampleRate);
-            int awaitTime = (int)(durationMs + 1000);
+            for (int i = 0; i < 50 && !modemManager.IsInCall; i++) await Task.Delay(100);
 
-            while (looped < playVerb.Loop)
+            int bytesPerSecond = modemManager.AudioSampleRate * 2;
+            const int maxAheadMs = 2000;
+            double sentMs = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+
+            for (int looped = 0; playVerb.Loop <= 0 || looped < playVerb.Loop; looped++)
             {
-                await modemManager.SendAudioDataAsync(dataToPlay);              
-                looped++;
+                for (int offset = 0; offset < dataToPlay.Length; offset += bytesPerSecond)
+                {
+                    double aheadMs = sentMs - clock.Elapsed.TotalMilliseconds;
+                    if (aheadMs > maxAheadMs) await Task.Delay((int)(aheadMs - maxAheadMs));
+                    if (!modemManager.IsInCall) return;
+
+                    int size = Math.Min(bytesPerSecond, dataToPlay.Length - offset);
+                    await modemManager.SendAudioDataAsync(dataToPlay.AsSpan(offset, size).ToArray());
+                    sentMs += size * 1000.0 / bytesPerSecond;
+                }
             }
 
-            await Task.Delay(awaitTime * playVerb.Loop);
+            double remainingMs = sentMs - clock.Elapsed.TotalMilliseconds + 500;
+            if (remainingMs > 0 && modemManager.IsInCall) await Task.Delay((int)remainingMs);
         }
 
         private async Task<bool> ExecuteConnectAsync(CallSessionData callSession, Connect connectVerb)
@@ -236,7 +313,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             await _callSessionRepository.UpdateCallSession(callSession.Id, updateDefinition); 
 
             // Initiate WebSocket connection from ModemTel to client
-            return await _clientStreamConnectorService.StartStreamAsync(callSession);
+            return await _clientStreamConnectorService.StartStreamAsync(callSession, connectVerb.Stream.Token);
         }
 
         private async Task ExecuteHangupOrRejectAsync(IModemManager modemManager, CallSessionData callSession)

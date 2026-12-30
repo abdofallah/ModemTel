@@ -1,237 +1,203 @@
-﻿// API Key Variables
-let creatingApiKey = false;
+﻿/** Global Variables & State **/
 
-// DOM Elements
-const apiKeysTableBody = $('#apiKeysTableBody');
-const createApiKeyButton = $('#createApiKeyButton');
-const createApiKeyModal = $('#createApiKeyModal');
-const apiKeyNameInput = $('#apiKeyName');
-const canManagePhoneNumbersCheck = $('#canManagePhoneNumbersCheck');
-const canMakeCallsCheck = $('#canMakeCallsCheck');
-const canSendSmsCheck = $('#canSendSmsCheck');
-const saveApiKeyButton = $('#saveApiKeyButton');
-const saveApiKeySpinner = saveApiKeyButton.find('.spinner-border');
-const apiKeyCreatedModal = $('#apiKeyCreatedModal');
-const newApiKeyValueInput = $('#newApiKeyValue');
-const copyApiKeyButton = $('#copyApiKeyButton');
+let ApiKeysList = null;
+let apiKeysError = null;
+let IsCreatingApiKey = false;
 
-// API Functions
-function CreateApiKeyViaAPI(keyData, successCallback, errorCallback) {
-    $.ajax({
-        url: '/app/api-keys',
-        type: 'POST',
-        data: JSON.stringify(keyData),
-        contentType: 'application/json',
-        dataType: "json",
-        success: (response) => {
-            if (!response.success) {
-                errorCallback(response);
-                return;
-            }
-            successCallback(response.data);
-        },
-        error: (error) => {
-            errorCallback(error);
-        }
-    });
+/** Element Selectors **/
+
+const apiKeysSearchInput = $("#apiKeysSearchInput");
+const apiKeysList = $("#apiKeysList");
+const createApiKeyButton = $("#createApiKeyButton");
+
+// Create Modal
+const createApiKeyModal = $("#createApiKeyModal");
+const createApiKeyForm = createApiKeyModal.find("#createApiKeyForm");
+const createApiKeyMessage = createApiKeyModal.find("#createApiKeyMessage");
+const apiKeyNameInput = createApiKeyModal.find("#apiKeyNameInput");
+const apiKeyCanMakeCallsCheck = createApiKeyModal.find("#apiKeyCanMakeCallsCheck");
+const apiKeyCanSendSmsCheck = createApiKeyModal.find("#apiKeyCanSendSmsCheck");
+const apiKeyCanManageNumbersCheck = createApiKeyModal.find("#apiKeyCanManageNumbersCheck");
+const submitApiKeyButton = createApiKeyModal.find("#submitApiKeyButton");
+
+// Created Modal
+const apiKeyCreatedModal = $("#apiKeyCreatedModal");
+const createdApiKeyInput = apiKeyCreatedModal.find("#createdApiKeyInput");
+const copyApiKeyButton = apiKeyCreatedModal.find("#copyApiKeyButton");
+const copyApiKeyNote = apiKeyCreatedModal.find("#copyApiKeyNote");
+
+/** API Functions **/
+
+function FetchApiKeysFromAPI() {
+	return sendDashboardRequest("GET", "/app/api-keys");
 }
 
-function DeleteApiKeyViaAPI(keyId, successCallback, errorCallback) {
-    $.ajax({
-        url: `/app/api-keys/${keyId}`,
-        type: 'DELETE',
-        dataType: "json",
-        success: (response) => {
-            if (!response.success) {
-                errorCallback(response);
-                return;
-            }
-            successCallback(response.data);
-        },
-        error: (error) => {
-            errorCallback(error);
-        }
-    });
+function CreateApiKeyToAPI(apiKey) {
+	return sendDashboardRequest("POST", "/app/api-keys", apiKey);
 }
 
-// UI Functions
-function fillApiKeysTable() {
-    apiKeysTableBody.empty();
-
-    if (!ApiKeysList || ApiKeysList.length === 0) {
-        apiKeysTableBody.append('<tr><td colspan="6" class="text-center">No API keys found</td></tr>');
-        return;
-    }
-
-    ApiKeysList.forEach(key => {
-        const permissionsList = [];
-        if (key.canManagePhoneNumbers) permissionsList.push('Manage Phone Numbers');
-        if (key.canMakeCalls) permissionsList.push('Make Calls');
-        if (key.canSendSms) permissionsList.push('Send SMS');
-
-        const permissions = permissionsList.join(', ') || 'None';
-        const createdDate = moment(key.createdAt).format('YYYY-MM-DD HH:mm');
-        const lastUsedDate = key.lastUsed === null ? "-" : moment(key.lastUsed).format('YYYY-MM-DD HH:mm');
-
-        const rowHtml = `
-            <tr>
-                <td>${escapeHtml(key.name)}</td>
-                <td><code>${key.key}</code></td>
-                <td>${permissions}</td>
-                <td>${createdDate}</td>
-                <td>${lastUsedDate}</td>
-                <td>
-                    <button class="btn btn-sm btn-danger" data-key-id="${key.id}" data-key-name="${escapeHtml(key.name)}" key-action="delete">
-                        <i class="fa-regular fa-trash"></i>
-                    </button>
-                </td>
-            </tr>
-        `;
-        apiKeysTableBody.append(rowHtml);
-    });
+function DeleteApiKeyToAPI(id) {
+	return sendDashboardRequest("DELETE", `/app/api-keys/${encodeURIComponent(id)}`);
 }
 
-function resetApiKeyForm() {
-    apiKeyNameInput.val('');
-    canManagePhoneNumbersCheck.prop('checked', false);
-    canMakeCallsCheck.prop('checked', true);
-    canSendSmsCheck.prop('checked', true);
+/** Functions **/
+
+async function loadApiKeys() {
+	fillApiKeysList();
+	try {
+		ApiKeysList = await FetchApiKeysFromAPI();
+		apiKeysError = null;
+	} catch (error) {
+		apiKeysError = error;
+	}
+	fillApiKeysList();
 }
 
-// Event Handlers
-function setupApiKeyEventHandlers() {
-    // Create API Key Button
-    createApiKeyButton.on('click', () => {
-        resetApiKeyForm();
-        createApiKeyModal.modal('show');
-    });
-
-    // Save API Key Button
-    saveApiKeyButton.on('click', async () => {
-        if (creatingApiKey) return;
-
-        const keyName = apiKeyNameInput.val().trim();
-        if (!keyName) {
-            AlertManager.createAlert({
-                type: 'danger',
-                message: 'Please enter a name for the API key',
-                timeout: 5000
-            });
-            return;
-        }
-
-        creatingApiKey = true;
-        saveApiKeyButton.prop('disabled', true);
-        saveApiKeySpinner.removeClass('d-none');
-
-        const keyData = {
-            name: keyName,
-            canManagePhoneNumbers: canManagePhoneNumbersCheck.is(':checked'),
-            canMakeCalls: canMakeCallsCheck.is(':checked'),
-            canSendSms: canSendSmsCheck.is(':checked')
-        };
-
-        try {
-            const newKey = await new Promise((resolve, reject) => {
-                CreateApiKeyViaAPI(keyData, resolve, reject);
-            });
-
-            newApiKeyValueInput.val(newKey.key);
-
-            // Add to local list and refresh table
-            newKey.key = newKey.key.substring(0, 4) + '...' + newKey.key.substring(newKey.key.length - 4);
-            ApiKeysList.push(newKey);
-            fillApiKeysTable();
-
-            // Show the key to the user
-            createApiKeyModal.modal('hide');
-            apiKeyCreatedModal.modal('show');
-        } catch (error) {
-            AlertManager.createAlert({
-                type: 'danger',
-                message: `Failed to create API key: ${error.message || 'Unknown error'}`,
-                timeout: 5000
-            });
-            console.error('Error creating API key:', error);
-        } finally {
-            creatingApiKey = false;
-            saveApiKeyButton.prop('disabled', false);
-            saveApiKeySpinner.addClass('d-none');
-        }
-    });
-
-    // Copy API Key Button
-    copyApiKeyButton.on('click', () => {
-        newApiKeyValueInput.select();
-        document.execCommand('copy');
-        AlertManager.createAlert({
-            type: 'success',
-            message: 'API key copied to clipboard',
-            timeout: 3000
-        });
-    });
-
-    // Delete API Key Button
-    apiKeysTableBody.on('click', 'button[key-action="delete"]', function () {
-        const keyId = $(this).data('key-id');
-        const keyName = $(this).data('key-name');
-
-        if (!keyId) return;
-
-        // Show confirmation dialog
-        const confirmDeleteAPIKeyDialog = new BootstrapConfirmDialog({
-            title: 'Delete API Key',
-            message: `Are you sure you want to delete the API key "${keyName}"? This action cannot be undone.`,
-            confirmText: "Delete",
-            cancelText: "Cancel",
-            confirmButtonClass: "btn-danger",
-            zIndex: 2000,
-        });
-
-        confirmDeleteAPIKeyDialog.show().then(async (isDeleteConfirmed) => {
-            if (!isDeleteConfirmed) {
-                return;
-            }
-
-            try {
-                await new Promise((resolve, reject) => {
-                    DeleteApiKeyViaAPI(keyId, resolve, reject);
-                });
-
-                // Remove from local list and refresh table
-                ApiKeysList = ApiKeysList.filter(k => k.id !== keyId);
-                fillApiKeysTable();
-
-                AlertManager.createAlert({
-                    type: 'success',
-                    message: 'API key deleted successfully',
-                    timeout: 5000
-                });
-            } catch (error) {
-                AlertManager.createAlert({
-                    type: 'danger',
-                    message: `Failed to delete API key: ${error.message || 'Unknown error'}`,
-                    timeout: 5000
-                });
-                console.error('Error deleting API key:', error);
-            }
-        });
-    });
+function getApiKeyPermissions(apiKey) {
+	return [apiKey.canMakeCalls && "Make calls", apiKey.canSendSms && "Send messages", apiKey.canManagePhoneNumbers && "Manage phone numbers"].filter(Boolean).join(", ") || "Nothing";
 }
 
-// Helper function to escape HTML
-function escapeHtml(unsafe) {
-    return unsafe
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
+function createApiKeyRowHtml(apiKey) {
+	const id = escapeHtml(apiKey.id);
+	return `
+		<tr>
+			<td data-lead><div>
+				<span class="mt-cell-main">${escapeHtml(apiKey.name)}</span>
+				<code class="mt-soft">${escapeHtml(apiKey.key)}</code>
+			</div></td>
+			<td data-label="Can"><div>${getApiKeyPermissions(apiKey)}</div></td>
+			<td data-label="Created" class="mt-cell-nowrap">${escapeHtml(formatDateTime(apiKey.createdAt))}</td>
+			<td data-label="Last used" class="mt-cell-nowrap">${escapeHtml(formatDateTime(apiKey.lastUsed, "Never"))}</td>
+			<td class="mt-cell-end"><button type="button" class="btn btn-danger btn-sm" data-delete-key="${id}" data-key="${id}" aria-label="Delete ${escapeHtml(apiKey.name)}">Delete</button></td>
+		</tr>`;
 }
 
-// Initialize
+function fillApiKeysList() {
+	if (ApiKeysList === null) {
+		setHtml(apiKeysList, apiKeysError === null ? skeletonHtml(4) : errorStateHtml("API keys could not be loaded", apiKeysError));
+		return;
+	}
+	if (ApiKeysList.length === 0) {
+		setHtml(apiKeysList, stateHtml({ icon: "key", title: "No API keys yet", text: "Your app needs a key to make calls and send messages through ModemTel." }));
+		return;
+	}
+	const search = apiKeysSearchInput.val().trim().toLowerCase();
+	const apiKeys = ApiKeysList.filter((apiKey) => apiKey.name.toLowerCase().includes(search));
+	setHtml(
+		apiKeysList,
+		apiKeys.length === 0
+			? stateHtml({ icon: "search", title: "No API key matches your search" })
+			: `<table class="mt-table">
+				<thead><tr><th scope="col">Key</th><th scope="col">Can</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+				<tbody>${apiKeys.map(createApiKeyRowHtml).join("")}</tbody>
+			</table>`,
+	);
+}
+
+function openCreateApiKeyModal() {
+	createApiKeyForm[0].reset();
+	apiKeyCanMakeCallsCheck.prop("checked", true);
+	apiKeyCanSendSmsCheck.prop("checked", true);
+	setFieldError(apiKeyNameInput, null);
+	setHtml(createApiKeyMessage, "");
+	bootstrap.Modal.getOrCreateInstance(createApiKeyModal[0]).show();
+}
+
+function showCreatedApiKey(key) {
+	createApiKeyModal.one("hidden.bs.modal", () => {
+		createdApiKeyInput.val(key);
+		bootstrap.Modal.getOrCreateInstance(apiKeyCreatedModal[0]).show();
+	});
+	bootstrap.Modal.getInstance(createApiKeyModal[0]).hide();
+}
+
+async function createApiKey() {
+	if (IsCreatingApiKey) return;
+	const name = apiKeyNameInput.val().trim();
+	if (!setFieldError(apiKeyNameInput, name === "" ? "Enter a name for this key." : null)) {
+		apiKeyNameInput.trigger("focus");
+		return;
+	}
+
+	IsCreatingApiKey = true;
+	setButtonBusy(submitApiKeyButton, true);
+	setHtml(createApiKeyMessage, "");
+	try {
+		const apiKey = await CreateApiKeyToAPI({
+			name: name,
+			canMakeCalls: apiKeyCanMakeCallsCheck.prop("checked"),
+			canSendSms: apiKeyCanSendSmsCheck.prop("checked"),
+			canManagePhoneNumbers: apiKeyCanManageNumbersCheck.prop("checked"),
+		});
+		IsCreatingApiKey = false;
+		showCreatedApiKey(apiKey.key);
+		loadApiKeys();
+	} catch (error) {
+		setHtml(createApiKeyMessage, `<div class="mb-3">${noticeHtml("danger", "warning", escapeHtml(error.message))}</div>`);
+	} finally {
+		IsCreatingApiKey = false;
+		setButtonBusy(submitApiKeyButton, false);
+	}
+}
+
+async function copyCreatedApiKey() {
+	const isCopied = await copyText(createdApiKeyInput.val(), apiKeyCreatedModal.find(".modal-body"));
+	copyApiKeyNote.text(isCopied ? "Copied." : "Copying did not work. Select the key and copy it yourself.");
+	if (!isCopied) createdApiKeyInput.trigger("select");
+}
+
+async function deleteApiKey(id) {
+	const apiKey = ApiKeysList.find((current) => current.id === id);
+	if (!apiKey) return;
+	const isConfirmed = await new BootstrapConfirmDialog({
+		title: `Delete ${apiKey.name}?`,
+		message: "Apps that use this key stop working at once.",
+		confirmText: "Delete",
+		confirmButtonClass: "btn-danger",
+	}).show();
+	if (!isConfirmed) return;
+
+	try {
+		await DeleteApiKeyToAPI(id);
+		ApiKeysList = ApiKeysList.filter((current) => current.id !== id);
+		fillApiKeysList();
+		showSuccess("API key deleted.");
+	} catch (error) {
+		showError("The API key could not be deleted.", error);
+	}
+}
+
+function bindApiKeysList() {
+	apiKeysSearchInput.on("input", fillApiKeysList);
+	createApiKeyButton.on("click", openCreateApiKeyModal);
+	apiKeysList.on("click", "[data-delete-key]", (event) => deleteApiKey(event.currentTarget.dataset.deleteKey));
+	apiKeysList.on("click", '[data-action="retry"]', () => {
+		apiKeysError = null;
+		loadApiKeys();
+	});
+}
+
+function bindApiKeyModals() {
+	createApiKeyModal.on("shown.bs.modal", () => apiKeyNameInput.trigger("focus"));
+	createApiKeyModal.on("hide.bs.modal", (event) => {
+		if (IsCreatingApiKey) event.preventDefault();
+	});
+	apiKeyNameInput.on("input", () => setFieldError(apiKeyNameInput, null));
+	createApiKeyForm.on("submit", (event) => {
+		event.preventDefault();
+		createApiKey();
+	});
+	copyApiKeyButton.on("click", copyCreatedApiKey);
+	apiKeyCreatedModal.on("shown.bs.modal", () => copyApiKeyButton.trigger("focus"));
+	apiKeyCreatedModal.on("hidden.bs.modal", () => {
+		createdApiKeyInput.val("");
+		copyApiKeyNote.text("");
+	});
+}
+
+/** Init **/
+
 function initApiKeysTab() {
-    setupApiKeyEventHandlers();
-
-    fillApiKeysTable();
+	bindApiKeysList();
+	bindApiKeyModals();
 }

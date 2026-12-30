@@ -1,14 +1,8 @@
 class BootstrapAlertManager {
     constructor(containerId = null) {
-        if (containerId) {
-            this.container = $(`#${containerId}`);
-        } else {
-            this.container = $('#BootstrapAlertManager');
-            if (this.container.length === 0) {
-                this.container = $('<div>', {
-                    id: 'BootstrapAlertManager'
-                }).appendTo('body');
-            }
+        this.container = $(`#${containerId || 'BootstrapAlertManager'}`);
+        if (this.container.length === 0) {
+            this.container = $('<div>', { id: 'BootstrapAlertManager', 'aria-live': 'polite' }).appendTo('body');
         }
     }
 
@@ -16,49 +10,53 @@ class BootstrapAlertManager {
         const {
             type = 'danger',
             message = '',
-            fade = true,
+            resultMessage = '',
             timeout = 0,
-            customClassName = '',
             enableDismiss = true
         } = options;
 
         const alertElement = $('<div>', {
-            class: `alert alert-${type} alert-dismissible ${fade ? 'fade' : ''} ${customClassName} d-none`,
-            role: 'alert',
-            html: `
-                ${message}
-                ${(enableDismiss ? '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>' : "")}
-            `
+            class: `alert alert-${type} ${enableDismiss ? 'alert-dismissible' : ''} fade`,
+            role: type === 'danger' ? 'alert' : 'status'
         });
 
-        this.container.append(alertElement);
+        this.appendText(alertElement, message);
 
-        alertElement.removeClass('d-none');
-        if (fade) {
-            setTimeout(() => {            
-                alertElement.addClass('show'); 
-            }, 10);
+        if (resultMessage) {
+            const resultElement = $('<div>', { class: 'mt-soft mt-small mt-1' });
+            this.appendText(resultElement, resultMessage);
+            alertElement.append(resultElement);
         }
 
+        if (enableDismiss) {
+            const closeButton = $('<button>', { type: 'button', class: 'btn-close', 'aria-label': 'Close' });
+            closeButton.on('click', () => this.dismissAlert(alertElement));
+            alertElement.append(closeButton);
+        }
+
+        this.container.append(alertElement);
+        setTimeout(() => alertElement.addClass('show'), 10);
+
         if (timeout > 0) {
-            setTimeout(() => {
-                this.dismissAlert(alertElement);
-            }, (fade ? (timeout + 300) : timeout));
+            setTimeout(() => this.dismissAlert(alertElement), timeout + 300);
         }
 
         return alertElement;
     }
 
+    appendText(element, text) {
+        String(text ?? '').split(/\r?\n/).forEach((line, index) => {
+            if (index > 0) element.append($('<br>'));
+            element.append(document.createTextNode(line));
+        });
+    }
+
     dismissAlert(alertElement) {
         alertElement.removeClass('show');
-        setTimeout(() => {
-            alertElement.remove();
-        }, 300);
+        setTimeout(() => alertElement.remove(), 300);
     }
 
     clearAllAlerts() {
-        this.container.find('.alert').each((index, alert) => {
-            this.dismissAlert($(alert));
-        });
+        this.container.find('.alert').each((index, alert) => this.dismissAlert($(alert)));
     }
 }

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -33,6 +33,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Dependencies\Serialib-Port\SerialibPort.csproj" />
     <ProjectReference Include="..\MTCore\MTCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\Firmware\eg25-openqti\voice-bridge\prebuilt\modemtel-voice-bridge" LogicalName="modemtel-voice-bridge" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Plans\plan-templates.json" />
   </ItemGroup>
 
 </Project>

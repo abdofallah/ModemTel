@@ -1,4 +1,4 @@
-﻿namespace MTCore.Entities.Phone.Message
+namespace MTCore.Entities.Phone.Message
 {
     public enum MessageStatusEnum
     {
@@ -6,6 +6,7 @@
         Sending,
         Sent,
         Delivered,
-        Failed
+        Failed,
+        NotConfirmed
     }
 }

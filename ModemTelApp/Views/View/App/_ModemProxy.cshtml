@@ -1,0 +1,95 @@
+<div id="proxyMessage"></div>
+
+<div class="mt-stack" id="proxyBody" hidden>
+    <section class="mt-card" aria-labelledby="proxyStatusTitle">
+        <div class="mt-card-head">
+            <div>
+                <h2 class="mt-card-title" id="proxyStatusTitle">Mobile data proxy</h2>
+                <p class="mt-card-note">Lets programs reach the internet through the SIM card in this modem.</p>
+            </div>
+            <div class="mt-card-end" id="proxyState"></div>
+        </div>
+        <div class="mt-card-body mt-stack">
+            <div id="proxyNotice"></div>
+            <dl class="mt-facts" id="proxyFacts"></dl>
+        </div>
+    </section>
+
+    <form class="mt-card" id="proxyForm" novalidate>
+        <div class="mt-card-head">
+            <h2 class="mt-card-title">Settings</h2>
+        </div>
+        <div class="mt-card-body">
+            <fieldset class="mt-fieldset mt-form-grid" id="proxyFields">
+                <div class="mt-switch form-switch p-0 mt-form-wide">
+                    <input type="checkbox" class="form-check-input" role="switch" id="proxyIsEnabledCheck">
+                    <label for="proxyIsEnabledCheck">Proxy on</label>
+                </div>
+                <div>
+                    <label for="proxyTypeSelect" class="form-label">Type</label>
+                    <select class="form-select" id="proxyTypeSelect">
+                        <option value="Both">HTTP and SOCKS5</option>
+                        <option value="Http">HTTP</option>
+                        <option value="Socks5">SOCKS5</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="proxyPortInput" class="form-label">Port</label>
+                    <input type="number" class="form-control" id="proxyPortInput" min="1" max="65535" step="1" inputmode="numeric" aria-describedby="proxyPortInputError">
+                    <div class="invalid-feedback" id="proxyPortInputError"></div>
+                </div>
+                <div>
+                    <label for="proxyAddressInput" class="form-label">Listen address</label>
+                    <input type="text" class="form-control" id="proxyAddressInput" autocomplete="off" spellcheck="false" aria-describedby="proxyAddressInputHelp proxyAddressInputError">
+                    <div class="invalid-feedback" id="proxyAddressInputError"></div>
+                    <div class="form-text" id="proxyAddressInputHelp">127.0.0.1 allows only programs on the ModemTel computer.</div>
+                </div>
+                <div class="mt-form-wide" id="proxyNetworkWarning"></div>
+                <div>
+                    <label for="proxyUsernameInput" class="form-label">Username</label>
+                    <input type="text" class="form-control" id="proxyUsernameInput" autocomplete="off" spellcheck="false" aria-describedby="proxyUsernameInputHelp proxyUsernameInputError">
+                    <div class="invalid-feedback" id="proxyUsernameInputError"></div>
+                    <div class="form-text" id="proxyUsernameInputHelp">Leave it empty for no login.</div>
+                </div>
+                <div>
+                    <label for="proxyPasswordInput" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="proxyPasswordInput" autocomplete="new-password" aria-describedby="proxyPasswordInputHelp proxyPasswordInputError">
+                    <div class="invalid-feedback" id="proxyPasswordInputError"></div>
+                    <div class="form-text" id="proxyPasswordInputHelp"></div>
+                </div>
+                <details class="mt-more mt-form-wide" id="proxyAdvanced">
+                    <summary>Advanced</summary>
+                    <div class="mt-form-grid mt-3">
+                        <div>
+                            <label for="proxyMaxConnectionsInput" class="form-label">Connections at the same time</label>
+                            <input type="number" class="form-control" id="proxyMaxConnectionsInput" min="1" max="1000" step="1" inputmode="numeric" aria-describedby="proxyMaxConnectionsInputError">
+                            <div class="invalid-feedback" id="proxyMaxConnectionsInputError"></div>
+                        </div>
+                        <div>
+                            <label for="proxyIdleTimeoutInput" class="form-label">Close idle connections after, seconds</label>
+                            <input type="number" class="form-control" id="proxyIdleTimeoutInput" min="10" max="3600" step="1" inputmode="numeric" aria-describedby="proxyIdleTimeoutInputError">
+                            <div class="invalid-feedback" id="proxyIdleTimeoutInputError"></div>
+                        </div>
+                        <div class="mt-form-wide">
+                            <label for="proxyClientsInput" class="form-label">Only these devices may connect</label>
+                            <input type="text" class="form-control" id="proxyClientsInput" autocomplete="off" spellcheck="false" placeholder="192.168.1.20, 192.168.1.0/24" aria-describedby="proxyClientsInputHelp proxyClientsInputError">
+                            <div class="invalid-feedback" id="proxyClientsInputError"></div>
+                            <div class="form-text" id="proxyClientsInputHelp">Leave it empty to allow every device that can reach the listen address.</div>
+                        </div>
+                        <div class="mt-switch form-switch p-0 mt-form-wide">
+                            <input type="checkbox" class="form-check-input" role="switch" id="proxyPrivateAddressesCheck" aria-describedby="proxyPrivateAddressesHelp">
+                            <div>
+                                <label for="proxyPrivateAddressesCheck">Allow connections to private addresses</label>
+                                <div class="form-text" id="proxyPrivateAddressesHelp">The addresses of the ModemTel computer are always refused.</div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </fieldset>
+        </div>
+        <div class="mt-card-foot">
+            <span class="mt-soft mt-small" id="proxySaveNote"></span>
+            <button type="submit" class="btn btn-primary" id="saveProxyButton" disabled>Save changes</button>
+        </div>
+    </form>
+</div>

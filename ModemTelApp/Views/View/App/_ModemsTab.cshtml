@@ -1,0 +1,98 @@
+<section class="mt-page" id="modemsPage" aria-label="Modems" hidden>
+    <div class="mt-view" id="modemsListView">
+        <div class="mt-page-head">
+            <h1 class="mt-page-title">Modems</h1>
+        </div>
+        <div class="mt-toolbar">
+            <div class="mt-search">
+                <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#search"></use></svg>
+                <input type="search" class="form-control" id="modemsSearchInput" placeholder="Search by name, IMEI, network or number" aria-label="Search modems">
+            </div>
+        </div>
+        <div class="mt-table-wrap mt-table-cards" id="modemsList"></div>
+    </div>
+
+    <div class="mt-view" id="modemManagerView" hidden>
+        <div class="mt-page-head">
+            <div class="mt-crumb">
+                <a href="#modems" class="mt-icon-button" aria-label="Back to modems"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#back"></use></svg></a>
+                <h1 class="mt-crumb-name" id="modemManagerName">Modem</h1>
+                <span id="modemManagerState"></span>
+            </div>
+        </div>
+
+        <div id="modemManagerMessage"></div>
+
+        <div id="modemManagerBody" hidden>
+            <nav class="mt-tabs" aria-label="Modem">
+                <a class="nav-link" data-modem-view="details">Details</a>
+                <a class="nav-link" data-modem-view="configuration">Configuration</a>
+                <a class="nav-link" data-modem-view="proxy">Data proxy</a>
+                <a class="nav-link" data-modem-view="console">Console</a>
+            </nav>
+
+            <div class="mt-stack mt-pane" id="modemDetailsPane" hidden>
+                <div id="modemDisconnectedNotice"></div>
+                <section class="mt-card" aria-labelledby="modemCallTitle">
+                    <div class="mt-card-head">
+                        <h2 class="mt-card-title" id="modemCallTitle">Current call</h2>
+                    </div>
+                    <div class="mt-card-body" id="modemCurrentCall"></div>
+                </section>
+                <section class="mt-card" aria-labelledby="modemStatusTitle">
+                    <div class="mt-card-head">
+                        <h2 class="mt-card-title" id="modemStatusTitle">Status</h2>
+                    </div>
+                    <div class="mt-card-body">
+                        <dl class="mt-facts" id="modemFacts"></dl>
+                    </div>
+                </section>
+            </div>
+
+            <form class="mt-card mt-pane" id="modemConfigurationForm" novalidate hidden>
+                <div class="mt-card-body">
+                    <div id="modemConfigurationMessage"></div>
+                    <fieldset class="mt-fieldset mt-form-grid" id="modemConfigurationFields">
+                        <div>
+                            <label for="modemFriendlyNameInput" class="form-label">Name</label>
+                            <input type="text" class="form-control" id="modemFriendlyNameInput" autocomplete="off" aria-describedby="modemFriendlyNameInputError">
+                            <div class="invalid-feedback" id="modemFriendlyNameInputError"></div>
+                        </div>
+                        <div>
+                            <label for="modemAssignedNumberSelect" class="form-label">Phone number</label>
+                            <select class="form-select" id="modemAssignedNumberSelect" aria-describedby="modemAssignedNumberHelp"></select>
+                            <div class="form-text" id="modemAssignedNumberHelp">The number of the SIM card in this modem.</div>
+                        </div>
+                    </fieldset>
+                </div>
+                <div class="mt-card-foot">
+                    <button type="submit" class="btn btn-primary" id="saveModemButton" disabled>Save changes</button>
+                </div>
+            </form>
+
+            <section class="mt-card mt-pane" id="modemBalanceCheckCard" aria-labelledby="modemBalanceCheckTitle" hidden>
+                <div class="mt-card-head">
+                    <h2 class="mt-card-title" id="modemBalanceCheckTitle">Balance checks</h2>
+                </div>
+                <div class="mt-card-body mt-stack">
+                    <div class="mt-switch form-switch p-0">
+                        <input type="checkbox" class="form-check-input" role="switch" id="modemSwitch2GCheck" aria-describedby="modemSwitch2GHelp">
+                        <div>
+                            <label for="modemSwitch2GCheck">Switch to 2G for balance checks</label>
+                            <div class="form-text" id="modemSwitch2GHelp">Some SIM cards answer balance codes only on 2G. While a check runs, the number can be unreachable for up to a minute at a time, and outgoing calls and messages are refused.</div>
+                        </div>
+                    </div>
+                    <div id="modemSwitch2GWarning"></div>
+                </div>
+            </section>
+
+            <div class="mt-pane" id="modemProxyPane" hidden>
+                <partial name="_ModemProxy.cshtml" />
+            </div>
+
+            <div class="mt-pane" id="modemConsolePane" hidden>
+                <partial name="_ModemConsole.cshtml" />
+            </div>
+        </div>
+    </div>
+</section>

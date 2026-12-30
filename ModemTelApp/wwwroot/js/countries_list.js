@@ -587,7 +587,7 @@ const CountriesList = {
 		"Latitude (average)": 15.4167,
 		"Longitude (average)": -61.3333,
 		emoji_flag: "🇩🇲",
-		phone_code: "1809",
+		phone_code: "1767",
 	},
 	DO: {
 		Country: "Dominican Republic",
@@ -777,7 +777,7 @@ const CountriesList = {
 		"Latitude (average)": 42,
 		"Longitude (average)": 43.5,
 		emoji_flag: "🇬🇪",
-		phone_code: "7880",
+		phone_code: "995",
 	},
 	DE: {
 		Country: "Germany",

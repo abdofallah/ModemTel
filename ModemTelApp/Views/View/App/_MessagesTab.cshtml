@@ -1,0 +1,47 @@
+<section class="mt-page" id="messagesPage" aria-label="Messages" hidden>
+    <div class="mt-page-head">
+        <h1 class="mt-page-title">Messages</h1>
+    </div>
+    <form class="mt-toolbar" id="messageFilters">
+        <div class="mt-search">
+            <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#search"></use></svg>
+            <input type="search" class="form-control" id="messageSearchInput" placeholder="Search by phone number or text" aria-label="Search messages">
+        </div>
+        <div class="mt-filter">
+            <label for="messageNumberSelect" class="form-label">Your number</label>
+            <select class="form-select" id="messageNumberSelect"></select>
+        </div>
+        <div class="mt-filter">
+            <label for="messageDirectionSelect" class="form-label">Direction</label>
+            <select class="form-select" id="messageDirectionSelect">
+                <option value="">All</option>
+                <option value="Inbound">Received</option>
+                <option value="Outbound">Sent by you</option>
+            </select>
+        </div>
+        <div class="mt-filter">
+            <label for="messageStatusSelect" class="form-label">Status</label>
+            <select class="form-select" id="messageStatusSelect"></select>
+        </div>
+        <div class="mt-filter">
+            <label for="messageFromInput" class="form-label">From</label>
+            <input type="date" class="form-control" id="messageFromInput">
+        </div>
+        <div class="mt-filter">
+            <label for="messageToInput" class="form-label">To</label>
+            <input type="date" class="form-control" id="messageToInput" aria-describedby="messageToInputError">
+            <div class="invalid-feedback" id="messageToInputError"></div>
+        </div>
+    </form>
+    <dl class="mt-stats" id="messageStats"></dl>
+    <div class="mt-table-wrap mt-table-cards" id="messagesList"></div>
+    <nav class="mt-pager" id="messagesPager" aria-label="Message pages"></nav>
+</section>
+
+<div class="offcanvas offcanvas-end" id="messageDetails" tabindex="-1" aria-labelledby="messageDetailsTitle">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="messageDetailsTitle">Message</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body" id="messageDetailsBody"></div>
+</div>

@@ -20,6 +20,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         private readonly ILogger _systemLogger;
         private readonly ICommandProcessor _commandProcessor;
         private readonly QuectelUacInfo _uacInfo;
+        private readonly QuectelVoiceBridge? _voiceBridge;
         private readonly CancellationTokenSource _instanceCts;
         private readonly ModemSettings _settings;
         private bool _disposed;
@@ -56,13 +57,15 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             ILogger systemLogger,
             ICommandProcessor commandProcessor,
             QuectelUacInfo uacInfo,
-            ModemSettings settings
+            ModemSettings settings,
+            QuectelVoiceBridge? voiceBridge = null
         )
         {
             _modemLogger = modemLogger;
             _systemLogger = systemLogger;
             _commandProcessor = commandProcessor;
             _uacInfo = uacInfo;
+            _voiceBridge = voiceBridge;
             _instanceCts = new CancellationTokenSource();
             _settings = settings;
 
@@ -111,6 +114,11 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             bool success = false;
             try
             {
+                if (_voiceBridge != null && !await _voiceBridge.EnsureRunningAsync(AudioSampleRate))
+                {
+                    LogEvent(ModemLogTypeEnum.Warning, "The EG25 voice bridge is not running, so this call may be silent.").FireAndForget(_systemLogger);
+                }
+
                 var (successEnableUAC, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2", disableLogging: true);
                 success = successEnableUAC;
 
@@ -347,9 +355,32 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
             catch (Exception ex) { LogEvent(ModemLogTypeEnum.Error, $"Error finding Windows UAC devices: {ex.Message}").FireAndForget(_systemLogger); return false; }
         }
+        private void WarnIfWindowsDefaultDevice()
+        {
+            try
+            {
+                using var enumerator = new MMDeviceEnumerator();
+                foreach (var (flow, deviceId, description) in new[]
+                {
+                    (DataFlow.Render, _uacInfo.SpeakerDeviceId, "output, so PC sounds will play into calls"),
+                    (DataFlow.Capture, _uacInfo.MicrophoneDeviceId, "input, so other apps can record callers")
+                })
+                {
+                    bool isDefault = new[] { Role.Console, Role.Multimedia, Role.Communications }.Any(role =>
+                        enumerator.HasDefaultAudioEndpoint(flow, role) && enumerator.GetDefaultAudioEndpoint(flow, role).ID == deviceId);
+                    if (isDefault) _systemLogger.LogWarning($"The EG25 is a Windows default sound {description}. Choose another device in Settings > System > Sound.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _systemLogger.LogWarning($"Could not check the Windows default sound devices: {ex.Message}");
+            }
+        }
         private bool StartWindowsUacAudio(CancellationToken cancellationToken)
         {
             if (_captureDeviceEndpoint == null || _renderDeviceEndpoint == null) { LogEvent(ModemLogTypeEnum.Error, "NAudio start error: Devices not found.").FireAndForget(_systemLogger); return false; }
+
+            WarnIfWindowsDefaultDevice();
 
             try
             {
@@ -369,7 +400,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                         
                 // Playback
                 _waveOutDevice = new WasapiOut(_captureDeviceEndpoint, AudioClientShareMode.Shared, true, 40); // send 640bytes of data every 40ms | 640bytes = 40ms audio buffer
-                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromMilliseconds(40), DiscardOnBufferOverflow = true };
+                _waveOutProvider = new BufferedWaveProvider(waveFormat) { BufferDuration = TimeSpan.FromSeconds(60), DiscardOnBufferOverflow = true };
                 _waveOutDevice.Init(_waveOutProvider);
                 _waveOutDevice.Play();
 
@@ -388,7 +419,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             {
                 byte[] buffer = new byte[e.BytesRecorded];
                 Buffer.BlockCopy(e.Buffer, 0, buffer, 0, e.BytesRecorded);
-                OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(buffer));
+                OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(buffer, AudioSampleRate, AudioBitsPerSample, AudioChannels));
             }
         }
         private void WaveIn_RecordingStopped(object? sender, StoppedEventArgs e)
@@ -513,7 +544,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                         int bytesRead = (int)(framesRead * frameSize);
                         byte[] capturedData = new byte[bytesRead];
                         Marshal.Copy(bufferPtr, capturedData, 0, bytesRead);
-                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(capturedData));
+                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(capturedData, AudioSampleRate, AudioBitsPerSample, AudioChannels));
                     }
                     else if (framesRead < 0) // Error
                     {

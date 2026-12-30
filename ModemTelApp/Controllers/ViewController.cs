@@ -18,7 +18,7 @@ namespace ModemTelApp.Controllers
         public IActionResult Install()
         {
             var appInformationData = _appManager.GetAppInformationData();
-            if (false)
+            if (appInformationData.IsInitalized)
             {
                 return RedirectToAction("App");
             }
@@ -65,13 +65,15 @@ namespace ModemTelApp.Controllers
         }
 
         [HttpGet("/logout")]
-        public IActionResult Logout()
+        public async Task<IActionResult> Logout()
         {
             var appInformationData = _appManager.GetAppInformationData();
             if (!appInformationData.IsInitalized)
             {
                 return RedirectToAction("Index");
             }
+
+            await _userManager.EndSession(Request.Cookies["userEmail"], Request.Cookies["sessionId"], Request.Cookies["authKey"]);
 
             Response.Cookies.Delete("sessionId");
             Response.Cookies.Delete("authKey");

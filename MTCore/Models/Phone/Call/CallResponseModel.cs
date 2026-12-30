@@ -12,5 +12,6 @@
         public string AnsweredTime { get; set; } = string.Empty;
         public string EndTime { get; set; } = string.Empty;
         public int? DurationSeconds { get; set; }
+        public int AudioSampleRate { get; set; }
     }
 }

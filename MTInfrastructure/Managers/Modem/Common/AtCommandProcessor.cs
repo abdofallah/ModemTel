@@ -1,8 +1,8 @@
-﻿using MTCore.Entities.Modem.Events;
+using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using Microsoft.Extensions.Logging;
-using SerialPortInternal = Serialib_Port.SerialPort;
+using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -15,7 +15,22 @@ namespace MTInfrastructure.Managers.Modem.Common
 {
     public class AtCommandProcessor : ICommandProcessor
     {
-        private readonly SerialPortInternal _serialPort;
+        private const int SmsSilenceMs = 300;
+        private const int SmsMaxWaitMs = 3000;
+        private const int PromptTimeoutMs = 5000;
+        private const uint PayloadReadTimeoutMs = 5000;
+        private const string EndOfPayload = "\x1A";
+        private const string CancelPayload = "\x1B";
+        private const uint WaitCheckMs = 250;
+        private const int AbortReplyMs = 1000;
+        private const int EchoWaitMs = 1000;
+        private const int LateReplyMs = 10000;
+        private const string NoLine = "NATIVERROR: 0";
+        private const int MaxWriteAttempts = 5;
+        private const string NoCarrier = "NO CARRIER";
+
+        private readonly IAtPort _serialPort;
+        private readonly List<byte> _pushedBack = new List<byte>();
         private readonly ILogger _systemLogger;
         private IModemLogger? _modemLogger;
         private readonly ModemSettings _settings;
@@ -25,9 +40,15 @@ namespace MTInfrastructure.Managers.Modem.Common
         private Task? _processingTask;
         private bool _disposed;
         private bool _isProcessingTransaction;
+        private long _lateReplyUntil;
+        private const int StallThresholdMs = 8000;
+        private volatile string _portStage = "none";
+        private volatile string _currentWork = "idle";
+        private long _lastProgress = Environment.TickCount64;
 
         // Events
         public event EventHandler<CallEventArgs>? OnIncomingCall; // Not used directly here, handled in parsing
+        public event EventHandler? OnRing;
         public event EventHandler<MessageEventArgs>? OnIncomingMessage;
         public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
@@ -39,13 +60,14 @@ namespace MTInfrastructure.Managers.Modem.Common
         public bool IsPortOpen => _serialPort.IsOpen;
         public AtCommandProcessor(
             ILogger systemLogger,
-            ModemSettings settings
+            ModemSettings settings,
+            IAtPort? port = null
         )
         {
             _systemLogger = systemLogger;
             _settings = settings;
 
-            _serialPort = new SerialPortInternal();
+            _serialPort = port ?? new SerialAtPort();
 
             _commandQueue = new ConcurrentQueue<ModemATCommandData>();
             _transactionQueue = new ConcurrentQueue<ModemCommandTransaction>();
@@ -59,11 +81,12 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         public async Task<bool> OpenPortAsync()
         {
+            if (_disposed || _cts.IsCancellationRequested) return false;
             if (IsPortOpen) return true;
 
             try
             {
-                return _serialPort.Open(_settings.AtPort, 115200);
+                return TrackPortCall("open", () => _serialPort.Open(_settings.AtPort, 115200));
             }
             catch (Exception ex)
             {
@@ -78,7 +101,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 try
                 {
-                    _serialPort.Close();
+                    TrackPortCall("close", () => { _serialPort.Close(); return true; });
                 }
                 catch (Exception ex) 
                 {
@@ -91,11 +114,59 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             if (_processingTask == null || _processingTask.IsCompleted)
             {
-                _processingTask = Task.Run(ProcessCommandQueueAsync);
+                WatchForStallsAsync(_cts.Token).FireAndForget(_systemLogger);
+                _processingTask = Task.Run(async () =>
+                {
+                    try { await ProcessCommandQueueAsync(); }
+                    finally
+                    {
+                        ClosePort();
+                        FailPendingWork();
+                    }
+                });
             }
         }
 
+        private T TrackPortCall<T>(string stage, Func<T> portCall)
+        {
+            Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
+            _portStage = stage;
+            try
+            {
+                return portCall();
+            }
+            finally
+            {
+                _portStage = "none";
+                Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
+            }
+        }
+
+        private async Task WatchForStallsAsync(CancellationToken cancellationToken)
+        {
+            long reportedFor = 0;
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(1000, cancellationToken);
+                    long last = Interlocked.Read(ref _lastProgress);
+                    long stalledMs = Environment.TickCount64 - last;
+                    if (stalledMs < StallThresholdMs || reportedFor == last) continue;
+
+                    reportedFor = last;
+                    _systemLogger.LogError($"[{_settings.AtPort}] AT processing stalled for {stalledMs} ms. Port call: {_portStage}, command: {_currentWork}, port open: {IsPortOpen}");
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
         public bool WriteToSerialPort(string data)
+        {
+            return WriteRaw(data + "\r\n");
+        }
+
+        private bool WriteRaw(string data, int maxAttempts = MaxWriteAttempts)
         {
             if (!IsPortOpen)
             {
@@ -103,12 +174,18 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
-            byte[] commandBuffer = Encoding.UTF8.GetBytes(data + "\r\n");
+            byte[] commandBuffer = Encoding.UTF8.GetBytes(data);
 
             try
             {
                 // WriteBytes returns 1 on success, 0, -1 etc on failture
-                return _serialPort.WriteBytes(commandBuffer, _settings.CommandTimeoutMs) == 1;
+                int writeResult = -1;
+                for (int attempt = 1; attempt <= maxAttempts && writeResult == -1; attempt++)
+                {
+                    if (attempt > 1) Thread.Sleep(20);
+                    writeResult = TrackPortCall("write", () => _serialPort.WriteBytes(commandBuffer, _settings.CommandTimeoutMs));
+                }
+                return writeResult == 1;
             }
             catch (Exception ex)
             {
@@ -140,8 +217,16 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
         public async Task<(bool success, List<string> response)> SendCommandAsync(ModemATCommandData atCommand)
         {
+            atCommand.ResetResult();
             _commandQueue.Enqueue(atCommand);
+            if (_cts.IsCancellationRequested) FailPendingWork();
             return await atCommand.WaitForResponse();
+        }
+
+        private void FailPendingWork()
+        {
+            while (_transactionQueue.TryDequeue(out var transaction)) transaction.SetResult(false);
+            while (_commandQueue.TryDequeue(out var command)) command.SetResult(false, new List<string> { "MODEM_UNAVAILABLE" });
         }
 
         public ModemATCommandData CreateCommand(
@@ -171,6 +256,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
 
             _transactionQueue.Enqueue(transaction);
+            if (_cts.IsCancellationRequested) FailPendingWork();
             return await transaction.WaitForCompletion();
         }
 
@@ -215,6 +301,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                         if (!await OpenPortAsync())
                         {
                             await LogEvent(ModemLogTypeEnum.Error, "Failed to reopen AT Port. Retrying in 5s.");
+                            FailPendingWork();
                             await Task.Delay(5000, _cts.Token);
                             continue;
                         }
@@ -313,6 +400,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task ExecuteCommandAsync(ModemATCommandData command)
         {
+            _currentWork = command.Command;
             command.ResetResult();// in case we try to resuse ModemATCommandData
             var (success, response) = await ExecuteCommandInternalAsync(command);
             command.SetResult(success, response);
@@ -338,26 +426,84 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // A short delay *might* help, but isn't guaranteed. Let's try reading small chunks.
                 await TryClearSerialBufferForUnsolicited(command, linkedCts.Token);
 
+                if (command.IsAborted) return (false, new List<string> { "ABORTED" });
+
+                if (command.Payload != null) return await ExecutePayloadCommandAsync(command, command.Payload, linkedCts.Token);
+
                 // Send Command
-                if (!WriteToSerialPort(command.Command))
+                bool isWritten = WriteRaw(command.Command + "\r\n", command.IsSentOnce ? 1 : MaxWriteAttempts);
+                bool isWriteUncertain = !isWritten && command.IsSentOnce && IsPortOpen;
+                if (!isWritten && !isWriteUncertain)
                 {
-                    // reopen port in case of lag
-                    ClosePort();
+                    if (!OperatingSystem.IsWindows()) ClosePort();
                     await OpenPortAsync();
                     await LogEvent(ModemLogTypeEnum.Error, $"Failed to write command '{command.Command}' to port.", command);
                     return (false, new List<string> { "ERROR: Write failed" });
                 }
 
                 // Read Response
+                const int MaxPortRecoveries = 3;
+                int portRecoveries = 0;
                 string currentLine = string.Empty;
+                bool isEchoSeen = false;
+                bool isTimed = command.HasTotalTimeout || command.IsSentOnce;
+                var clock = Stopwatch.StartNew();
                 while (!linkedCts.Token.IsCancellationRequested)
                 {
                     try
                     {
-                        // Read until newline, respecting timeout
-                        currentLine = _serialPort.ReadString('\n', 1024, command.Timeout).Trim();
+                        currentLine = (isTimed ? ReadWholeLine(WaitCheckMs) : ReadLine(command.Timeout)).Trim();
 
                         if (string.IsNullOrWhiteSpace(currentLine)) continue;
+
+                        if (isTimed && currentLine == NoLine)
+                        {
+                            string? problem = command.IsAborted ? "ABORTED"
+                                : !IsPortOpen ? "PORT CLOSED"
+                                : isWriteUncertain && !isEchoSeen && clock.ElapsedMilliseconds >= EchoWaitMs ? "WRITE FAILED"
+                                : clock.ElapsedMilliseconds >= command.Timeout ? "NO REPLY"
+                                : null;
+                            if (problem == null) continue;
+
+                            if (command.HasTotalTimeout && problem != "WRITE FAILED") success = await StopWaitingAsync(command, linkedCts.Token);
+                            else ExpectLateReply();
+                            responseLines.Add(success ? "OK" : problem);
+                            break;
+                        }
+
+                        if (currentLine.StartsWith("NATIVERROR:"))
+                        {
+                            bool isTimeout = currentLine == "NATIVERROR: 0";
+                            if (!isTimeout && portRecoveries < MaxPortRecoveries)
+                            {
+                                portRecoveries++;
+                                string readError = currentLine;
+                                await Task.Delay(50, linkedCts.Token);
+                                if (IsPortOpen || await OpenPortAsync())
+                                {
+                                    await LogEvent(ModemLogTypeEnum.Warning, $"AT port read failed during '{command.Command}' ({readError}). Retrying.");
+                                    continue;
+                                }
+                            }
+
+                            success = false;
+                            responseLines.Add(currentLine);
+                            break;
+                        }
+
+                        if (currentLine.StartsWith("+CMT:"))
+                        {
+                            await ReceiveSmsAsync(currentLine, true, isEchoSeen ? null : command.Command.Trim(), linkedCts.Token);
+                            continue;
+                        }
+
+                        if (currentLine.StartsWith("+CUSD:"))
+                        {
+                            await ReceiveUssdAsync(currentLine, linkedCts.Token);
+                            continue;
+                        }
+
+                        if (currentLine.TrimStart('\x18', '\x1A', '\x1B', '>', ' ') == command.Command.Trim()) isEchoSeen = true;
 
                         // Check for Echo first (if not disabled by ATE0)
                         if (responseLines.Count == 0 && currentLine.Contains(command.Command))
@@ -367,8 +513,15 @@ namespace MTInfrastructure.Managers.Modem.Common
                         }
 
                         // Check for final success/failure markers
-                        bool isSuccessMarker = command.ExpectedSuccessResponses.Any(currentLine.Contains);
+                        bool isSuccessMarker = IsSuccess(command, currentLine);
                         bool isFailureMarker = command.ExpectedFailureResponses.Any(currentLine.Contains);
+
+                        bool isLateReply = Environment.TickCount64 < _lateReplyUntil;
+                        if ((isSuccessMarker || isFailureMarker) && !isEchoSeen && (isWriteUncertain || isLateReply || currentLine.StartsWith(NoCarrier)))
+                        {
+                            if (!currentLine.StartsWith(NoCarrier)) _lateReplyUntil = 0;
+                            continue;
+                        }
 
                         if (isSuccessMarker || isFailureMarker)
                         {
@@ -389,16 +542,6 @@ namespace MTInfrastructure.Managers.Modem.Common
 
                         // If it's not echo, final marker, or unsolicited, add it to response
                         responseLines.Add(currentLine);
-
-                        // 5. Handle specific multi-line prompt (e.g., SMS sending '> ')
-                        if (currentLine.Trim() == ">" && command.Command.StartsWith("AT+CMGS"))
-                        {
-                            // Don't break here, CMGS expects data + Ctrl+Z after the prompt
-                            // The caller of SendCommandAsync needs to handle writing the body
-                            // Set success true here? The command *itself* succeeded in giving the prompt
-                            success = true;
-                            break;
-                        }
                     }
                     catch (OperationCanceledException) // From linkedCts
                     {
@@ -459,20 +602,256 @@ namespace MTInfrastructure.Managers.Modem.Common
                 linkedCts.Dispose();
             }
         }
+
+        private static bool IsSuccess(ModemATCommandData command, string line)
+        {
+            return command.HasTotalTimeout || command.IsSentOnce ? command.ExpectedSuccessResponses.Contains(line) : command.ExpectedSuccessResponses.Any(line.Contains);
+        }
+
+        private void ExpectLateReply()
+        {
+            _lateReplyUntil = Environment.TickCount64 + LateReplyMs;
+        }
+
+        private async Task<bool> StopWaitingAsync(ModemATCommandData command, CancellationToken cancellationToken)
+        {
+            if (!WriteRaw("\r")) return false;
+
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < AbortReplyMs && !cancellationToken.IsCancellationRequested)
+            {
+                string line = ReadWholeLine(WaitCheckMs).Trim();
+                if (line.Length == 0 || line.StartsWith("NATIVERROR:")) continue;
+                if (IsSuccess(command, line)) return true;
+                if (command.ExpectedFailureResponses.Any(line.Contains)) return false;
+
+                if (line.StartsWith("+CMT:")) await ReceiveSmsAsync(line, true, null, cancellationToken);
+                else if (line.StartsWith("+CUSD:")) await ReceiveUssdAsync(line, cancellationToken);
+                else await ProcessPotentialUnsolicitedAsync(line, command);
+            }
+
+            ExpectLateReply();
+            return false;
+        }
+
+        private string ReadWholeLine(uint timeout)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!_pushedBack.Contains((byte)'\n'))
+            {
+                byte[] data = TrackPortCall("read line", () => _serialPort.ReadBytes(1024, 50));
+                if (data.Length == 0 && clock.ElapsedMilliseconds >= timeout) return NoLine;
+                _pushedBack.AddRange(data);
+            }
+            return ReadLine(timeout);
+        }
+
+        private string ReadLine(uint timeout)
+        {
+            if (_pushedBack.Count == 0) return TrackPortCall("read line", () => _serialPort.ReadString('\n', 1024, timeout));
+
+            int end = _pushedBack.IndexOf((byte)'\n');
+            int length = end >= 0 ? end + 1 : _pushedBack.Count;
+            string line = Encoding.UTF8.GetString(_pushedBack.GetRange(0, length).ToArray());
+            _pushedBack.RemoveRange(0, length);
+            if (end >= 0) return line;
+
+            string remainder = TrackPortCall("read line", () => _serialPort.ReadString('\n', 1024, timeout));
+            return remainder.StartsWith("NATIVERROR:") ? line : line + remainder;
+        }
+
+        private byte[] ReadAvailable(uint timeout)
+        {
+            if (_pushedBack.Count == 0) return TrackPortCall("flush read", () => _serialPort.ReadBytes(1024, timeout));
+
+            byte[] saved = _pushedBack.ToArray();
+            _pushedBack.Clear();
+            return saved;
+        }
+
+        private async Task ReceiveUssdAsync(string firstLine, CancellationToken cancellationToken)
+        {
+            string received = firstLine;
+            var clock = Stopwatch.StartNew();
+            while (!UssdMessage.IsComplete(received) && clock.ElapsedMilliseconds < SmsMaxWaitMs && !cancellationToken.IsCancellationRequested)
+            {
+                string line = ReadLine(1000);
+                if (line.StartsWith("NATIVERROR:")) break;
+                received += "\n" + line.TrimEnd('\r', '\n');
+            }
+
+            await HandleUssdAsync(received);
+        }
+
+        private async Task ReceiveSmsAsync(string header, bool isCommandPending, string? expectedEcho, CancellationToken cancellationToken)
+        {
+            var received = new StringBuilder();
+            var clock = Stopwatch.StartNew();
+            long lastDataAt = 0;
+            SmsFrame? frame = null;
+
+            while (frame == null)
+            {
+                byte[] data = ReadAvailable(50);
+                if (data.Length > 0)
+                {
+                    received.Append(Encoding.Latin1.GetString(data));
+                    lastDataAt = clock.ElapsedMilliseconds;
+                    frame = SmsFrame.ReadByLength(header, received.ToString());
+                    continue;
+                }
+
+                bool isSilent = received.Length > 0 && clock.ElapsedMilliseconds - lastDataAt >= SmsSilenceMs;
+                if (isSilent || clock.ElapsedMilliseconds >= SmsMaxWaitMs || !IsPortOpen || cancellationToken.IsCancellationRequested)
+                {
+                    frame = SmsFrame.ReadToEnd(received.ToString(), isCommandPending, expectedEcho);
+                }
+            }
+
+            _pushedBack.InsertRange(0, Encoding.Latin1.GetBytes(frame.Rest));
+            await HandleSmsAsync(header, frame.DecodeBody(header));
+        }
+
+        private async Task<(bool success, List<string> response)> ExecutePayloadCommandAsync(ModemATCommandData command, string payload, CancellationToken cancellationToken)
+        {
+            var response = new List<string>();
+
+            bool isCommandWritten = WriteRaw(command.Command + "\r", 1);
+            if (!isCommandWritten) await LogEvent(ModemLogTypeEnum.Warning, "The write of the SMS command reported an error. Waiting for the prompt.");
+
+            string? promptError = WaitForPrompt(cancellationToken);
+            if (promptError != null)
+            {
+                WriteRaw(CancelPayload);
+                ExpectLateReply();
+                response.Add(promptError);
+                await LogEvent(ModemLogTypeEnum.ATResponseFailed, $"Failed. Response:\n{promptError}", command);
+                return (false, response);
+            }
+
+            bool isTextWritten = WriteRaw(payload + EndOfPayload, 1);
+            if (!isTextWritten) await LogEvent(ModemLogTypeEnum.Warning, "The write of the SMS text reported an error. Waiting for the result of the modem.");
+
+            var echoLines = new Queue<string>(payload.Split('\n').Select(CleanPayloadEcho).Where(l => l.Length > 0));
+            var clock = Stopwatch.StartNew();
+            bool hasReference = false;
+            bool success = false;
+            while (clock.ElapsedMilliseconds < command.Timeout && !cancellationToken.IsCancellationRequested)
+            {
+                uint remaining = (uint)Math.Max(1, command.Timeout - clock.ElapsedMilliseconds);
+                string line = ReadLine(Math.Min(PayloadReadTimeoutMs, remaining)).Trim();
+                if (line.StartsWith("NATIVERROR:"))
+                {
+                    if (IsPortOpen) continue;
+                    break;
+                }
+
+                if (line.StartsWith("+CMT:"))
+                {
+                    await ReceiveSmsAsync(line, true, null, cancellationToken);
+                    continue;
+                }
+
+                if (line.StartsWith("+CUSD:"))
+                {
+                    await ReceiveUssdAsync(line, cancellationToken);
+                    continue;
+                }
+
+                string cleaned = CleanPayloadEcho(line);
+                if (cleaned.Length == 0 || line.Contains(command.Command)) continue;
+                if (!hasReference && echoLines.TryPeek(out var echo) && echo == cleaned)
+                {
+                    echoLines.Dequeue();
+                    continue;
+                }
+
+                if (line.StartsWith("+CMGS:"))
+                {
+                    hasReference = true;
+                    response.Add(line);
+                }
+                else if (line == "OK" && hasReference)
+                {
+                    response.Add(line);
+                    success = true;
+                    break;
+                }
+                else if (line == "ERROR" || line.StartsWith("+CMS ERROR") || line.StartsWith("+CME ERROR"))
+                {
+                    response.Add(line);
+                    break;
+                }
+                else
+                {
+                    await ProcessPotentialUnsolicitedAsync(line, command);
+                }
+            }
+
+            if (!success && !response.Any(l => l.Contains("ERROR")))
+            {
+                if (!isTextWritten) WriteRaw(CancelPayload);
+                ExpectLateReply();
+            }
+
+            await LogEvent(success ? ModemLogTypeEnum.ATResponseSuccess : ModemLogTypeEnum.ATResponseFailed, $"{(success ? "Success" : "Failed")}. Response:\n{string.Join("\n", response)}", command);
+            return (success, response);
+        }
+
+        private string? WaitForPrompt(CancellationToken cancellationToken)
+        {
+            string received = string.Empty;
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < PromptTimeoutMs && IsPortOpen && !cancellationToken.IsCancellationRequested)
+            {
+                received += Encoding.Latin1.GetString(ReadAvailable(50));
+
+                var prompt = Regex.Match(received, @"(^|\n)> ?");
+                if (prompt.Success)
+                {
+                    string rest = received.Substring(0, prompt.Index) + "\n" + received.Substring(prompt.Index + prompt.Length);
+                    _pushedBack.InsertRange(0, Encoding.Latin1.GetBytes(rest));
+                    return null;
+                }
+
+                var error = Regex.Match(received, @"(?:^|\n)(\+CM[ES] ERROR:[^\r\n]*|ERROR)\r?\n");
+                if (error.Success) return error.Groups[1].Value;
+            }
+            return "ERROR: No prompt";
+        }
+
+        private static string CleanPayloadEcho(string line)
+        {
+            return line.Trim('>', ' ', '\r', '\t', '\x1A');
+        }
+
         private async Task TryClearSerialBufferForUnsolicited(ModemATCommandData? currentCommand = null, CancellationToken cancellationToken = default)
         {
             try
             {
-                byte[] flushBuffer;
-                do
+                while (!cancellationToken.IsCancellationRequested)
                 {
-                    flushBuffer = _serialPort.ReadBytes(1024, 10);
-                    if (flushBuffer.Length > 0)
+                    var data = new List<byte>(ReadAvailable(10));
+                    if (data.Count == 0) break;
+
+                    while (data[^1] != (byte)'\n' && data.Count < 8192)
                     {
-                        string unsolicited = Encoding.UTF8.GetString(flushBuffer).Trim();
-                        await ProcessPotentialUnsolicitedAsync(unsolicited, currentCommand);
+                        byte[] more = ReadAvailable(20);
+                        if (more.Length == 0) break;
+                        data.AddRange(more);
                     }
-                } while (flushBuffer.Length > 0 && !cancellationToken.IsCancellationRequested);
+
+                    var textStart = Regex.Match(Encoding.Latin1.GetString(data.ToArray()), @"(?<=^|\n)\+(CMT|CUSD):");
+                    int unsolicitedLength = textStart.Success ? textStart.Index : data.Count;
+                    string unsolicited = Encoding.UTF8.GetString(data.GetRange(0, unsolicitedLength).ToArray()).Trim();
+                    if (unsolicited.Length > 0) await ProcessPotentialUnsolicitedAsync(unsolicited, currentCommand);
+                    if (!textStart.Success) continue;
+
+                    _pushedBack.InsertRange(0, data.Skip(unsolicitedLength));
+                    string firstLine = ReadLine(500).Trim();
+                    if (firstLine.StartsWith("+CMT:")) await ReceiveSmsAsync(firstLine, false, null, cancellationToken);
+                    else await ReceiveUssdAsync(firstLine, cancellationToken);
+                }
             }
             catch (Exception ex)
             {
@@ -508,22 +887,10 @@ namespace MTInfrastructure.Managers.Modem.Common
             var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             bool handledAny = false;
 
-            string? smsHeader = null;
-
             foreach (var line in lines)
             {
                 string trimmedLine = line.Trim();
                 if (string.IsNullOrWhiteSpace(trimmedLine)) continue;
-
-
-                // If we previously saw an SMS header, this line is the body
-                if (smsHeader != null)
-                {
-                    await HandleSmsAsync(smsHeader, trimmedLine);
-                    smsHeader = null; // Reset after handling body
-                    handledAny = true;
-                    continue; // Move to next line
-                }
 
 
                 // Check if the current line is a known unsolicited response START
@@ -547,14 +914,9 @@ namespace MTInfrastructure.Managers.Modem.Common
                         OnVoiceCallEndRecieved?.Invoke(this, null);
                         await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: Call End ({trimmedLine})");
                     }
-                    else if (trimmedLine.StartsWith("NO CARRIER"))
+                    else if (trimmedLine.StartsWith(NoCarrier))
                     {
-                        // nothing??
-                    }
-                    else if (trimmedLine.StartsWith("+CMT:")) // SMS header, expect body next
-                    {
-                        smsHeader = trimmedLine; // Store header, wait for next line (body)
-                                                 // Log is handled in HandleSmsAsync
+                        await LogEvent(ModemLogTypeEnum.Unsolicited, "URC: No Carrier");
                     }
                     else if (trimmedLine.StartsWith("+CMTI:")) // SMS index indicator
                     {
@@ -598,6 +960,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task HandleRingAsync(string line)
         {
+            OnRing?.Invoke(this, EventArgs.Empty);
             await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: Incoming Call {line}");
         }
 
@@ -621,25 +984,19 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
-        private async Task HandleSmsAsync(string headerLine, string bodyLine)
+        private async Task HandleSmsAsync(string headerLine, string body)
         {
             // +CMT: "<number>",["<alpha>"],"<timestamp>"[,<fo>,<pid>,<dcs>,<sca>,<tosca>,<length>]
             // Body follows on the next line
-            string phoneNumber = "unknown";
             try
             {
-                var match = Regex.Match(headerLine, @"\+CMT: ""([^""]+)"""); // Simplified extraction
-                if (match.Success)
-                {
-                    phoneNumber = match.Groups[1].Value;
-                }
-
-                OnIncomingMessage?.Invoke(this, new MessageEventArgs(phoneNumber, bodyLine.Trim()));
-                await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: SMS Received from {phoneNumber}");
+                var (phoneNumber, addressType) = SmsFrame.ReadSender(headerLine);
+                OnIncomingMessage?.Invoke(this, new MessageEventArgs(phoneNumber, body));
+                await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: SMS Received from {phoneNumber} (address type {addressType?.ToString() ?? "not given"})");
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Error handling incoming SMS URC: {ex.Message} (Header: {headerLine}, Body: {bodyLine})");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error handling incoming SMS URC: {ex.Message} (Header: {headerLine})");
             }
         }
 
@@ -687,36 +1044,23 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
-        private async Task HandleUssdAsync(string line)
+        private async Task HandleUssdAsync(string received)
         {
-            // +CUSD: <m>[,<str>,<dcs>]
-            // m=0: No further action required (network terminated)
-            // m=1: Further user action required (reply/cancel)
-            // m=2: USSD terminated by network
-            // m=4: Network initiated USSD request
-            // m=5: USSD terminated by OS
             try
             {
-                var match = Regex.Match(line, @"\+CUSD: (\d)(?:,""([^""]*)""(?:,(\d+))?)?");
-                if (match.Success)
+                var ussd = UssdMessage.Parse(received);
+                if (ussd == null)
                 {
-                    int m = int.Parse(match.Groups[1].Value);
-                    string message = match.Groups[2].Success ? match.Groups[2].Value : string.Empty;
-                    // int? dcs = match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : (int?)null; // Data Coding Scheme
-
-                    bool sessionActive = (m == 1); // Session typically stays active if m=1
-
-                    OnUssdResponse?.Invoke(this, new UssdEventArgs(message, sessionActive));
-                    await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: USSD Response (m={m}): {message}");
+                    await LogEvent(ModemLogTypeEnum.Warning, $"Could not parse CUSD: {received}");
+                    return;
                 }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Could not parse CUSD: {line}");
-                }
+
+                OnUssdResponse?.Invoke(this, new UssdEventArgs(ussd.Text, ussd.IsReplyExpected, ussd.HasNetworkText));
+                await LogEvent(ModemLogTypeEnum.USSDResponse, $"USSD reply (status {ussd.Status}): {ussd.Text}");
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Error handling USSD URC: {ex.Message} (Line: {line})");
+                await LogEvent(ModemLogTypeEnum.Error, $"Error handling USSD reply: {ex.Message} ({received})");
             }
         }
 
@@ -739,6 +1083,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     OnDtmfReceived = null;
                     OnIncomingMessage = null;
                     OnIncomingCall = null;
+                    OnRing = null;
 
                     _cts.Cancel(); // Signal tasks to stop
 
@@ -755,6 +1100,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
 
                     ClosePort(); // Close the serial port
+                    FailPendingWork();
 
                     _cts.Dispose(); // Dispose cancellation token source
                 }

@@ -1,0 +1,52 @@
+<div class="mt-console">
+    <div class="mt-console-bar">
+        <select class="form-select form-select-sm" id="consoleRangeSelect" aria-label="Log period">
+            <option value="1">Last hour</option>
+            <option value="3">Last 3 hours</option>
+            <option value="6">Last 6 hours</option>
+            <option value="12">Last 12 hours</option>
+            <option value="24">Last 24 hours</option>
+            <option value="custom">Choose dates</option>
+        </select>
+        <select class="form-select form-select-sm" id="consoleMaxLogsSelect" aria-label="Lines to show">
+            <option value="100">100 lines</option>
+            <option value="250">250 lines</option>
+            <option value="500">500 lines</option>
+            <option value="1000">1000 lines</option>
+        </select>
+        <div class="mt-switch form-switch p-0">
+            <input type="checkbox" class="form-check-input" role="switch" id="consoleFollowCheck" checked>
+            <label for="consoleFollowCheck">Live</label>
+        </div>
+        <span class="mt-soft mt-small" id="consoleStatus" role="status"></span>
+        <button type="button" class="btn btn-secondary btn-sm ms-auto" id="consoleReloadButton">
+            <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#reload"></use></svg> Reload
+        </button>
+    </div>
+    <div class="mt-console-range" id="consoleCustomRange" hidden>
+        <div>
+            <label for="consoleFromInput" class="form-label">From</label>
+            <input type="datetime-local" class="form-control" id="consoleFromInput">
+        </div>
+        <div>
+            <label for="consoleToInput" class="form-label">To</label>
+            <input type="datetime-local" class="form-control" id="consoleToInput" aria-describedby="consoleToInputError">
+        </div>
+        <div class="invalid-feedback" id="consoleToInputError"></div>
+    </div>
+    <div class="mt-console-output" id="consoleOutput" role="log" aria-live="off" aria-label="Modem log" tabindex="0">
+        <button type="button" class="btn btn-secondary btn-sm mb-2" id="consoleOlderButton" hidden>Load older lines</button>
+        <div id="consoleLines"></div>
+    </div>
+    <form class="mt-console-send" id="consoleCommandForm">
+        <select class="form-select" id="consoleCommandType" aria-label="Command type">
+            <option value="at">AT command</option>
+            <option value="ussd">USSD code</option>
+        </select>
+        <input type="text" class="form-control" id="consoleCommandInput" placeholder="AT+CSQ" aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="consoleUssdHint">
+        <button type="submit" class="btn btn-primary" id="consoleSendButton">Send</button>
+        <button type="button" class="btn btn-secondary" id="consoleCancelUssdButton" hidden>Cancel USSD</button>
+    </form>
+    <div class="mt-console-note mt-soft" id="consoleUssdHint" role="status"></div>
+    <div class="mt-console-note" id="consoleNote" role="status" dir="auto"></div>
+</div>

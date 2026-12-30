@@ -1,0 +1,47 @@
+<section class="mt-page" id="callsPage" aria-label="Calls" hidden>
+    <div class="mt-page-head">
+        <h1 class="mt-page-title">Calls</h1>
+    </div>
+    <form class="mt-toolbar" id="callFilters">
+        <div class="mt-search">
+            <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#search"></use></svg>
+            <input type="search" class="form-control" id="callSearchInput" placeholder="Search by phone number" aria-label="Search calls">
+        </div>
+        <div class="mt-filter">
+            <label for="callNumberSelect" class="form-label">Your number</label>
+            <select class="form-select" id="callNumberSelect"></select>
+        </div>
+        <div class="mt-filter">
+            <label for="callDirectionSelect" class="form-label">Direction</label>
+            <select class="form-select" id="callDirectionSelect">
+                <option value="">All</option>
+                <option value="Inbound">Incoming</option>
+                <option value="Outbound">Outgoing</option>
+            </select>
+        </div>
+        <div class="mt-filter">
+            <label for="callStatusSelect" class="form-label">Result</label>
+            <select class="form-select" id="callStatusSelect"></select>
+        </div>
+        <div class="mt-filter">
+            <label for="callFromInput" class="form-label">From</label>
+            <input type="date" class="form-control" id="callFromInput">
+        </div>
+        <div class="mt-filter">
+            <label for="callToInput" class="form-label">To</label>
+            <input type="date" class="form-control" id="callToInput" aria-describedby="callToInputError">
+            <div class="invalid-feedback" id="callToInputError"></div>
+        </div>
+    </form>
+    <dl class="mt-stats" id="callStats"></dl>
+    <div class="mt-table-wrap mt-table-cards" id="callsList"></div>
+    <nav class="mt-pager" id="callsPager" aria-label="Call pages"></nav>
+</section>
+
+<div class="offcanvas offcanvas-end" id="callDetails" tabindex="-1" aria-labelledby="callDetailsTitle">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="callDetailsTitle">Call</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body" id="callDetailsBody"></div>
+</div>

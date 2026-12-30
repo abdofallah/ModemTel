@@ -1,0 +1,141 @@
+<section class="mt-page" id="numbersPage" aria-label="Phone numbers" hidden>
+    <div class="mt-view" id="numbersListView">
+        <div class="mt-page-head">
+            <h1 class="mt-page-title">Phone numbers</h1>
+            <div class="mt-page-actions">
+                <a href="#numbers/new" class="btn btn-primary"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#add"></use></svg> Add number</a>
+            </div>
+        </div>
+        <div class="mt-toolbar">
+            <div class="mt-search">
+                <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#search"></use></svg>
+                <input type="search" class="form-control" id="numbersSearchInput" placeholder="Search by name, number or modem" aria-label="Search phone numbers">
+            </div>
+        </div>
+        <div class="mt-table-wrap mt-table-cards" id="numbersList"></div>
+    </div>
+
+    <div class="mt-view" id="numberManagerView" hidden>
+        <div class="mt-page-head">
+            <div class="mt-crumb">
+                <a href="#numbers" class="mt-icon-button" aria-label="Back to phone numbers"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#back"></use></svg></a>
+                <h1 class="mt-crumb-name" id="numberManagerName">Phone number</h1>
+                <span id="numberManagerState"></span>
+            </div>
+        </div>
+
+        <div id="numberManagerMessage"></div>
+
+        <div id="numberManagerBody" hidden>
+            <div class="mt-stack">
+                <form class="mt-stack" id="numberForm" novalidate>
+                    <section class="mt-card" aria-labelledby="numberDetailsTitle">
+                        <div class="mt-card-head">
+                            <h2 class="mt-card-title" id="numberDetailsTitle">Number</h2>
+                        </div>
+                        <div class="mt-card-body">
+                            <fieldset class="mt-fieldset mt-form-grid" data-number-fields>
+                                <div class="mt-form-wide">
+                                    <label for="numberFriendlyNameInput" class="form-label">Name</label>
+                                    <input type="text" class="form-control" id="numberFriendlyNameInput" autocomplete="off" aria-describedby="numberFriendlyNameInputError">
+                                    <div class="invalid-feedback" id="numberFriendlyNameInputError"></div>
+                                </div>
+                                <div>
+                                    <label for="numberCountrySelect" class="form-label">Country</label>
+                                    <select class="form-select" id="numberCountrySelect" aria-describedby="numberCountrySelectError"></select>
+                                    <div class="invalid-feedback" id="numberCountrySelectError"></div>
+                                </div>
+                                <div>
+                                    <label for="numberNumberInput" class="form-label">Phone number</label>
+                                    <input type="tel" class="form-control" id="numberNumberInput" autocomplete="off" aria-describedby="numberNumberInputHelp numberNumberInputError">
+                                    <div class="invalid-feedback" id="numberNumberInputError"></div>
+                                    <div class="form-text" id="numberNumberInputHelp">Without the country code.</div>
+                                </div>
+                                <div class="mt-switch form-switch p-0 mt-form-wide">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="numberIsActiveCheck" aria-describedby="numberIsActiveHelp">
+                                    <div>
+                                        <label for="numberIsActiveCheck">Active</label>
+                                        <div class="form-text" id="numberIsActiveHelp">When this is off, apps cannot use the number to call or send messages. Incoming calls and messages still arrive.</div>
+                                    </div>
+                                </div>
+                                <div class="mt-form-wide" id="numberModemField">
+                                    <span class="form-label d-block">Modem</span>
+                                    <span id="numberModemValue"></span>
+                                </div>
+                            </fieldset>
+                        </div>
+                    </section>
+
+                    <section class="mt-card" id="numberPermissionsCard" aria-labelledby="numberPermissionsTitle">
+                        <div class="mt-card-head">
+                            <h2 class="mt-card-title" id="numberPermissionsTitle">What this number can do</h2>
+                        </div>
+                        <div class="mt-card-body">
+                            <fieldset class="mt-fieldset mt-form-grid" data-number-fields>
+                                <div class="mt-switch form-switch p-0">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="numberCanMakeCallsCheck">
+                                    <label for="numberCanMakeCallsCheck">Make calls</label>
+                                </div>
+                                <div class="mt-switch form-switch p-0">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="numberCanReceiveCallsCheck" aria-describedby="numberCanReceiveCallsHelp">
+                                    <div>
+                                        <label for="numberCanReceiveCallsCheck">Receive calls</label>
+                                        <div class="form-text" id="numberCanReceiveCallsHelp">When this is off, calls are ignored. The caller still hears ringing.</div>
+                                    </div>
+                                </div>
+                                <div class="mt-switch form-switch p-0">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="numberCanSendSmsCheck">
+                                    <label for="numberCanSendSmsCheck">Send messages</label>
+                                </div>
+                                <div class="mt-switch form-switch p-0">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="numberCanReceiveSmsCheck" aria-describedby="numberCanReceiveSmsHelp">
+                                    <div>
+                                        <label for="numberCanReceiveSmsCheck">Receive messages</label>
+                                        <div class="form-text" id="numberCanReceiveSmsHelp">When this is off, incoming messages are dropped. They are not saved or sent to the webhook.</div>
+                                    </div>
+                                </div>
+                            </fieldset>
+                        </div>
+                    </section>
+
+                    <section class="mt-card" aria-labelledby="numberWebhooksTitle">
+                        <div class="mt-card-head">
+                            <h2 class="mt-card-title" id="numberWebhooksTitle">Webhooks</h2>
+                        </div>
+                        <div class="mt-card-body">
+                            <fieldset class="mt-fieldset mt-form-grid" data-number-fields>
+                                <div class="mt-form-wide">
+                                    <label for="numberCallWebhookInput" class="form-label">Incoming call URL</label>
+                                    <input type="url" class="form-control" id="numberCallWebhookInput" autocomplete="off" placeholder="https://" aria-describedby="numberCallWebhookInputHelp numberCallWebhookInputError">
+                                    <div class="invalid-feedback" id="numberCallWebhookInputError"></div>
+                                    <div class="form-text" id="numberCallWebhookInputHelp">ModemTel calls this URL when the number receives a call.</div>
+                                </div>
+                                <div class="mt-form-wide">
+                                    <label for="numberSmsWebhookInput" class="form-label">Incoming message URL</label>
+                                    <input type="url" class="form-control" id="numberSmsWebhookInput" autocomplete="off" placeholder="https://" aria-describedby="numberSmsWebhookInputHelp numberSmsWebhookInputError">
+                                    <div class="invalid-feedback" id="numberSmsWebhookInputError"></div>
+                                    <div class="form-text" id="numberSmsWebhookInputHelp">ModemTel calls this URL when the number receives a message.</div>
+                                </div>
+                            </fieldset>
+                        </div>
+                        <div class="mt-card-foot">
+                            <button type="submit" class="btn btn-primary" id="saveNumberButton" disabled>Save changes</button>
+                        </div>
+                    </section>
+                </form>
+
+                <section class="mt-card" id="numberDeleteCard" aria-labelledby="numberDeleteTitle">
+                    <div class="mt-card-head">
+                        <div>
+                            <h2 class="mt-card-title" id="numberDeleteTitle">Delete this number</h2>
+                            <p class="mt-card-note" id="numberDeleteNote"></p>
+                        </div>
+                        <div class="mt-card-end">
+                            <button type="button" class="btn btn-danger" id="deleteNumberButton" aria-describedby="numberDeleteNote">Delete</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</section>

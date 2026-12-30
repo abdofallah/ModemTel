@@ -25,8 +25,12 @@ namespace MTCore.Entities.Phone.Call
         public int? DurationSeconds { get; set; } = null;
 
         // Media session details
+        public int AudioSampleRate { get; set; } = 8000;
         public string? ClientStreamUrl { get; set; } = null;
         public string? StatusCallbackUrl { get; set; } = null;
+
+        [BsonIgnoreIfNull]
+        public string? PlanCode { get; set; } = null;
 
         // Logs
         public List<string> Logs { get; set; } = new List<string>();

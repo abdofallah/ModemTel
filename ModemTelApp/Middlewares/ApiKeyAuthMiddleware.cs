@@ -1,4 +1,5 @@
 ﻿using MTCore.Entities.Api;
+using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.Api;
 using System.Net;
 using System.Text.Json;
@@ -66,23 +67,10 @@ namespace ModemTelApp.Middlewares
             context.Items["ApiKeyData"] = apiKeyData;
 
             // Check route-specific permissions
-            if (context.Request.Path.StartsWithSegments("/api/numbers") &&
-                context.Request.Method == "POST" &&
-                !apiKeyData.CanManagePhoneNumbers)
+            string? deniedReason = ApiKeyPermissions.GetDeniedReason(context.Request.Path.Value, context.Request.Method, apiKeyData);
+            if (deniedReason != null)
             {
-                await RespondWithError(context, HttpStatusCode.Forbidden, "This API key doesn't have permission to manage phone numbers");
-                return;
-            }
-
-            if (context.Request.Path.StartsWithSegments("/api/calls") && !apiKeyData.CanMakeCalls)
-            {
-                await RespondWithError(context, HttpStatusCode.Forbidden, "This API key doesn't have permission to make calls");
-                return;
-            }
-
-            if (context.Request.Path.StartsWithSegments("/api/messages") && !apiKeyData.CanSendSms)
-            {
-                await RespondWithError(context, HttpStatusCode.Forbidden, "This API key doesn't have permission to send messages");
+                await RespondWithError(context, HttpStatusCode.Forbidden, deniedReason);
                 return;
             }
 

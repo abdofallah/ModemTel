@@ -1,0 +1,127 @@
+<section class="mt-page" id="plansPage" aria-label="SIM plans" hidden>
+    <div class="mt-view" id="plansListView">
+        <div class="mt-page-head">
+            <h1 class="mt-page-title">SIM plans</h1>
+        </div>
+        <div id="plansList"></div>
+    </div>
+
+    <div class="mt-view" id="planManagerView" hidden>
+        <div class="mt-page-head">
+            <div class="mt-crumb">
+                <a href="#plans" class="mt-icon-button" aria-label="Back to SIM plans"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#back"></use></svg></a>
+                <h1 class="mt-crumb-name" id="planManagerName">SIM plan</h1>
+                <span id="planManagerState"></span>
+            </div>
+        </div>
+
+        <div id="planManagerMessage"></div>
+
+        <div id="planManagerBody" hidden>
+            <nav class="mt-tabs" id="planTabs" aria-label="SIM plan">
+                <a class="nav-link" data-plan-view="details">Balance</a>
+                <a class="nav-link" data-plan-view="history">History</a>
+                <a class="nav-link" data-plan-view="setup">Set up</a>
+            </nav>
+
+            <div class="mt-stack mt-pane" id="planDetailsPane" hidden>
+                <div id="planStateNotice"></div>
+                <section class="mt-card" aria-labelledby="planBalanceTitle">
+                    <div class="mt-card-head">
+                        <div>
+                            <h2 class="mt-card-title" id="planBalanceTitle">What is left</h2>
+                            <p class="mt-card-note" id="planSyncNote"></p>
+                        </div>
+                        <div class="mt-card-end">
+                            <button type="button" class="btn btn-secondary btn-sm" id="correctPlanButton">Enter what is left</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="syncPlanButton">Check balance now</button>
+                        </div>
+                    </div>
+                    <div class="mt-card-body mt-stack" id="planBundles"></div>
+                </section>
+                <section class="mt-card" id="planRunCard" aria-labelledby="planRunTitle" hidden>
+                    <div class="mt-card-head">
+                        <h2 class="mt-card-title" id="planRunTitle">Balance check</h2>
+                        <div class="mt-card-end">
+                            <button type="button" class="btn btn-secondary btn-sm" id="cancelPlanSyncButton">Stop</button>
+                        </div>
+                    </div>
+                    <div class="mt-card-body" id="planRunBody"></div>
+                </section>
+                <section class="mt-card" aria-labelledby="planServicesTitle">
+                    <div class="mt-card-head">
+                        <h2 class="mt-card-title" id="planServicesTitle">What this number can do now</h2>
+                    </div>
+                    <ul class="mt-list" id="planServices"></ul>
+                </section>
+                <section class="mt-card" aria-labelledby="planFactsTitle">
+                    <div class="mt-card-head">
+                        <h2 class="mt-card-title" id="planFactsTitle">Plan</h2>
+                    </div>
+                    <div class="mt-card-body">
+                        <dl class="mt-facts" id="planFacts"></dl>
+                    </div>
+                </section>
+            </div>
+
+            <div class="mt-pane" id="planHistoryPane" hidden>
+                <form class="mt-toolbar" id="planHistoryFilters">
+                    <div class="mt-filter">
+                        <label for="planHistoryTypeSelect" class="form-label">Show</label>
+                        <select class="form-select" id="planHistoryTypeSelect"></select>
+                    </div>
+                    <div class="mt-filter">
+                        <label for="planHistoryFromInput" class="form-label">From</label>
+                        <input type="date" class="form-control" id="planHistoryFromInput">
+                    </div>
+                    <div class="mt-filter">
+                        <label for="planHistoryToInput" class="form-label">To</label>
+                        <input type="date" class="form-control" id="planHistoryToInput" aria-describedby="planHistoryToInputError">
+                        <div class="invalid-feedback" id="planHistoryToInputError"></div>
+                    </div>
+                </form>
+                <div class="mt-table-wrap mt-table-cards" id="planHistoryList"></div>
+                <nav class="mt-pager" id="planHistoryPager" aria-label="History pages"></nav>
+            </div>
+
+            <div class="mt-pane" id="planSetupPane" hidden>
+                <div id="planStart"></div>
+                <form id="planForm" novalidate hidden>
+                    <nav class="mt-steps" aria-label="Steps">
+                        <a data-plan-step="included">What is included</a>
+                        <a data-plan-step="limits">When it runs out</a>
+                        <a data-plan-step="check">Balance check</a>
+                    </nav>
+                    <fieldset class="mt-fieldset mt-stack" id="planFields">
+                        <div class="mt-stack mt-pane" id="planStepBody"></div>
+                    </fieldset>
+                    <div class="mt-save-bar">
+                        <button type="button" class="btn btn-danger" id="deletePlanButton" hidden>Delete plan</button>
+                        <a class="btn btn-secondary ms-auto" id="nextPlanStepLink">Next</a>
+                        <button type="submit" class="btn btn-primary" id="savePlanButton">Save plan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="modal fade" id="correctPlanModal" tabindex="-1" aria-labelledby="correctPlanTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="correctPlanForm" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title" id="correctPlanTitle">Enter what is left</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body mt-stack">
+                <p class="mt-soft mb-0">Leave a field empty to keep the value ModemTel has counted.</p>
+                <div class="mt-stack" id="correctPlanFields"></div>
+                <div class="invalid-feedback" id="correctPlanError" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="submitCorrectionButton">Save</button>
+            </div>
+        </form>
+    </div>
+</div>

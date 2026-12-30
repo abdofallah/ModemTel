@@ -2,7 +2,7 @@
 {
     public class ModemCommandTransaction
     {
-        private readonly TaskCompletionSource<(bool success, List<List<string>> responses)> _tcs = new();
+        private readonly TaskCompletionSource<(bool success, List<List<string>> responses)> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<ModemATCommandData> _commands = new();
         private readonly List<List<string>> _responses = new();
 

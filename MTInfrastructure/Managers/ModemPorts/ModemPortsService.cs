@@ -1,5 +1,6 @@
-﻿using MTCore.Entities.ModemPorts;
+using MTCore.Entities.ModemPorts;
 using MTCore.Interfaces.Modem;
+using MTInfrastructure.Managers.Live;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
@@ -23,10 +24,14 @@ namespace MTInfrastructure.Managers.ModemPorts
         private readonly ILogger<ModemPortsService> _logger;
         private readonly ModemRepository _modemRepository;
         private readonly ModemLogsRepository _modemLogsRepository;
+        private readonly QuectelVoiceBridge? _quectelVoiceBridge;
+        private readonly int _audioSampleRate;
 
         private PhoneNumberManager? _phoneNumberManager;
         private CallManager? _callManager;
         private MessageManager? _messageManager;
+        private LiveEventsManager? _liveEventsManager;
+        private NetworkModeSwitcher? _networkModeSwitcher;
 
         private List<string> _detectedModemsImei;
         private readonly ConcurrentDictionary<string, ModemPortInfo> _detectedModemsInfo;
@@ -40,12 +45,19 @@ namespace MTInfrastructure.Managers.ModemPorts
         public ModemPortsService(
             ILogger<ModemPortsService> logger,
             ModemRepository modemRepository,
-            ModemLogsRepository modemLogsRepository
+            ModemLogsRepository modemLogsRepository,
+            QuectelVoiceBridge? quectelVoiceBridge = null,
+            int audioSampleRate = 8000
         )
         {
+            if (audioSampleRate != 8000 && audioSampleRate != 16000)
+                throw new ArgumentOutOfRangeException(nameof(audioSampleRate), audioSampleRate, "ModemAudio:SampleRate must be 8000 or 16000.");
+
             _logger = logger;
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
+            _quectelVoiceBridge = quectelVoiceBridge;
+            _audioSampleRate = audioSampleRate;
 
             _detectedModemsImei = new List<string>();
             _detectedModemsInfo = new ConcurrentDictionary<string, ModemPortInfo>();
@@ -59,11 +71,13 @@ namespace MTInfrastructure.Managers.ModemPorts
         public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModemsInfo;
         public IReadOnlyDictionary<string, IModemManager> DetectedModemManagers => _detectedModemManagers;
 
-        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager)
+        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher)
         {
             _phoneNumberManager = phoneNumberManager;
             _callManager = callManager;
             _messageManager = messageManager;
+            _liveEventsManager = liveEventsManager;
+            _networkModeSwitcher = networkModeSwitcher;
         }
 
         private async Task SetAllModemsOfflineOnStartupAsync()
@@ -103,7 +117,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             }
 
             // Handle Disconnections
-            foreach (var imei in _detectedModemsImei)
+            foreach (var imei in _detectedModemsImei.ToList())
             {
                 if (_detectedModemsInfo.TryGetValue(imei, out var modemInfo))
                 {
@@ -118,6 +132,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                         _detectedModemsInfo.TryRemove(imei, out _);
                         _detectedModemsImei.RemoveAll(k => k == imei);
                         await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false);
+                        if (_callManager != null) await _callManager.HandleModemDisconnected(imei);
                     }
                 }
             }
@@ -224,7 +239,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                 {
                     ParentPort = hardwareInfo.ParentIdentifier,
                     AtPort = hardwareInfo.AtPort,
-                    AudioPort = hardwareInfo.AudioPort
+                    AudioPort = hardwareInfo.AudioPort,
+                    AudioSampleRate = _audioSampleRate
                 };
 
                 var commandProcessor = new AtCommandProcessor(_logger, settings);
@@ -236,13 +252,15 @@ namespace MTInfrastructure.Managers.ModemPorts
                         modemManager = new Simcom7600ModemManager(commandProcessor, null, settings, _logger);
                         break;
                     case ModemTypeEnum.QuectelEG25:
-                        modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo);
+                        modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo, _quectelVoiceBridge);
                         break;
                     default:
                         _logger.LogError($"Unsupported modem type detected: {hardwareInfo.ModemType}");
                         commandProcessor.Dispose();
                         return;
                 }
+
+                if (_networkModeSwitcher != null) modemManager.BeforeReady = _networkModeSwitcher.RestoreBeforeReady;
 
                 // Initialize the modem manager
                 bool initSuccess = await modemManager.InitializeAsync(true);
@@ -401,6 +419,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallBusy += HandleModemCallBusy;
             modemManager.OnIncomingMessage += HandleModemIncomingMessage;
             modemManager.OnStateChanged += HandleModemStateChanged;
+            modemManager.OnUssdResponse += HandleModemUssdResponse;
         }
         private void UnregisterModemEvents(IModemManager modemManager)
         {
@@ -412,6 +431,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallBusy -= HandleModemCallBusy;
             modemManager.OnIncomingMessage -= HandleModemIncomingMessage;
             modemManager.OnStateChanged -= HandleModemStateChanged;
+            modemManager.OnUssdResponse -= HandleModemUssdResponse;
         }
 
 
@@ -495,6 +515,14 @@ namespace MTInfrastructure.Managers.ModemPorts
                 {
                     await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming SMS from {args.PhoneNumber} ignored: No phone number configured for this modem.");
                 }
+            }
+        }
+
+        private void HandleModemUssdResponse(object? sender, UssdEventArgs args)
+        {
+            if (sender is IModemManager modemManager)
+            {
+                _liveEventsManager?.Publish("modem.ussd", new { imei = modemManager.IMEI, message = args.Message, isSessionActive = args.IsSessionActive });
             }
         }
 

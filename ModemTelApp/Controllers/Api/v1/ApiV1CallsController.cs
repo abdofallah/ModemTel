@@ -1,6 +1,8 @@
-﻿using MTCore.Entities.Api;
+using MTCore.Entities.Api;
 using MTCore.Models.Phone.Call;
+using MTCore.Entities.Phone.Plan;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Plans;
 using Microsoft.AspNetCore.Mvc;
 using MTCore.Entities.Phone.Call;
 
@@ -15,11 +17,13 @@ namespace ModemTelApp.Controllers.Api.v1
     {
         private readonly CallManager _callManager;
         private readonly PhoneNumberManager _phoneNumberManager;
+        private readonly PlanManager _planManager;
 
-        public ApiV1CallsController(CallManager callManager, PhoneNumberManager phoneNumberManager)
+        public ApiV1CallsController(CallManager callManager, PhoneNumberManager phoneNumberManager, PlanManager planManager)
         {
             _callManager = callManager;
             _phoneNumberManager = phoneNumberManager;
+            _planManager = planManager;
         }
 
         /// <summary>
@@ -109,6 +113,11 @@ namespace ModemTelApp.Controllers.Api.v1
                 var result = await _callManager.InitiateCall(model);
                 if (!result.Success)
                 {
+                    if (PlanCodes.IsRefusal(result.Code))
+                    {
+                        var details = await _planManager.GetRefusalDetails(model.PhoneNumberId, PlanServiceEnum.Calls, model.To);
+                        return BadRequest(new { error = new { message = result.Message, code = result.Code, details } });
+                    }
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
                 }
 
@@ -308,6 +317,7 @@ namespace ModemTelApp.Controllers.Api.v1
         /// </summary>
         /// <remarks>
         /// Ends an active or ringing call, whether it's an outbound or inbound call.
+        /// A call that was not answered yet gets the status Canceled and a no-answer status webhook.
         /// 
         /// Sample response:
         /// 

@@ -1,6 +1,9 @@
-﻿using MTCore.Entities.Api;
+using MTCore.Entities.Api;
 using MTCore.Models.Phone.Message;
+using MTCore.Entities.Phone.Message;
+using MTCore.Entities.Phone.Plan;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Plans;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ModemTelApp.Controllers.Api.v1
@@ -14,11 +17,13 @@ namespace ModemTelApp.Controllers.Api.v1
     {
         private readonly MessageManager _messageManager;
         private readonly PhoneNumberManager _phoneNumberManager;
+        private readonly PlanManager _planManager;
 
-        public ApiV1MessagesController(MessageManager messageManager, PhoneNumberManager phoneNumberManager)
+        public ApiV1MessagesController(MessageManager messageManager, PhoneNumberManager phoneNumberManager, PlanManager planManager)
         {
             _messageManager = messageManager;
             _phoneNumberManager = phoneNumberManager;
+            _planManager = planManager;
         }
 
         /// <summary>
@@ -55,11 +60,13 @@ namespace ModemTelApp.Controllers.Api.v1
         /// <param name="model">Message information with destination number, source phone number ID, and message body</param>
         /// <returns>Message details</returns>
         /// <response code="200">Returns the message details</response>
+        /// <response code="202">The modem did not confirm the message, so it may have been sent. Do not send it again automatically</response>
         /// <response code="400">If the message cannot be sent</response>
         /// <response code="401">If the API key is invalid</response>
         /// <response code="404">If the phone number is not found</response>
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status202Accepted)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -101,8 +108,15 @@ namespace ModemTelApp.Controllers.Api.v1
                 var result = await _messageManager.SendMessage(apiKeyData.Id, model);
                 if (!result.Success)
                 {
+                    if (PlanCodes.IsRefusal(result.Code))
+                    {
+                        var details = await _planManager.GetRefusalDetails(model.PhoneNumberId, PlanServiceEnum.Sms, model.To);
+                        return BadRequest(new { error = new { message = result.Message, code = result.Code, details } });
+                    }
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
                 }
+
+                if (result.Data!.Status == MessageStatusEnum.NotConfirmed.ToString()) return Accepted(new { data = result.Data });
 
                 return Ok(new { data = result.Data });
             }

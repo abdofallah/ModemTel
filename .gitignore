@@ -366,3 +366,19 @@ Dependencies/Serialib-Port/c-code/build-*
 
 ModemTelApp/models
 ModemTelApp/piper
+
+# ModemTel local files
+/.devtools/
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+/Website/dist/
+/Website/.astro/
+/Documentation/.next/
+/Documentation/.source/
+/Documentation/out/
+/Firmware/**/work/
+/ModemTelApp/wwwroot/libs/fontawesome-pro-*/
+/.vscode/
+/ModemTelApp/Recordings/

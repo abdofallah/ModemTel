@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Api;
+using MTCore.Entities.Api;
 using MTInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,10 +12,60 @@ namespace ModemTelApp.Controllers.Api.v1
     public class ApiV1PhoneNumbersController : ControllerBase
     {
         private readonly PhoneNumberManager _phoneNumberManager;
+        private readonly PlanManager _planManager;
+        private readonly BalanceCheckManager _balanceCheckManager;
 
-        public ApiV1PhoneNumbersController(PhoneNumberManager phoneNumberManager)
+        public ApiV1PhoneNumbersController(PhoneNumberManager phoneNumberManager, PlanManager planManager, BalanceCheckManager balanceCheckManager)
         {
             _phoneNumberManager = phoneNumberManager;
+            _planManager = planManager;
+            _balanceCheckManager = balanceCheckManager;
+        }
+
+        /// <summary>
+        /// Get the SIM plan of a phone number and what is left of it
+        /// </summary>
+        /// <param name="id">The ID of the phone number</param>
+        /// <response code="200">Returns the plan</response>
+        /// <response code="404">If the phone number or its plan is not found</response>
+        [HttpGet("{id}/plan")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetPlan(string id)
+        {
+            var result = await _planManager.GetPlan(id);
+            if (!result.Success) return NotFound(new { error = new { message = result.Message, code = result.Code } });
+            if (result.Data?.Plan == null) return NotFound(new { error = new { message = "This phone number has no plan", code = "GetPlan:NO_PLAN" } });
+
+            var plan = result.Data.Plan;
+            return Ok(new { data = new { phoneNumberId = id, name = plan.Name, price = plan.Price, currency = plan.Currency, renewsAutomatically = plan.Cycle.RenewsAutomatically, state = result.Data.State } });
+        }
+
+        /// <summary>
+        /// Start a balance check for a phone number
+        /// </summary>
+        /// <remarks>
+        /// Returns at once. Read the plan again to see the result. A balance can be checked once every 15 minutes.
+        /// </remarks>
+        /// <param name="id">The ID of the phone number</param>
+        /// <response code="202">The balance check was started</response>
+        /// <response code="400">If the balance check cannot start now</response>
+        /// <response code="404">If the phone number is not found</response>
+        [HttpPost("{id}/plan/sync")]
+        [ProducesResponseType(StatusCodes.Status202Accepted)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> StartPlanSync(string id)
+        {
+            var result = await _balanceCheckManager.StartSync(id, true);
+            if (!result.Success)
+            {
+                var body = new { error = new { message = result.Message, code = result.Code } };
+                return result.Code == "StartPlanRun:NOT_FOUND" ? NotFound(body) : BadRequest(body);
+            }
+            return Accepted(new { data = new { id = result.Data!.Id, phoneNumberId = id, status = result.Data.Status, startedAt = result.Data.StartedAt } });
         }
 
         /// <summary>

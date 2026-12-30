@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Enums;
+using MTCore.Entities.Enums;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
@@ -23,6 +23,9 @@ namespace MTCore.Interfaces.Modem
         bool IsInitialized { get; }
         ModemTypeEnum ModemType { get; }
         bool IsUssdSessionActive { get; }
+        bool IsUssdReplyExpected { get; }
+        ModemInformationData Information { get; }
+        (string Number, DateTime Since)? RingingIncomingCall { get; }
 
         // Events
         event EventHandler<CallEventArgs>? OnIncomingCall;
@@ -37,6 +40,8 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         event EventHandler<UssdEventArgs>? OnUssdResponse;
 
+        Func<IModemManager, Task>? BeforeReady { get; set; }
+
         // Core Methods
         Task<bool> InitializeAsync(bool setInitalizeSuccessStatus);
         Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false);
@@ -44,13 +49,13 @@ namespace MTCore.Interfaces.Modem
         void SetModemLogger(IModemLogger modemLogger);
 
         // Call Management
-        Task<bool> MakeCallAsync(string phoneNumber);
-        Task<bool> AnswerCallAsync();
+        Task<CallStartResultEnum> MakeCallAsync(string phoneNumber);
+        Task<CallAnswerResultEnum> AnswerCallAsync();
         Task<bool> EndActiveCallAsync(bool disableEndCallEventForNext = false); 
         Task<bool> EndRingingCallsAsync(bool disableMissCallEventForNext = false);
 
         // SMS Management
-        Task<bool> SendMessageAsync(string phoneNumber, string message);
+        Task<FunctionReturnResult> SendMessageAsync(string phoneNumber, string message);
         Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false);
         Task<bool> DeleteMessageAsync(int index);
         Task<bool> DeleteAllMessagesAsync();

@@ -1,0 +1,163 @@
+<section class="mt-page" id="settingsPage" aria-labelledby="settingsTitle" hidden>
+    <div class="mt-page-head">
+        <h1 class="mt-page-title" id="settingsTitle">Settings</h1>
+    </div>
+    <nav class="mt-tabs" aria-label="Settings">
+        <a class="nav-link" href="#settings" data-settings-view="api-keys">API keys</a>
+        <a class="nav-link" href="#settings/notifications" data-settings-view="notifications">Notifications</a>
+        <a class="nav-link" href="#settings/logs" data-settings-view="logs">Modem logs</a>
+        <a class="nav-link" href="#settings/updates" data-settings-view="updates">Updates</a>
+    </nav>
+
+    <div class="mt-pane" data-settings-pane="api-keys" hidden>
+        <div class="mt-toolbar">
+            <div class="mt-search">
+                <svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#search"></use></svg>
+                <input type="search" class="form-control" id="apiKeysSearchInput" placeholder="Search by name" aria-label="Search API keys">
+            </div>
+            <button type="button" class="btn btn-primary" id="createApiKeyButton"><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#add"></use></svg> Create API key</button>
+        </div>
+        <div class="mt-table-wrap mt-table-cards" id="apiKeysList"></div>
+    </div>
+
+    <div class="mt-stack mt-pane" data-settings-pane="notifications" hidden>
+        <section class="mt-card" aria-labelledby="notificationsTitle">
+            <div class="mt-card-head">
+                <h2 class="mt-card-title" id="notificationsTitle">Notifications</h2>
+                <div class="mt-card-end">
+                    <button type="button" class="btn btn-secondary btn-sm" id="readAllNotificationsButton" hidden>Mark all as read</button>
+                </div>
+            </div>
+            <div id="notificationsList"></div>
+            <div class="mt-card-foot" id="notificationsPagerFoot" hidden>
+                <nav class="mt-pager m-0 w-100" id="notificationsPager" aria-label="Notification pages"></nav>
+            </div>
+        </section>
+
+        <form class="mt-card" id="notificationSettingsForm" novalidate>
+            <div class="mt-card-head">
+                <div>
+                    <h2 class="mt-card-title">Send notifications to</h2>
+                    <p class="mt-card-note">Used for every SIM plan that has no webhook or email of its own.</p>
+                </div>
+            </div>
+            <div class="mt-card-body">
+                <div data-settings-message></div>
+                <fieldset class="mt-fieldset mt-form-grid" data-settings-fields>
+                    <div class="mt-form-wide">
+                        <label for="notificationWebhookInput" class="form-label">Webhook URL</label>
+                        <div class="mt-field-action">
+                            <input type="url" class="form-control" id="notificationWebhookInput" autocomplete="off" placeholder="https://" aria-describedby="notificationWebhookInputError">
+                            <button type="button" class="btn btn-secondary" data-test-channel="webhook">Send a test</button>
+                        </div>
+                        <div class="invalid-feedback" id="notificationWebhookInputError"></div>
+                    </div>
+                    <div class="mt-form-wide">
+                        <label for="notificationEmailsInput" class="form-label">Email addresses</label>
+                        <div class="mt-field-action">
+                            <input type="text" class="form-control" id="notificationEmailsInput" autocomplete="off" placeholder="name@example.com" aria-describedby="notificationEmailsInputHelp notificationEmailsInputError">
+                            <button type="button" class="btn btn-secondary" data-test-channel="email">Send a test</button>
+                        </div>
+                        <div class="invalid-feedback" id="notificationEmailsInputError"></div>
+                        <div class="form-text" id="notificationEmailsInputHelp"></div>
+                    </div>
+                </fieldset>
+            </div>
+            <div class="mt-card-foot">
+                <span class="mt-soft mt-small" id="notificationTestNote" role="status"></span>
+                <button type="submit" class="btn btn-primary" id="saveNotificationSettingsButton" disabled>Save changes</button>
+            </div>
+        </form>
+    </div>
+
+    <form class="mt-card mt-pane" id="logSettingsForm" data-settings-pane="logs" novalidate hidden>
+        <div class="mt-card-body">
+            <div data-settings-message></div>
+            <fieldset class="mt-fieldset mt-form-grid" data-settings-fields>
+                <div class="mt-switch form-switch p-0 mt-form-wide">
+                    <input type="checkbox" class="form-check-input" role="switch" id="logRetentionCheck" aria-describedby="logRetentionHelp">
+                    <div>
+                        <label for="logRetentionCheck">Delete old modem log lines</label>
+                        <div class="form-text" id="logRetentionHelp">When this is off, log lines are kept forever.</div>
+                    </div>
+                </div>
+                <div id="logRetentionDaysField">
+                    <label for="logRetentionDaysInput" class="form-label">Keep them for this many days</label>
+                    <input type="number" class="form-control" id="logRetentionDaysInput" min="1" max="3650" step="1" inputmode="numeric" aria-describedby="logRetentionDaysInputError">
+                    <div class="invalid-feedback" id="logRetentionDaysInputError"></div>
+                </div>
+            </fieldset>
+        </div>
+        <div class="mt-card-foot">
+            <button type="submit" class="btn btn-primary" id="saveLogSettingsButton" disabled>Save changes</button>
+        </div>
+    </form>
+
+    <section class="mt-card mt-pane" data-settings-pane="updates" aria-label="Updates" hidden>
+        <div class="mt-card-body" id="updateStatus"></div>
+        <div class="mt-card-foot">
+            <span class="mt-soft mt-small" id="updateCheckedAt"></span>
+            <button type="button" class="btn btn-secondary ms-auto" id="checkUpdatesButton">Check now</button>
+        </div>
+    </section>
+</section>
+
+<div class="modal fade" id="createApiKeyModal" tabindex="-1" aria-labelledby="createApiKeyTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" id="createApiKeyForm" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title" id="createApiKeyTitle">Create API key</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="createApiKeyMessage"></div>
+                <div class="mb-4">
+                    <label for="apiKeyNameInput" class="form-label">Name</label>
+                    <input type="text" class="form-control" id="apiKeyNameInput" autocomplete="off" aria-describedby="apiKeyNameInputError">
+                    <div class="invalid-feedback" id="apiKeyNameInputError"></div>
+                </div>
+                <fieldset class="mt-fieldset mt-stack">
+                    <legend class="mb-0">This key can</legend>
+                    <div class="mt-switch form-switch p-0">
+                        <input type="checkbox" class="form-check-input" role="switch" id="apiKeyCanMakeCallsCheck">
+                        <label for="apiKeyCanMakeCallsCheck">Make calls</label>
+                    </div>
+                    <div class="mt-switch form-switch p-0">
+                        <input type="checkbox" class="form-check-input" role="switch" id="apiKeyCanSendSmsCheck">
+                        <label for="apiKeyCanSendSmsCheck">Send messages</label>
+                    </div>
+                    <div class="mt-switch form-switch p-0">
+                        <input type="checkbox" class="form-check-input" role="switch" id="apiKeyCanManageNumbersCheck">
+                        <label for="apiKeyCanManageNumbersCheck">Manage phone numbers</label>
+                    </div>
+                </fieldset>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="submitApiKeyButton">Create key</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="apiKeyCreatedModal" tabindex="-1" aria-labelledby="apiKeyCreatedTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="apiKeyCreatedTitle">Copy your API key</h2>
+            </div>
+            <div class="modal-body">
+                <p>This is the only time the full key is shown. Store it somewhere safe.</p>
+                <label for="createdApiKeyInput" class="form-label">API key</label>
+                <div class="mt-copy">
+                    <input type="text" class="form-control" id="createdApiKeyInput" readonly>
+                    <button type="button" class="btn btn-primary" id="copyApiKeyButton">Copy</button>
+                </div>
+                <div class="form-text" id="copyApiKeyNote" role="status"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Done</button>
+            </div>
+        </div>
+    </div>
+</div>

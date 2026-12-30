@@ -1,0 +1,71 @@
+.mt-auth {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 32px 16px;
+}
+
+.mt-auth-theme {
+    align-self: flex-end;
+}
+
+.mt-auth-main {
+    width: 100%;
+    max-width: 420px;
+    margin: auto 0;
+    padding: 24px 0;
+}
+
+.mt-auth-main.is-wide {
+    max-width: 560px;
+}
+
+.mt-auth-logo {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: 40px;
+    margin-bottom: 28px;
+}
+
+.mt-auth-title {
+    margin: 0 0 6px;
+    font-size: 1.625rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+}
+
+.mt-auth-text {
+    margin: 0 0 28px;
+    color: var(--mt-text-soft);
+}
+
+.mt-auth-form {
+    display: grid;
+    gap: 18px;
+}
+
+.mt-auth-form .form-control {
+    min-height: 44px;
+}
+
+.mt-auth-form > .btn {
+    min-height: 44px;
+}
+
+.mt-password {
+    position: relative;
+}
+
+.mt-password > .form-control {
+    padding-right: 46px;
+    background-image: none;
+}
+
+.mt-password > .mt-icon-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+}

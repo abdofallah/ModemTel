@@ -59,8 +59,8 @@ namespace ModemTelApp.Controllers.App
                 return result;
             }
 
-            UserData? user = await _userManager.GetUserByEmail(model.Email);
-            if (user == null || !_userManager.ValidatePassword(user, model.Password))
+            UserData? user = await _userManager.SignIn(model.Email, model.Password);
+            if (user == null)
             {
                 result.Code = "AppAuthenticationController:Login:4";
                 result.Message = "Invalid email or password.";

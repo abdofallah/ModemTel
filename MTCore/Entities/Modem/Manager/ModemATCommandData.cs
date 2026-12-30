@@ -1,8 +1,9 @@
-﻿namespace MTCore.Entities.Modem.Manager
+namespace MTCore.Entities.Modem.Manager
 {
     public class ModemATCommandData
     {
         private TaskCompletionSource<(bool success, List<string> response)> _tcs;
+        private volatile bool _isAborted;
 
         public string Command { get; }
         public List<string> ExpectedSuccessResponses { get; set; }
@@ -11,6 +12,10 @@
         public bool IsMultiLine { get; }
         public bool DisableLogging { get; }
         public string CommandSource { get; }
+        public string? Payload { get; set; } = null;
+        public bool HasTotalTimeout { get; set; } = false;
+        public bool IsSentOnce { get; set; } = false;
+        public bool IsAborted => _isAborted;
 
         public ModemATCommandData(
             string command,
@@ -28,7 +33,12 @@
             IsMultiLine = isMultiLine;
             DisableLogging = disableLogging;
             CommandSource = commandSource;
-            _tcs = new TaskCompletionSource<(bool success, List<string> response)>();
+            _tcs = new TaskCompletionSource<(bool success, List<string> response)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public void Abort()
+        {
+            _isAborted = true;
         }
 
         public void SetResult(bool success, List<string>? response = null)
@@ -44,7 +54,7 @@
         public void ResetResult()
         {
             if (!_tcs.Task.IsCompleted && !_tcs.Task.IsCanceled && !_tcs.Task.IsFaulted) return;
-            _tcs = new TaskCompletionSource<(bool success, List<string> response)>();
+            _tcs = new TaskCompletionSource<(bool success, List<string> response)>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
     }
 }

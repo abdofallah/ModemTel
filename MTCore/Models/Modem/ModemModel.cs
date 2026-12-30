@@ -1,4 +1,7 @@
-﻿using MTCore.Entities.Modem;
+using MTCore.Entities.Modem;
+
+using MTCore.Models.Phone.Call;
+using System.Text.Json.Serialization;
 
 namespace MTCore.Models.Modem
 {
@@ -13,12 +16,23 @@ namespace MTCore.Models.Modem
 
         // Modem Manager State
         public string? PortId { get; set; } = null;
+        public string? Manufacturer { get; set; } = null;
+        public string? Model { get; set; } = null;
+        public string? Firmware { get; set; } = null;
+
+        [JsonConverter(typeof(JsonStringEnumConverter))]
         public ModemStateEnum State { get; set; } = ModemStateEnum.Unknown;
+        [JsonConverter(typeof(JsonStringEnumConverter))]
         public ModemSimStateEnum SimState { get; set; } = ModemSimStateEnum.Unknown;
         public string? OperatorName { get; set; } = null;
         public int? SignalStrength { get; set; } = null;
         public bool IsInCall { get; set; } = false;
         public bool IsUSSDSessionActive { get; set; } = false;
+        public bool IsUSSDReplyExpected { get; set; } = false;
+        public CurrentCallModel? CurrentCall { get; set; } = null;
+        public bool Is2GSwitchEnabled { get; set; } = false;
+        public bool Is2GSwitchTested { get; set; } = false;
+        public bool IsNetworkRestorePending { get; set; } = false;
     }
 
     public class ModemAssignedNumberModel

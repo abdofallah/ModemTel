@@ -1,8 +1,9 @@
-﻿using MTCore.Entities.User;
+﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.User;
 using MTCore.Models.App.Authentication;
 using MTInfrastructure.Repositories.User;
-using System.Security.Cryptography;
-using System.Text;
+using MongoDB.Driver;
+using MTInfrastructure.Helpers;
 
 namespace MTInfrastructure.Managers.User
 {
@@ -31,7 +32,7 @@ namespace MTInfrastructure.Managers.User
                 Email = model.Email,
                 FirstName = model.FirstName,
                 LastName = model.LastName,
-                PasswordSHA = HashPassword(model.Password)
+                PasswordSHA = PasswordHasher.Hash(model.Password)
             };
 
             bool insertResult = await _userDatabase.InsertUser(newUser);
@@ -64,19 +65,72 @@ namespace MTInfrastructure.Managers.User
             return await _userSessionDatabase.ValidateSession(userEmail, sessionId, authKey);
         }
 
-        public bool ValidatePassword(UserData user, string password)
+        public async Task<FunctionReturnResult<UserData>> ValidateDashboardSession(string? userEmail, string? sessionId, string? authKey)
         {
-            string hashedPassword = HashPassword(password);
-            return user.PasswordSHA == hashedPassword;
+            var result = new FunctionReturnResult<UserData>();
+
+            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail))
+            {
+                result.Code = "Session:1";
+                result.Message = "Please sign in";
+                return result;
+            }
+
+            if (!await ValidateSession(userEmail, sessionId, authKey))
+            {
+                result.Code = "Session:2";
+                result.Message = "Your session has expired. Please sign in again";
+                return result;
+            }
+
+            UserData? user = await GetUserByEmail(userEmail);
+            if (user == null)
+            {
+                result.Code = "Session:3";
+                result.Message = "User not found";
+                return result;
+            }
+
+            if (!user.Permissions.IsAdmin)
+            {
+                result.Code = "Session:4";
+                result.Message = "User is not an admin";
+                return result;
+            }
+
+            result.Success = true;
+            result.Data = user;
+            return result;
         }
 
-        public string HashPassword(string password)
+        public async Task EndSession(string? userEmail, string? sessionId, string? authKey)
         {
-            using (SHA256 sha256 = SHA256.Create())
+            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(authKey) || string.IsNullOrEmpty(userEmail)) return;
+
+            if (await ValidateSession(userEmail, sessionId, authKey))
             {
-                byte[] hashedBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
-                return Convert.ToBase64String(hashedBytes);
+                await _userSessionDatabase.RemoveSession(userEmail, sessionId);
             }
+        }
+
+        public async Task<UserData?> SignIn(string email, string password)
+        {
+            UserData? user = await GetUserByEmail(email);
+            if (user == null)
+            {
+                PasswordHasher.Hash(password);
+                return null;
+            }
+
+            if (!PasswordHasher.Verify(user.PasswordSHA, password)) return null;
+
+            if (PasswordHasher.NeedsUpgrade(user.PasswordSHA))
+            {
+                user.PasswordSHA = PasswordHasher.Hash(password);
+                await _userDatabase.UpdateUserByDeinition(user.Email, Builders<UserData>.Update.Set(u => u.PasswordSHA, user.PasswordSHA));
+            }
+
+            return user;
         }
 
         public string GenerateSessionAuthKey()

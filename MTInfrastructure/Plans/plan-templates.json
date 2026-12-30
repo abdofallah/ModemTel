@@ -1,0 +1,42 @@
+[
+  {
+    "id": "days-28",
+    "name": "28 days",
+    "description": "A prepaid plan that renews every 4 weeks, with local minutes and data.",
+    "isExample": false,
+    "plan": {
+      "name": "28 days",
+      "cycle": { "type": "Days", "days": 28, "startTime": "00:00", "renewsAutomatically": true },
+      "bundles": [
+        { "id": "local-minutes", "name": "Local minutes", "kind": "Minutes", "unit": "Minutes", "destinations": "Local", "roundingSeconds": 60 },
+        { "id": "data", "name": "Data", "kind": "Data", "unit": "GB" }
+      ]
+    }
+  },
+  {
+    "id": "monthly",
+    "name": "Monthly",
+    "description": "A plan that starts again on the same day of every month, with local minutes, SMS and data.",
+    "isExample": false,
+    "plan": {
+      "name": "Monthly",
+      "cycle": { "type": "Monthly", "monthDay": 1, "renewsAutomatically": true },
+      "bundles": [
+        { "id": "local-minutes", "name": "Local minutes", "kind": "Minutes", "unit": "Minutes", "destinations": "Local", "roundingSeconds": 60 },
+        { "id": "sms", "name": "SMS", "kind": "Sms", "unit": "Messages", "destinations": "Local" },
+        { "id": "data", "name": "Data", "kind": "Data", "unit": "GB" }
+      ]
+    }
+  },
+  {
+    "id": "pay-as-you-go",
+    "name": "Pay as you go only",
+    "description": "No bundles. Every call, SMS and MB is paid from the credit on the SIM.",
+    "isExample": false,
+    "plan": {
+      "name": "Pay as you go",
+      "cycle": { "type": "None" },
+      "payAsYouGo": { "mode": "Main" }
+    }
+  }
+]

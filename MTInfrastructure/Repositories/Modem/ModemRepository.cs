@@ -1,9 +1,10 @@
-﻿using MTCore.Entities.Modem;
+using MTCore.Entities.Modem;
+using MTInfrastructure.Managers.Modem;
 using MongoDB.Driver;
 
 namespace MTInfrastructure.Repositories.Modem
 {
-    public class ModemRepository
+    public class ModemRepository : INetworkModeStore
     {
         private readonly string CollectionName = "Modems";
         private readonly IMongoCollection<ModemData> _modemsCollection;
@@ -71,6 +72,37 @@ namespace MTInfrastructure.Repositories.Modem
             var filter = Builders<ModemData>.Filter.Eq(b => b.IMEI, imei);
             var result = await _modemsCollection.UpdateOneAsync(filter, updateDefinition);
             return result.IsAcknowledged;
+        }
+
+        public async Task<bool> IsSwitchEnabled(string imei)
+        {
+            return (await GetModemByIMEI(imei))?.Is2GSwitchEnabled == true;
+        }
+
+        public async Task<bool> SetSwitchEnabled(string imei, bool isEnabled)
+        {
+            var update = isEnabled
+                ? Builders<ModemData>.Update.Set(b => b.Is2GSwitchEnabled, true)
+                : Builders<ModemData>.Update.Unset(b => b.Is2GSwitchEnabled);
+            return (await _modemsCollection.UpdateOneAsync(b => b.IMEI == imei, update)).MatchedCount == 1;
+        }
+
+        public async Task<string?> GetRestoreMode(string imei)
+        {
+            return (await GetModemByIMEI(imei))?.NetworkRestoreMode;
+        }
+
+        public async Task<bool> SetRestoreMode(string imei, string? mode)
+        {
+            var update = mode == null
+                ? Builders<ModemData>.Update.Unset(b => b.NetworkRestoreMode)
+                : Builders<ModemData>.Update.Set(b => b.NetworkRestoreMode, mode);
+            return (await _modemsCollection.UpdateOneAsync(b => b.IMEI == imei, update)).MatchedCount == 1;
+        }
+
+        public async Task<List<string>> GetPendingRestores()
+        {
+            return (await _modemsCollection.Find(b => b.NetworkRestoreMode != null).ToListAsync()).Select(b => b.IMEI).ToList();
         }
 
         public async Task UpdateModemPhoneNumberId(string imei, string? phoneNumberId = null)

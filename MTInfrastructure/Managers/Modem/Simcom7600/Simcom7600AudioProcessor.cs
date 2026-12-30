@@ -13,6 +13,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 {
     public class Simcom7600AudioProcessor : IAudioProcessor
     {
+        private static readonly ConcurrentDictionary<string, bool> RateResetAttempts = new ConcurrentDictionary<string, bool>();
+
         private readonly SerialPortInternal _audioSerialPort;
         private IModemLogger? _modemLogger;
         private readonly ICommandProcessor _commandProcessor;
@@ -31,6 +33,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         private readonly SemaphoreSlim _writeBufferSemaphore = new SemaphoreSlim(0);
         private Task? _audioWriteTask;
         private bool _isWritingAudio;
+        private int _clearVersion;
 
         private CancellationTokenSource? _callAudioCts;
         
@@ -142,6 +145,15 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
                     //return false;
                 }
 
+                var (_, mode) = await _commandProcessor.SendCommandAsync("AT+CPCMFRM?", isMultiLine: true);
+                string otherRateParam = sampleRateParam == "1" ? "0" : "1";
+                if (mode.Any(line => line.Contains($"+CPCMFRM: {otherRateParam}")))
+                {
+                    await ResetForSampleRateAsync();
+                    return false;
+                }
+
+                RateResetAttempts.TryRemove(_settings.ParentPort, out _);
                 return true;
             }
             catch (Exception ex)
@@ -151,18 +163,51 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
   
+        private async Task ResetForSampleRateAsync()
+        {
+            var (callsRead, calls) = await _commandProcessor.SendCommandAsync("AT+CLCC", isMultiLine: true);
+            if (!callsRead || calls.Any(line => line.Contains("+CLCC:")))
+            {
+                await LogEvent(ModemLogTypeEnum.Warning, $"The modem must be reset to use {AudioSampleRate} Hz audio, but it may have an active call. Trying again shortly.");
+                return;
+            }
+
+            if (!RateResetAttempts.TryAdd(_settings.ParentPort, true))
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"The modem was reset but still does not use {AudioSampleRate} Hz audio. Unplug it and plug it back in.");
+                return;
+            }
+
+            var (reset, _) = await _commandProcessor.SendCommandAsync("AT+CRESET", timeout: 5000);
+            if (reset)
+            {
+                await LogEvent(ModemLogTypeEnum.Information, $"Resetting the modem to switch its audio to {AudioSampleRate} Hz.");
+            }
+            else
+            {
+                RateResetAttempts.TryRemove(_settings.ParentPort, out bool _);
+                await LogEvent(ModemLogTypeEnum.Error, "The modem did not accept the reset needed to change its audio rate.");
+            }
+        }
+
         private async Task<bool> EnablePcmStreamAsync()
         {
             try
             {
-                var (success, response) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
-                if (!success)
+                const int MaxAttempts = 3;
+                for (int attempt = 1; attempt <= MaxAttempts; attempt++)
                 {
-                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to send AT+CPCMREG=1: response:{string.Join(", ", response)}");
-                    return false;
+                    var (success, response) = await _commandProcessor.SendCommandAsync("AT+CPCMREG=1");
+                    if (success) return true;
+
+                    var (_, state) = await _commandProcessor.SendCommandAsync("AT+CPCMREG?", isMultiLine: true);
+                    if (state.Any(line => line.Contains("+CPCMREG: 1"))) return true;
+
+                    await LogEvent(ModemLogTypeEnum.Error, $"Failed to send AT+CPCMREG=1 (attempt {attempt}): response:{string.Join(", ", response)}");
+                    await Task.Delay(200);
                 }
 
-                return true;
+                return false;
             }
             catch (Exception ex)
             {
@@ -306,7 +351,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                     try
                     {
-                        readBuffer = _audioSerialPort.ReadBytes((uint)readBuffer.Length, 100);
+                        readBuffer = _audioSerialPort.ReadBytes(_settings.AudioReadBufferSize, 100);
                     }
                     catch (TimeoutException)
                     {
@@ -321,7 +366,7 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
                     if (readBuffer.Length > 0)
                     {
-                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(readBuffer));
+                        OnAudioDataReceived?.Invoke(this, new AudioDataEventArgs(readBuffer, AudioSampleRate, AudioBitsPerSample, AudioChannels));
                     }
                 }
                 catch (OperationCanceledException)
@@ -383,81 +428,70 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
 
         private async Task ProcessAudioWriteAsync(CancellationToken cancellationToken)
         {
-            const int MaxWriteChunkSize = 4096;
+            const int FrameMs = 40;
+            const int MaxBufferedMs = 200;
+            const int MaxWriteAttempts = 6;
 
-            var combinedBuffer = new List<byte>();
-            var stopwatch = new Stopwatch();
+            int bytesPerMs = (AudioBitsPerSample / 8) * AudioChannels * AudioSampleRate / 1000;
+            int frameBytes = bytesPerMs * FrameMs;
+            var pending = new List<byte>();
+            var clock = Stopwatch.StartNew();
+            double bufferedUntilMs = 0;
+            int clearVersion = Volatile.Read(ref _clearVersion);
 
             try
             {
                 while (_isWritingAudio && !cancellationToken.IsCancellationRequested)
                 {
                     await _writeBufferSemaphore.WaitAsync(cancellationToken);
-                    if (!_isWritingAudio || cancellationToken.IsCancellationRequested) break;
 
-                    stopwatch.Restart();
-                    while (_audioWriteBuffer.TryDequeue(out byte[]? dataChunk) && dataChunk != null)
+                    while (_isWritingAudio && !cancellationToken.IsCancellationRequested)
                     {
-                        combinedBuffer.AddRange(dataChunk);
-
-                        if (combinedBuffer.Count > MaxWriteChunkSize || stopwatch.ElapsedMilliseconds > 100) // Limit to ~1s buffer or 100ms dequeue time
+                        int currentClearVersion = Volatile.Read(ref _clearVersion);
+                        if (currentClearVersion != clearVersion)
                         {
-                            break;
+                            clearVersion = currentClearVersion;
+                            pending.Clear();
                         }
-                    }
-                    stopwatch.Stop();
 
-                    int totalBytesToWrite = combinedBuffer.Count;
-                    int bytesWritten = 0;
-                    stopwatch.Restart();
+                        while (pending.Count < frameBytes && _audioWriteBuffer.TryDequeue(out byte[]? dataChunk))
+                        {
+                            pending.AddRange(dataChunk);
+                        }
+                        if (pending.Count == 0) break;
 
-                    while (bytesWritten < totalBytesToWrite && !cancellationToken.IsCancellationRequested)
-                    {
+                        double aheadMs = bufferedUntilMs - clock.Elapsed.TotalMilliseconds;
+                        if (aheadMs > MaxBufferedMs)
+                        {
+                            await Task.Delay((int)Math.Ceiling(aheadMs - MaxBufferedMs), cancellationToken);
+                            continue;
+                        }
+
+                        int size = Math.Min(frameBytes, pending.Count);
+                        byte[] frame = pending.GetRange(0, size).ToArray();
+                        int writeResult = -1;
+                        for (int attempt = 1; attempt <= MaxWriteAttempts && writeResult != 1; attempt++)
+                        {
+                            if (!IsAudioPathActive || cancellationToken.IsCancellationRequested) break;
+                            if (attempt > 1) await Task.Delay(5, cancellationToken);
+                            writeResult = _audioSerialPort.WriteBytes(frame, 100);
+                        }
+
                         if (!IsAudioPathActive)
                         {
                             await LogEvent(ModemLogTypeEnum.Error, "Audio Write: Port closed unexpectedly during write.");
-                            combinedBuffer.Clear(); // Discard remaining data
-                            break; // Exit inner write loop
+                            return;
                         }
 
-                        int currentChunkSize = Math.Min(MaxWriteChunkSize, totalBytesToWrite - bytesWritten);
-                        byte[] writeChunk = combinedBuffer.GetRange(bytesWritten, currentChunkSize).ToArray(); // Consider using Spans if possible later
-
-                        try
+                        pending.RemoveRange(0, size);
+                        if (writeResult == 1)
                         {
-                            // WriteBytes returns 1 on success, -1 on error/timeout
-                            int writeResult = _audioSerialPort.WriteBytes(writeChunk, 100); // 100ms timeout per chunk write
-                            if (writeResult == 1) // Success
-                            {
-                                bytesWritten += currentChunkSize;
-
-                                int currentWriteDuration = (int)(((currentChunkSize * 1000) / ((AudioBitsPerSample / 8) * AudioSampleRate)) * 0.5);
-                                await Task.Delay(currentWriteDuration, cancellationToken);
-                            }
-                            else // Error or Timeout
-                            {
-                                await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: WriteBytes failed (returned {writeResult}).");
-                                // Optionally break or retry? Breaking is safer.
-                                combinedBuffer.RemoveRange(0, bytesWritten); // Remove successfully written parts if any before error
-                                break;
-                            }
+                            bufferedUntilMs = Math.Max(bufferedUntilMs, clock.Elapsed.TotalMilliseconds) + (double)size / bytesPerMs;
                         }
-                        catch (Exception ex)
+                        else if (!cancellationToken.IsCancellationRequested)
                         {
-                            await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Exception writing chunk: {ex.Message}");
-                            combinedBuffer.RemoveRange(0, bytesWritten);
-                            break; // Stop writing this batch on other errors
+                            await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: dropped {size} bytes after {MaxWriteAttempts} attempts (returned {writeResult}).");
                         }
-                    }
-
-                    if (bytesWritten > 0 && bytesWritten <= combinedBuffer.Count)
-                    {
-                        combinedBuffer.RemoveRange(0, bytesWritten);
-                    }
-
-                    if (combinedBuffer.Count > 0 && _isWritingAudio)
-                    {
-                        _writeBufferSemaphore.Release();
                     }
                 }
             }
@@ -472,10 +506,6 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             catch (Exception ex)
             {
                 await LogEvent(ModemLogTypeEnum.Error, $"Audio Write: Unhandled loop exception: {ex.Message}");
-            }
-            finally
-            {
-                combinedBuffer.Clear(); // Ensure buffer is cleared on exit
             }
         }
 
@@ -504,8 +534,8 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
         {
             try
             {
-                _audioWriteBuffer.TryDequeue(out _);
                 _audioWriteBuffer.Clear();
+                Interlocked.Increment(ref _clearVersion);
                 return true;
             }
             catch (Exception ex) {
