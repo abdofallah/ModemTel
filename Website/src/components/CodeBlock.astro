@@ -1,0 +1,26 @@
+---
+import { Code } from 'astro:components';
+import type { ComponentProps } from 'astro/types';
+import type { Dictionary } from '../i18n/en';
+
+interface Props {
+  code: string;
+  lang: ComponentProps<typeof Code>['lang'];
+  title: string;
+  labels: Dictionary['common'];
+}
+
+const { code, lang, title, labels } = Astro.props;
+---
+
+<figure class="code">
+  <figcaption>
+    <span>{title}</span>
+    <button type="button" data-umami-event="copy-code" data-copy={labels.copy} data-copied={labels.copied} data-failed={labels.copyFailed}>
+      <span aria-live="polite">{labels.copy}</span><span class="sr-only">: {title}</span>
+    </button>
+  </figcaption>
+  <div dir="ltr">
+    <Code code={code} lang={lang} theme="css-variables" />
+  </div>
+</figure>

@@ -1,0 +1,47 @@
+---
+import HeadArt from '../../components/HeadArt.astro';
+import Page from '../../layouts/Page.astro';
+import { releases } from '../../data/changelog';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, changelog } = dictionary(locale);
+const groups = ['added', 'changed', 'fixed', 'upgrade'] as const;
+---
+
+<Page locale={locale} path="/changelog/" title={changelog.title} description={changelog.description} crumb={nav.changelog}>
+  <header class="page-head has-art wrap">
+    <h1>{changelog.heading}</h1>
+    <p class="lead">{changelog.lead}</p>
+    <HeadArt name="changelog" />
+  </header>
+
+  <div class="section wrap">
+    {releases.length === 0 && (
+      <section class="empty">
+        <h2>{changelog.emptyTitle}</h2>
+        <p set:html={rich(changelog.emptyText, locale)} />
+      </section>
+    )}
+    {releases.map((release) => (
+      <section class="use" id={`v${release.version}`}>
+        <div>
+          <h2>{release.version}</h2>
+          <p class="updated"><time datetime={release.date}>{release.date}</time></p>
+        </div>
+        <div>
+          {groups.map((group) => release[group]?.length ? (
+            <>
+              <h3>{changelog[group]}</h3>
+              <ul class="points">
+                {release[group].map((item) => <li set:html={rich(item, locale)} />)}
+              </ul>
+            </>
+          ) : null)}
+        </div>
+      </section>
+    ))}
+  </div>
+</Page>

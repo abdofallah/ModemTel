@@ -1,0 +1,100 @@
+---
+import { cells, rings, voice, wave } from '../data/art';
+
+interface Props {
+  name: 'calls' | 'hardware' | 'uses' | 'docs' | 'changelog' | 'contact' | 'legal' | 'lost';
+}
+
+const { name } = Astro.props;
+const bars = voice(30, 1.4);
+---
+
+<svg class="head-art fx" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+  {name === 'calls' && (
+    <>
+      {[0, 1, 2, 3, 4].map((index) => (
+        <path class="s-person" opacity={1 - index * 0.19} stroke-width={3 - index * 0.4} d={wave({ width: 480, y: 118, height: 76 - index * 13, period: 480, phase: index * 0.32, detail: 0.2 })} />
+      ))}
+      {[0, 1, 2, 3, 4].map((index) => (
+        <path class="s-app" opacity={1 - index * 0.19} stroke-width={3 - index * 0.4} d={wave({ width: 480, y: 182, height: -76 + index * 13, period: 480, phase: index * 0.32, detail: 0.2 })} />
+      ))}
+      {[60, 180, 300, 420].map((x, index) => <circle class={index === 0 ? 'f-person a-beat' : index === 1 ? 'f-network a-beat' : 'f-app a-beat'} style={`--i:${index}`} cx={x} cy="150" r="13" />)}
+    </>
+  )}
+  {name === 'hardware' && (
+    <>
+      <g class="a-cells">{cells(10, 8, 30).map((d) => <path d={d} />)}</g>
+      <g class="t-network">{rings(5, 34, 28).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="196" cy="84" r={radius} />)}</g>
+      <path class="s-network" stroke-width="4" d="M196 170V84" />
+      <circle class="f-network" cx="196" cy="84" r="12" />
+      <rect class="g-panel" x="130" y="166" width="190" height="92" rx="12" />
+      <rect class="g-app" x="188" y="184" width="86" height="56" rx="6" />
+      <rect class="g-panel" x="320" y="190" width="44" height="44" rx="4" />
+      <path class="s-app" d="M206 202h48M206 216h30" />
+      <circle class="f-app a-beat" cx="158" cy="234" r="6" />
+    </>
+  )}
+  {name === 'uses' && (
+    <>
+      {[0, 1, 2, 3, 4].map((index) => (
+        <>
+          <path class={index % 2 ? 's-app' : 's-person'} opacity="0.65" d={`M240 150C${300} 150 ${300} ${40 + index * 55} 400 ${40 + index * 55}`} />
+          <circle class={index % 2 ? 'g-app' : 'g-person'} cx="418" cy={40 + index * 55} r="20" />
+          <circle class={index % 2 ? 'f-app a-beat' : 'f-person a-beat'} style={`--i:${index}`} cx="418" cy={40 + index * 55} r="7" />
+        </>
+      ))}
+      <g class="t-network">{rings(4, 40, 24).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="150" cy="150" r={radius} />)}</g>
+      <path class="s-network" stroke-width="3" d="M190 150h50" />
+      <path class="g-network" d="M124 112h38l16 16v52a8 8 0 0 1-8 8h-46a8 8 0 0 1-8-8v-60a8 8 0 0 1 8-8z" />
+      <rect class="f-network" x="132" y="142" width="32" height="28" rx="5" />
+    </>
+  )}
+  {name === 'docs' && (
+    <>
+      {[0, 1, 2, 3].map((index) => (
+        <g transform={`translate(${60 + index * 34} ${30 + index * 30})`}>
+          <rect class={index === 3 ? 'g-app' : 'g-panel'} width="280" height="150" rx="12" />
+          {index === 3 && (
+            <>
+              <path class="s-app" stroke-width="6" d="M24 34h70" />
+              <path class="s-person" stroke-width="6" d="M108 34h112" />
+              <path class="s-off" stroke-width="6" d="M44 62h96M44 88h140M44 114h64" />
+              <path class="s-amber" stroke-width="6" d="M156 62h70" />
+            </>
+          )}
+        </g>
+      ))}
+    </>
+  )}
+  {name === 'changelog' && (
+    <>
+      <path class="s-app" stroke-width="3" d="M40 150h330" />
+      <path class="s-off" stroke-width="3" d="M370 150h90" />
+      {[40, 122, 204, 286, 368].map((x, index) => <circle class={index === 4 ? 'g-off' : 'f-app a-beat'} style={`--i:${index}`} cx={x} cy="150" r={index === 4 ? 20 : 9} />)}
+      {[122, 286].map((x) => <path class="s-person" stroke-width="3" d={`M${x - 82} 150C${x - 50} 70 ${x + 30} 70 ${x + 82} 150`} />)}
+    </>
+  )}
+  {name === 'contact' && (
+    <>
+      <g class="t-person">{rings(5, 44, 27).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="150" cy="150" r={radius} />)}</g>
+      <g class="t-app">{rings(5, 44, 27).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="330" cy="150" r={radius} />)}</g>
+      <circle class="f-person" cx="150" cy="150" r="26" />
+      <circle class="f-app" cx="330" cy="150" r="26" />
+    </>
+  )}
+  {name === 'legal' && (
+    <>
+      <g class="a-cells">{cells(10, 8, 30).map((d) => <path d={d} />)}</g>
+      <path class="g-app" d="M240 40l96 34v72c0 60-44 98-96 116-52-18-96-56-96-116V74z" />
+      <path class="s-app" stroke-width="8" d="M200 150l28 28 54-58" />
+    </>
+  )}
+  {name === 'lost' && (
+    <>
+      {bars.map((height, index) => (
+        <rect class={index < 13 ? 'f-person' : 'g-off'} x={18 + index * 15} y={150 - height * (index < 13 ? 110 : 6)} width="7" height={height * (index < 13 ? 220 : 12)} rx="3.5" />
+      ))}
+      <path class="s-amber" stroke-width="4" d="M209 60v180" />
+    </>
+  )}
+</svg>

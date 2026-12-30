@@ -1,0 +1,94 @@
+---
+import HeadArt from '../../components/HeadArt.astro';
+import Page from '../../layouts/Page.astro';
+import ModemArt from '../../components/ModemArt.astro';
+import Table from '../../components/Table.astro';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, hardware } = dictionary(locale);
+---
+
+<Page locale={locale} path="/hardware/" title={hardware.title} description={hardware.description} crumb={nav.hardware} cta>
+  <header class="page-head has-art wrap">
+    <h1>{hardware.heading}</h1>
+    <p class="lead">{hardware.lead}</p>
+    <HeadArt name="hardware" />
+  </header>
+
+  <div class="wrap">
+    {hardware.modems.map((modem) => (
+      <section class="modem" id={modem.name.toLowerCase()}>
+        <div>
+          <ModemArt tested={modem.tested.length > 0} sound={modem.usb.startsWith('2c7c')} />
+          <h2><span>{modem.maker}</span>{modem.name}</h2>
+          <p class="modem-summary">{modem.summary}</p>
+          <dl class="facts">
+            <div>
+              <dt>{hardware.usbLabel}</dt>
+              <dd><code dir="ltr">{modem.usb}</code></dd>
+            </div>
+            <div>
+              <dt>{hardware.audioLabel}</dt>
+              <dd>{modem.audio}</dd>
+            </div>
+            <div>
+              <dt>{hardware.firmwareLabel}</dt>
+              <dd>{modem.firmware || hardware.none}</dd>
+            </div>
+          </dl>
+        </div>
+        <div>
+          <div class="results">
+            <div class="is-tested">
+              <h3>{hardware.testedLabel}</h3>
+              <ul>
+                {modem.tested.map((item) => <li>{item}</li>)}
+                {modem.tested.length === 0 && <li class="is-empty">{hardware.none}</li>}
+              </ul>
+            </div>
+            <div>
+              <h3>{hardware.untestedLabel}</h3>
+              <ul>
+                {modem.untested.map((item) => <li>{item}</li>)}
+              </ul>
+            </div>
+          </div>
+          {modem.notes.length > 0 && (
+            <div class="modem-notes">
+              {modem.notes.map((note) => <p set:html={rich(note, locale)} />)}
+            </div>
+          )}
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <section class="section wrap split" id="systems">
+    <div class="prose">
+      <h2>{hardware.systems.title}</h2>
+    </div>
+    <Table caption={hardware.systems.title} columns={hardware.systems.columns} rows={hardware.systems.rows} locale={locale} />
+  </section>
+
+  <section class="section wrap split" id="needs">
+    <div class="prose">
+      <h2>{hardware.needs.title}</h2>
+    </div>
+    <div>
+      <ol class="steps">
+        {hardware.needs.items.map((item) => <li><span>{item}</span></li>)}
+      </ol>
+      <p class="notice">{hardware.needs.tip}</p>
+    </div>
+  </section>
+
+  <section class="section wrap split" id="report">
+    <div class="prose">
+      <h2>{hardware.report.title}</h2>
+    </div>
+    <p set:html={rich(hardware.report.body, locale)} />
+  </section>
+</Page>

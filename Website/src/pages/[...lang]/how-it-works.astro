@@ -1,0 +1,93 @@
+---
+import HeadArt from '../../components/HeadArt.astro';
+import Page from '../../layouts/Page.astro';
+import CallLadder from '../../components/CallLadder.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Table from '../../components/Table.astro';
+import { incoming, outgoing } from '../../data/calls';
+import { samples } from '../../data/samples';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { common, nav, how, ladder, samples: names } = dictionary(locale);
+---
+
+<Page locale={locale} path="/how-it-works/" title={how.title} description={how.description} crumb={nav.how} cta>
+  <header class="page-head has-art wrap">
+    <h1>{how.heading}</h1>
+    <p class="lead">{how.lead}</p>
+    <HeadArt name="calls" />
+  </header>
+
+  <section class="section wrap" id="outgoing">
+    <div class="section-head">
+      <h2>{how.outgoing.title}</h2>
+      <p set:html={rich(how.outgoing.body, locale)} />
+    </div>
+    <CallLadder steps={outgoing} text={ladder.outgoing} lanes={ladder.lanes} to={common.to} and={common.and} label={how.outgoing.title} />
+    <div class="columns-2">
+      <CodeBlock code={samples.startCall} lang="bash" title={names.startCall} labels={common} />
+      <CodeBlock code={samples.startCallResponse} lang="json" title={names.startCallResponse} labels={common} />
+    </div>
+    <p class="after" set:html={rich(how.outgoing.after, locale)} />
+  </section>
+
+  <section class="section wrap" id="incoming">
+    <div class="section-head">
+      <h2>{how.incoming.title}</h2>
+      <p>{how.incoming.body}</p>
+    </div>
+    <CallLadder steps={incoming} text={ladder.incoming} lanes={ladder.lanes} to={common.to} and={common.and} label={how.incoming.title} />
+  </section>
+
+  <section class="section wrap" id="reply">
+    <div class="section-head">
+      <h2>{how.reply.title}</h2>
+      <p>{how.reply.body}</p>
+    </div>
+    <Table caption={how.reply.title} columns={how.reply.columns} rows={how.reply.rows} locale={locale} />
+    <ul class="points">
+      {how.reply.notes.map((note) => <li set:html={rich(note, locale)} />)}
+    </ul>
+    <div class="columns-3">
+      <CodeBlock code={samples.connect} lang="xml" title={names.connect} labels={common} />
+      <CodeBlock code={samples.reject} lang="xml" title={names.reject} labels={common} />
+      <CodeBlock code={samples.say} lang="xml" title={names.say} labels={common} />
+    </div>
+  </section>
+
+  <section class="section wrap split" id="events">
+    <div class="prose">
+      <h2>{how.events.title}</h2>
+      <p set:html={rich(how.events.body, locale)} />
+    </div>
+    <div class="stack">
+      <Table caption={how.events.title} columns={how.events.columns} rows={how.events.rows} locale={locale} />
+      <CodeBlock code={samples.completed} lang="json" title={names.completed} labels={common} />
+      <p class="notice">{how.events.security}</p>
+    </div>
+  </section>
+
+  <section class="section wrap split" id="stream">
+    <div class="prose">
+      <h2>{how.stream.title}</h2>
+      <p>{how.stream.body}</p>
+    </div>
+    <div class="stack">
+      <CodeBlock code={samples.streamHeaders} lang="http" title={names.streamHeaders} labels={common} />
+      <ul class="points">
+        {how.stream.points.map((point) => <li set:html={rich(point, locale)} />)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section wrap split" id="example">
+    <div class="prose">
+      <h2>{how.server.title}</h2>
+      <p set:html={rich(how.server.body, locale)} />
+    </div>
+    <CodeBlock code={samples.server} lang="js" title={names.server} labels={common} />
+  </section>
+</Page>

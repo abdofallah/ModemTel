@@ -1,0 +1,11 @@
+---
+import Legal from '../../layouts/Legal.astro';
+import { dictionary, localeFrom, localePaths } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, terms } = dictionary(locale);
+---
+
+<Legal locale={locale} path="/terms/" crumb={nav.terms} text={terms} />

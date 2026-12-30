@@ -1,0 +1,59 @@
+---
+import HeadArt from '../../components/HeadArt.astro';
+import Page from '../../layouts/Page.astro';
+import UseArt from '../../components/UseArt.astro';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, uses } = dictionary(locale);
+---
+
+<Page locale={locale} path="/use-cases/" title={uses.title} description={uses.description} crumb={nav.uses} cta>
+  <header class="page-head has-art wrap">
+    <h1>{uses.heading}</h1>
+    <p class="lead">{uses.lead}</p>
+    <HeadArt name="uses" />
+  </header>
+
+  <div class="wrap">
+    {uses.items.map((item) => (
+      <section class="use" id={item.id}>
+        <div>
+          <h2>{item.title}</h2>
+          <UseArt name={item.id} />
+        </div>
+        <div>
+          <p set:html={rich(item.text, locale)} />
+          <dl class="facts">
+            <div>
+              <dt>{uses.usesLabel}</dt>
+              <dd>
+                <ul class="parts">
+                  {item.parts.map((part) => <li set:html={rich(part, locale)} />)}
+                </ul>
+              </dd>
+            </div>
+            <div>
+              <dt>{uses.watchLabel}</dt>
+              <dd>{item.watch}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <section class="section wrap split" id="not-a-fit">
+    <div class="prose">
+      <h2>{uses.not.title}</h2>
+    </div>
+    <div>
+      <ul class="points">
+        {uses.not.items.map((item) => <li>{item}</li>)}
+      </ul>
+      <p class="notice">{uses.not.note}</p>
+    </div>
+  </section>
+</Page>

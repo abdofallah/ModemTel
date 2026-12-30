@@ -1,0 +1,31 @@
+---
+import { rich } from '../i18n';
+import type { Dictionary } from '../i18n/en';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  labels: Dictionary['home']['plan']['minutes'];
+  locale: Locale;
+}
+
+const { labels, locale } = Astro.props;
+const minutes = Array.from({ length: 24 }, (_, index) => index);
+---
+
+<div class="minutes fx">
+  <svg viewBox="0 0 960 130" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    {minutes.map((index) => {
+      const low = index > 18;
+      return (
+        <>
+          <rect class="g-off" x={index * 32 + 2} y="10" width="24" height="110" rx="6" />
+          <rect class:list={['a-spend', low ? 'f-amber' : 'f-app']} style={`--i:${index}`} x={index * 32 + 2} y="10" width="24" height="110" rx="6" />
+        </>
+      );
+    })}
+    {[0, 1, 2, 3].map((index) => <rect class="g-amber" x={792 + index * 42} y={32 + index * 8} width="32" height={88 - index * 8} rx="16" />)}
+  </svg>
+  <ol>
+    {labels.map((label) => <li set:html={rich(label, locale)} />)}
+  </ol>
+</div>

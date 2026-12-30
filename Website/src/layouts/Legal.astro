@@ -1,0 +1,37 @@
+﻿---
+import HeadArt from '../components/HeadArt.astro';
+import Page from '../layouts/Page.astro';
+import { SITE } from '../config';
+import { rich } from '../i18n';
+import type { Dictionary } from '../i18n/en';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  locale: Locale;
+  path: string;
+  crumb: string;
+  text: Dictionary['privacy'];
+}
+
+const { locale, path, crumb, text } = Astro.props;
+---
+
+<Page locale={locale} path={path} title={text.title} description={text.description} crumb={crumb}>
+  <header class="page-head has-art wrap">
+    <h1>{text.heading}</h1>
+    <p class="lead">{text.lead}</p>
+    <p class="updated">{text.updated}: <time datetime={SITE.legalUpdated}>{SITE.legalUpdated}</time></p>
+    <HeadArt name="legal" />
+  </header>
+
+  <div class="section wrap">
+    <div class="legal">
+      {text.sections.map((section) => (
+        <section>
+          <h2>{section.title}</h2>
+          {section.paragraphs.map((paragraph) => <p set:html={rich(paragraph, locale)} />)}
+        </section>
+      ))}
+    </div>
+  </div>
+</Page>

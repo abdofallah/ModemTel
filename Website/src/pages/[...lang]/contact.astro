@@ -1,0 +1,29 @@
+---
+import HeadArt from '../../components/HeadArt.astro';
+import Page from '../../layouts/Page.astro';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, contact } = dictionary(locale);
+---
+
+<Page locale={locale} path="/contact/" title={contact.title} description={contact.description} crumb={nav.contact}>
+  <header class="page-head has-art wrap">
+    <h1>{contact.heading}</h1>
+    <p class="lead">{contact.lead}</p>
+    <HeadArt name="contact" />
+  </header>
+
+  <div class="wrap">
+    {contact.items.map((item) => (
+      <section class="use">
+        <h2>{item.title}</h2>
+        <div>
+          <p set:html={rich(item.text, locale)} />
+        </div>
+      </section>
+    ))}
+  </div>
+</Page>

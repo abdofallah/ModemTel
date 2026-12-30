@@ -1,0 +1,63 @@
+---
+import { rings, voice } from '../data/art';
+import type { FeatureId, FeatureText } from '../data/features';
+import { rich } from '../i18n';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  id: FeatureId;
+  text: FeatureText;
+  locale: Locale;
+}
+
+const { id, text, locale } = Astro.props;
+const bars = voice(24, 0.8);
+---
+
+<section class="section wrap feature" id={id}>
+  <svg class="feature-art fx" viewBox="0 0 400 240" aria-hidden="true" focusable="false">
+    {id === 'listen' && (
+      <>
+        {bars.map((height, index) => <rect class={index % 2 ? 'f-app' : 'f-person'} x={34 + index * 14} y={120 - height * 60} width="7" height={height * 120} rx="3.5" />)}
+        <path class="s-network" stroke-width="5" d="M60 150v-30a140 100 0 0 1 280 0v30" />
+        <rect class="f-network" x="44" y="140" width="32" height="56" rx="12" />
+        <rect class="f-network" x="324" y="140" width="32" height="56" rx="12" />
+      </>
+    )}
+    {id === 'record' && (
+      <>
+        {bars.map((height, index) => <rect class="f-app" x={34 + index * 14} y={150 - height * 50} width="7" height={height * 100} rx="3.5" />)}
+        <g class="t-person">{rings(3, 26, 16).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="200" cy="54" r={radius} />)}</g>
+        <circle class="f-person" cx="200" cy="54" r="16" />
+      </>
+    )}
+    {id === 'key-numbers' && (
+      <>
+        <g class="t-app">{rings(3, 52, 14).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="82" cy="120" r={radius} />)}</g>
+        <circle class="g-app" stroke-width="6" cx="82" cy="120" r="38" />
+        <circle class="f-app" cx="82" cy="120" r="11" />
+        <path class="s-app" stroke-width="10" d="M120 120h130M176 120v26M206 120v18" />
+        {[46, 120, 194].map((y, index) => (
+          <g>
+            <path class={index === 1 ? 'g-network' : 'g-off'} stroke-width="3" d={`M280 ${y - 29}h62l22 20v32a6 6 0 0 1-6 6h-78a6 6 0 0 1-6-6v-46a6 6 0 0 1 6-6z`} />
+            <rect class={index === 1 ? 'f-network a-beat' : 's-off'} x="290" y={y - 14} width="32" height="28" rx="5" />
+          </g>
+        ))}
+      </>
+    )}
+    {id === 'data' && (
+      <>
+        {[60, 100, 140, 180].map((y, index) => <path class={index % 2 ? 's-network' : 's-app'} stroke-width="5" d={`M30 ${y}h110c60 0 60 ${120 - y} 120 ${120 - y}h110`} />)}
+        <circle class="g-network" cx="250" cy="120" r="34" />
+      </>
+    )}
+  </svg>
+  <div>
+    <h2>{text.title}</h2>
+    <p class="feature-body" set:html={rich(text.body, locale)} />
+    <ul class="points">
+      {text.points.map((point) => <li set:html={rich(point, locale)} />)}
+    </ul>
+    {text.note && <p class="notice" set:html={rich(text.note, locale)} />}
+  </div>
+</section>

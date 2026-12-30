@@ -1,0 +1,49 @@
+---
+import type { Dictionary } from '../i18n/en';
+
+interface Props {
+  labels: Dictionary['home']['tested'];
+}
+
+const { labels } = Astro.props;
+---
+
+<div class="matrix-box">
+  <table class="matrix">
+    <caption class="sr-only">{labels.title}</caption>
+    <thead>
+      <tr>
+        <td></td>
+        {labels.modems.map((modem) => <th scope="col">{modem}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {labels.checks.map((check) => (
+        <tr>
+          <th scope="row">{check.name}</th>
+          {check.states.map((state) => (
+            <td>
+              <svg class={`state state-${state}`} viewBox="0 0 24 24" role="img" aria-label={labels.states[state]} focusable="false">
+                <circle cx="12" cy="12" r="9" />
+                {state === 'yes' && <path d="M8 12.3l2.8 2.8L16 9.6" />}
+                {state === 'part' && <path class="state-half" d="M12 3a9 9 0 0 1 0 18z" />}
+              </svg>
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <ul class="matrix-key">
+    {(['yes', 'part', 'no'] as const).map((state) => (
+      <li>
+        <svg class={`state state-${state}`} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="9" />
+          {state === 'yes' && <path d="M8 12.3l2.8 2.8L16 9.6" />}
+          {state === 'part' && <path class="state-half" d="M12 3a9 9 0 0 1 0 18z" />}
+        </svg>
+        <span>{labels.states[state]}</span>
+      </li>
+    ))}
+  </ul>
+</div>

@@ -1,0 +1,40 @@
+---
+import type { Step } from '../data/calls';
+
+interface Props {
+  steps: Step[];
+  text: Record<string, { title: string; note: string }>;
+  lanes: string[];
+  to: string;
+  and: string;
+  label: string;
+}
+
+const { steps, text, lanes, to, and, label } = Astro.props;
+---
+
+<div class="ladder fx">
+  <div class="ladder-lanes" aria-hidden="true">
+    {lanes.map((lane) => <span>{lane}</span>)}
+  </div>
+  <ol aria-label={label}>
+    {steps.map((step) => {
+      const copy = text[step.id];
+      const start = Math.min(step.from, step.to);
+      const span = Math.abs(step.from - step.to);
+      return (
+        <li class:list={[`from-${step.from}`, { back: step.from > step.to, audio: step.audio }]}>
+          <div class="ladder-message" style={`--start:${start};--span:${span}`}>
+            <span class="ladder-route">
+              {lanes[step.from]} {step.audio ? and : to} {lanes[step.to]}
+            </span>
+            <strong>{copy.title}</strong>
+            <i aria-hidden="true" />
+            {step.code && <code dir="ltr">{step.code}</code>}
+            {copy.note && <small>{copy.note}</small>}
+          </div>
+        </li>
+      );
+    })}
+  </ol>
+</div>

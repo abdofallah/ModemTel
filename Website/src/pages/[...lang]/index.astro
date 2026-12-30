@@ -1,0 +1,136 @@
+---
+import Page from '../../layouts/Page.astro';
+import Chain from '../../components/Chain.astro';
+import ChoiceArt from '../../components/ChoiceArt.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Feature from '../../components/Feature.astro';
+import LimitArt from '../../components/LimitArt.astro';
+import LiveCall from '../../components/LiveCall.astro';
+import MinuteArt from '../../components/MinuteArt.astro';
+import RingArt from '../../components/RingArt.astro';
+import SimPlan from '../../components/SimPlan.astro';
+import StreamTimeline from '../../components/StreamTimeline.astro';
+import TestMatrix from '../../components/TestMatrix.astro';
+import { SITE } from '../../config';
+import { publishedFeatures } from '../../data/features';
+import { samples } from '../../data/samples';
+import { dictionary, localeFrom, localePath, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { common, chain, home, features, samples: names } = dictionary(locale);
+---
+
+<Page locale={locale} path="/" title={home.title} description={home.description} cta>
+  <section class="hero hero-live wrap">
+    <div>
+      <h1>{home.heading}</h1>
+      <p class="lead">{home.lead}</p>
+      <div class="actions">
+        <a class="button" href={SITE.repo} data-umami-event="github-hero">{common.github}</a>
+        <a class="button button-quiet" href={localePath(locale, '/how-it-works/')} data-umami-event="how-it-works-hero">{home.howLink}</a>
+      </div>
+    </div>
+    <LiveCall labels={home.live} />
+  </section>
+
+  <div class="chain-band">
+    <div class="wrap fx">
+      <Chain labels={chain} />
+    </div>
+  </div>
+
+  <section class="section wrap split">
+    <div class="prose">
+      <h2>{home.call.title}</h2>
+      {home.call.body.map((text) => <p set:html={rich(text, locale)} />)}
+      <RingArt labels={home.call.art} />
+    </div>
+    <div class="stack">
+      <CodeBlock code={samples.startCall} lang="bash" title={names.startCall} labels={common} />
+      <CodeBlock code={samples.startCallResponse} lang="json" title={names.startCallResponse} labels={common} />
+    </div>
+  </section>
+
+  <div class="field field-person">
+    <section class="section wrap">
+      <div class="section-head">
+        <h2>{home.answer.title}</h2>
+        <p>{home.answer.body}</p>
+      </div>
+      <ChoiceArt labels={home.answer.choices} locale={locale} />
+      <div class="exchange">
+        <CodeBlock code={samples.webhook} lang="json" title={names.webhook} labels={common} />
+        <div class="exchange-arrow" aria-hidden="true"></div>
+        <CodeBlock code={samples.connect} lang="xml" title={names.connect} labels={common} />
+      </div>
+      <a class="more" href={localePath(locale, '/how-it-works/#incoming')}>{home.answer.link}</a>
+    </section>
+  </div>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <h2>{home.audio.title}</h2>
+      <p>{home.audio.body}</p>
+    </div>
+    <StreamTimeline labels={home.audio.timeline} locale={locale} />
+    <dl class="facts facts-wide">
+      {home.audio.facts.map((fact) => (
+        <div>
+          <dt>{fact.term}</dt>
+          <dd set:html={rich(fact.text, locale)} />
+        </div>
+      ))}
+    </dl>
+  </section>
+
+  <div class="field field-network">
+    <section class="section wrap" id="sim-plans">
+      <div class="section-head">
+        <h2>{home.plan.title}</h2>
+        <p>{home.plan.body}</p>
+      </div>
+      <MinuteArt labels={home.plan.minutes} locale={locale} />
+      <div class="plan-layout">
+        <SimPlan labels={home.plan.screen} />
+        <dl class="facts">
+          {home.plan.facts.map((fact) => (
+            <div>
+              <dt>{fact.term}</dt>
+              <dd>{fact.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p class="notice">{home.plan.note}</p>
+      <a class="more" href={localePath(locale, '/docs/#sim-plans')}>{home.plan.link}</a>
+    </section>
+  </div>
+
+  {publishedFeatures(features).map((feature) => <Feature id={feature.id} text={feature.text} locale={locale} />)}
+
+  <section class="section wrap split">
+    <div class="prose">
+      <h2>{home.tested.title}</h2>
+      <p>{home.tested.body}</p>
+      <a class="more" href={localePath(locale, '/hardware/')}>{home.tested.link}</a>
+    </div>
+    <TestMatrix labels={home.tested} />
+  </section>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <h2>{home.limits.title}</h2>
+    </div>
+    <ul class="limits">
+      {home.limits.items.map((item) => (
+        <li>
+          <LimitArt name={item.art} />
+          <h3>{item.title}</h3>
+          <p set:html={rich(item.text, locale)} />
+        </li>
+      ))}
+    </ul>
+  </section>
+</Page>

@@ -1,0 +1,21 @@
+---
+import HeadArt from '../components/HeadArt.astro';
+import Page from '../layouts/Page.astro';
+import { dictionary, localePath } from '../i18n';
+import { DEFAULT_LOCALE } from '../i18n/locales';
+
+const locale = DEFAULT_LOCALE;
+const { nav, notFound } = dictionary(locale);
+---
+
+<Page locale={locale} path="/404/" title={notFound.title} description={notFound.description} noindex>
+  <section class="hero has-art wrap">
+    <h1>{notFound.heading}</h1>
+    <p class="lead">{notFound.lead}</p>
+    <div class="actions">
+      <a class="button" href={localePath(locale, '/')}>{notFound.home}</a>
+      <a class="button button-quiet" href={localePath(locale, '/docs/')}>{nav.docs}</a>
+    </div>
+    <HeadArt name="lost" />
+  </section>
+</Page>

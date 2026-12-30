@@ -1,0 +1,27 @@
+---
+import { rings } from '../data/art';
+import type { Dictionary } from '../i18n/en';
+
+interface Props {
+  labels: Dictionary['home']['call']['art'];
+}
+
+const { labels } = Astro.props;
+---
+
+<div class="ring-art fx" role="img" aria-label={labels.label}>
+  <svg viewBox="0 0 420 240" aria-hidden="true" focusable="false">
+    <path class="ring-track" d="M54 176C120 40 200 40 290 122" />
+    <path class="ring-run s-app" d="M54 176C120 40 200 40 290 122" />
+    <rect class="f-app" x="22" y="152" width="64" height="48" rx="9" />
+    <path class="ring-ink" d="M46 166l-10 10 10 10M62 166l10 10-10 10" />
+    <g class="t-person">
+      {rings(4, 46, 22).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="316" cy="136" r={radius} />)}
+    </g>
+    <g class="ring-phone">
+      <rect class="f-person" x="291" y="90" width="50" height="92" rx="11" />
+      <path class="ring-ink" d="M308 101h16M311 171h10" />
+      <circle class="ring-dot" cx="316" cy="136" r="8" />
+    </g>
+  </svg>
+</div>

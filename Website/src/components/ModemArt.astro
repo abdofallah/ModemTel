@@ -1,0 +1,24 @@
+---
+import { rings } from '../data/art';
+
+interface Props {
+  tested: boolean;
+  sound: boolean;
+}
+
+const { tested, sound } = Astro.props;
+---
+
+<svg class:list={['modem-art fx', { 'is-ghost': !tested }]} viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+  {tested && <g class="t-network">{rings(4, 24, 20).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="92" cy="50" r={radius} />)}</g>}
+  <path class="s-network" stroke-width="4" d="M92 108V50" />
+  <circle class={tested ? 'f-network' : 'g-off'} cx="92" cy="50" r="9" />
+  <rect class="g-panel" x="44" y="104" width="190" height="84" rx="12" />
+  <rect class="g-panel" x="234" y="124" width="46" height="44" rx="4" />
+  <path class="s-off" d="M248 138h16M248 154h16" />
+  <rect class={tested ? 'g-app' : 'g-off'} x="104" y="120" width="76" height="52" rx="6" />
+  {tested && sound && [10, 22, 30, 18, 26, 12].map((height, index) => <rect class="f-app" x={118 + index * 9} y={146 - height / 2} width="4" height={height} rx="2" />)}
+  {tested && !sound && <path class="s-app" stroke-width="3" d="M118 146h10l6-14 10 28 8-20 5 6h9" />}
+  <circle class={tested ? 'f-app a-beat' : 'g-off'} cx="70" cy="166" r="6" />
+  <rect class={tested ? 'g-network' : 'g-off'} x="194" y="122" width="26" height="32" rx="4" />
+</svg>

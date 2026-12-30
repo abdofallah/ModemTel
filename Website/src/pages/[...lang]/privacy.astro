@@ -1,0 +1,20 @@
+---
+import Legal from '../../layouts/Legal.astro';
+import { SITE } from '../../config';
+import { dictionary, localeFrom, localePaths } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { nav, privacy, privacyStats } = dictionary(locale);
+const [website, ...others] = privacy.sections;
+const text = SITE.umamiId
+  ? {
+      ...privacy,
+      lead: privacyStats.lead,
+      sections: [{ ...website, paragraphs: [privacyStats.paragraph, ...website.paragraphs.slice(1)] }, ...others],
+    }
+  : privacy;
+---
+
+<Legal locale={locale} path="/privacy/" crumb={nav.privacy} text={text} />

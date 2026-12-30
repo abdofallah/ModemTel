@@ -1,0 +1,42 @@
+---
+import { rings } from '../data/art';
+import { rich } from '../i18n';
+import type { Dictionary } from '../i18n/en';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  labels: Dictionary['home']['answer']['choices'];
+  locale: Locale;
+}
+
+const { labels, locale } = Astro.props;
+---
+
+<div class="choice fx">
+  <div class="choice-caller">
+    <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+      <g class="t-person">
+        {rings(3, 30, 13).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="60" cy="60" r={radius} />)}
+      </g>
+      <circle class="f-person" cx="60" cy="60" r="24" />
+      <path class="ring-ink" d="M52 48h16a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H52a3 3 0 0 1-3-3V51a3 3 0 0 1 3-3zM57 66h6" />
+    </svg>
+    <span>{labels.caller}</span>
+  </div>
+  <svg class="choice-lines" viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="s-app" d="M0 150C140 150 120 50 300 50" />
+    <path class="s-app" d="M0 150H300" />
+    <path class="s-off" d="M0 150C140 150 120 250 300 250" />
+    <path class="choice-run s-person" style="--i:0" d="M0 150C140 150 120 50 300 50" />
+    <path class="choice-run s-person" style="--i:1" d="M0 150H300" />
+    <path class="choice-run s-person" style="--i:2" d="M0 150C140 150 120 250 300 250" />
+  </svg>
+  <ul>
+    {labels.items.map((item, index) => (
+      <li class:list={[{ 'is-off': index === 2 }]} style={`--i:${index}`}>
+        <strong>{item.title}</strong>
+        <span set:html={rich(item.text, locale)} />
+      </li>
+    ))}
+  </ul>
+</div>

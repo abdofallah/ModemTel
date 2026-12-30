@@ -1,0 +1,97 @@
+---
+import Page from '../../layouts/Page.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Spectrum from '../../components/Spectrum.astro';
+import { samples } from '../../data/samples';
+import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
+
+export const getStaticPaths = localePaths;
+
+const locale = localeFrom(Astro.params.lang);
+const { common, nav, hd, samples: names } = dictionary(locale);
+const floor = -90;
+const share = (level: number) => Math.round((1 - level / floor) * 100);
+---
+
+<Page locale={locale} path="/hd-voice/" title={hd.title} description={hd.description} crumb={nav.hd} cta>
+  <header class="page-head wrap">
+    <h1>{hd.heading}</h1>
+    <p class="lead">{hd.lead}</p>
+    <div class="band" role="group" aria-label={hd.band.label}>
+      <div class="band-row">
+        <div class="band-name">{hd.band.normal}<span>{hd.band.normalText}</span></div>
+        <Spectrum cutoff={4} tone="person" />
+      </div>
+      <div class="band-row">
+        <div class="band-name">{hd.band.hd}<span>{hd.band.hdText}</span></div>
+        <Spectrum cutoff={7} tone="app" />
+      </div>
+      <div class="band-scale" aria-hidden="true">
+        <span>0</span><span>2</span><span>4</span><span>6</span><span>8 kHz</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <h2>{hd.needs.title}</h2>
+    </div>
+    <ul class="limits">
+      {hd.needs.items.map((item) => (
+        <li>
+          <h3>{item.title}</h3>
+          <p>{item.text}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section wrap split" id="enable">
+    <div class="prose">
+      <h2>{hd.enable.title}</h2>
+      <p set:html={rich(hd.enable.body, locale)} />
+    </div>
+    <div>
+      <CodeBlock code={samples.hdSetting} lang="json" title={names.hdSetting} labels={common} />
+      <p class="notice" set:html={rich(hd.enable.warning, locale)} />
+    </div>
+  </section>
+
+  <section class="section wrap" id="results">
+    <div class="section-head">
+      <h2>{hd.results.title}</h2>
+      <p>{hd.results.body}</p>
+    </div>
+    <table role="table" class="table" style="--columns:3">
+      <caption class="sr-only">{hd.results.title}</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          {hd.results.columns.map((column) => <th role="columnheader" scope="col">{column}</th>)}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {hd.results.rows.map((row) => (
+          <tr role="row">
+            <th role="rowheader" scope="row">{row.modem}</th>
+            <td role="cell">{row.call}</td>
+            <td role="cell">
+              <span class="cell-label" aria-hidden="true">{hd.results.columns[2]}</span>
+              <div class="level">
+                <span dir="ltr">{row.level} dB</span>
+                <div class="level-bar" aria-hidden="true"><span style={`width:${share(row.level)}%`}></span></div>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p class="after">{hd.results.note}</p>
+  </section>
+
+  <section class="section wrap split" id="muffled">
+    <div class="prose">
+      <h2>{hd.muffled.title}</h2>
+    </div>
+    <p>{hd.muffled.body}</p>
+  </section>
+</Page>

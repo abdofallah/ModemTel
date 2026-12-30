@@ -1,0 +1,132 @@
+---
+import '../styles/global.css';
+import '../styles/visuals.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { SITE } from '../config';
+import { wave } from '../data/art';
+import { dictionary, localePath } from '../i18n';
+import { DEFAULT_LOCALE, LOCALES, type Locale } from '../i18n/locales';
+
+interface Props {
+  locale: Locale;
+  path: string;
+  title: string;
+  description: string;
+  crumb?: string;
+  cta?: boolean;
+  noindex?: boolean;
+}
+
+const { locale, path, title, description, crumb, cta = false, noindex = false } = Astro.props;
+const { common, cta: ctaText } = dictionary(locale);
+const settings = LOCALES[locale];
+const locales = Object.keys(LOCALES) as Locale[];
+const absolute = (target: string) => new URL(target, SITE.url).href;
+const canonical = absolute(localePath(locale, path));
+const image = absolute('/og.png');
+const organization = { '@type': 'Organization', '@id': absolute('/#maker'), name: SITE.operator, url: SITE.operatorUrl };
+
+const graph: Record<string, unknown>[] = [
+  { '@type': 'WebPage', '@id': canonical, url: canonical, name: title, description, inLanguage: settings.htmlLang, isPartOf: { '@id': absolute('/#site') } },
+  { '@type': 'WebSite', '@id': absolute('/#site'), name: SITE.name, url: absolute('/'), publisher: { '@id': organization['@id'] } },
+  organization,
+];
+
+if (path === '/') {
+  graph.push({
+    '@type': 'SoftwareSourceCode',
+    name: SITE.name,
+    description,
+    codeRepository: SITE.repo,
+    programmingLanguage: 'C#',
+    runtimePlatform: '.NET 8',
+    license: SITE.licence,
+    author: { '@id': organization['@id'] },
+  });
+}
+
+if (crumb) {
+  graph.push({
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: common.home, item: absolute(localePath(locale, '/')) },
+      { '@type': 'ListItem', position: 2, name: crumb, item: canonical },
+    ],
+  });
+}
+
+const structuredData = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c');
+---
+
+<!doctype html>
+<html lang={settings.htmlLang} dir={settings.dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark light" />
+    <script is:inline src="/site.js"></script>
+    {SITE.umamiId && <script is:inline defer src="/stats.js"></script>}
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/brand/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {!noindex && locales.length > 1 && (
+      <>
+        {locales.map((item) => <link rel="alternate" hreflang={LOCALES[item].htmlLang} href={absolute(localePath(item, path))} />)}
+        <link rel="alternate" hreflang="x-default" href={absolute(localePath(DEFAULT_LOCALE, path))} />
+      </>
+    )}
+    {!noindex && (
+      <>
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={SITE.name} />
+        <meta property="og:locale" content={settings.ogLocale} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:image" content={image} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={common.ogAlt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script is:inline type="application/ld+json" set:html={structuredData} />
+      </>
+    )}
+  </head>
+  <body>
+    <a class="skip" href="#content">{common.skip}</a>
+    <Header locale={locale} path={path} />
+    <main id="content" tabindex="-1">
+      {crumb && (
+        <nav class="wrap crumbs" aria-label={common.breadcrumb}>
+          <a href={localePath(locale, '/')}>{common.home}</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{crumb}</span>
+        </nav>
+      )}
+      <slot />
+      {cta && (
+        <section class="cta fx">
+          <div class="wrap">
+            <h2>{ctaText.title}</h2>
+            <p>{ctaText.body}</p>
+            <div class="actions">
+              <a class="button" href={SITE.repo} data-umami-event="github-cta">{common.github}</a>
+              <a class="button button-quiet" href={localePath(locale, '/docs/')} data-umami-event="docs-cta">{ctaText.docs}</a>
+            </div>
+          </div>
+          <svg class="cta-art" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            {[44, 74, 104].map((y, index) => (
+              <path class="cta-wave" d={`${wave({ width: 1920, y, height: 30 - index * 5, period: 480, phase: index * 1.9, detail: 0.25 })}V160H0Z`} />
+            ))}
+          </svg>
+        </section>
+      )}
+    </main>
+    <Footer locale={locale} />
+  </body>
+</html>

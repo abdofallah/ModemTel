@@ -1,0 +1,42 @@
+---
+interface Props {
+  name: 'one-call' | 'unsigned' | 'sms' | 'network';
+}
+
+const { name } = Astro.props;
+---
+
+<svg class="limit-art" viewBox="0 0 240 110" aria-hidden="true" focusable="false">
+  {name === 'one-call' && (
+    <>
+      <path class="s-app" d="M10 36h220" />
+      <path class="s-off" d="M10 76h84" />
+      <circle class="f-person" cx="150" cy="36" r="13" />
+      <circle class="g-off" cx="56" cy="76" r="13" />
+      <path class="s-amber" d="M104 60v32" />
+    </>
+  )}
+  {name === 'unsigned' && (
+    <>
+      <rect class="g-app" x="36" y="16" width="118" height="78" rx="8" />
+      <path class="s-app" d="M38 22l57 42 57-42" />
+      <circle class="g-off" cx="170" cy="76" r="24" />
+      <path class="s-amber" d="M170 64v14M170 87v.5" />
+    </>
+  )}
+  {name === 'sms' && (
+    <>
+      <path class="g-network" d="M34 18h92a10 10 0 0 1 10 10v32a10 10 0 0 1-10 10H62L42 86V70h-8a10 10 0 0 1-10-10V28a10 10 0 0 1 10-10z" />
+      <path class="s-network" d="M44 36h68M44 52h42" />
+      <path class="s-off" d="M150 46h64M200 32l16 14-16 14" />
+    </>
+  )}
+  {name === 'network' && (
+    <>
+      {[14, 26, 38, 30, 44, 52, 40, 48, 34, 24].map((height, index) => (
+        <rect class={index < 5 ? 'f-person' : 'g-off'} x={18 + index * 21} y={56 - height} width="11" height={height * 2} rx="5" />
+      ))}
+      <path class="s-network" d="M120 6v98" />
+    </>
+  )}
+</svg>

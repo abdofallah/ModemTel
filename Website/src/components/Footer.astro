@@ -1,0 +1,67 @@
+---
+import Logo from './Logo.astro';
+import { SITE } from '../config';
+import { dictionary, localePath } from '../i18n';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { common, nav, footer } = dictionary(locale);
+const link = (path: string) => localePath(locale, path);
+const groups = [
+  {
+    title: footer.product,
+    links: [
+      { href: link('/how-it-works/'), label: nav.how },
+      { href: link('/hardware/'), label: nav.hardware },
+      { href: link('/hd-voice/'), label: nav.hd },
+      { href: link('/use-cases/'), label: nav.uses },
+    ],
+  },
+  {
+    title: footer.build,
+    links: [
+      { href: link('/docs/'), label: nav.docs },
+      { href: link('/changelog/'), label: nav.changelog },
+      { href: SITE.repo, label: footer.source },
+      { href: SITE.repoIssues, label: footer.issues },
+    ],
+  },
+  {
+    title: footer.about,
+    links: [
+      { href: link('/contact/'), label: nav.contact },
+      { href: link('/privacy/'), label: nav.privacy },
+      { href: link('/terms/'), label: nav.terms },
+      { href: SITE.licence, label: footer.licence },
+    ],
+  },
+];
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-brand">
+      <Logo />
+      <p>{common.footerLine}</p>
+      <p>{common.madeBy} <a href={SITE.operatorUrl}>{SITE.operator}</a></p>
+    </div>
+    <nav aria-label={common.footerNav}>
+      {groups.map((group) => (
+        <div>
+          <h2>{group.title}</h2>
+          <ul>
+            {group.links.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+          </ul>
+        </div>
+      ))}
+    </nav>
+    <p class="footer-end">
+      <span>{common.bismillah}</span>
+      <span>© {SITE.copyrightYear} {SITE.operator}</span>
+    </p>
+  </div>
+</footer>

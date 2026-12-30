@@ -1,0 +1,52 @@
+---
+import type { Dictionary } from '../i18n/en';
+
+interface Props {
+  labels: Dictionary['home']['plan']['screen'];
+}
+
+const { labels } = Astro.props;
+---
+
+<figure class="plan">
+  <div class="plan-card">
+    <div class="plan-head">
+      <div>
+        <strong>{labels.name}</strong>
+        <span>{labels.renews}</span>
+      </div>
+      <span class="plan-status">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M8 2l6.5 11.5h-13zM8 6.5v3M8 11.4v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        {labels.status}
+      </span>
+    </div>
+    <ul>
+      {labels.bundles.map((bundle) => (
+        <li>
+          <div class="plan-row">
+            <span>{bundle.name}</span>
+            <strong>{bundle.left}</strong>
+          </div>
+          <div class:list={['plan-meter', { 'is-low': bundle.low }]} aria-hidden="true"><span style={`width:${bundle.share}%`}></span></div>
+          {bundle.note && <small>{bundle.note}</small>}
+        </li>
+      ))}
+    </ul>
+    <div class="plan-row plan-credit">
+      <span>{labels.credit}</span>
+      <strong>{labels.creditLeft}</strong>
+    </div>
+    <div class="plan-history">
+      <strong>{labels.history}</strong>
+      {labels.entries.map((entry) => (
+        <div class="plan-row">
+          <span>{entry.what}</span>
+          <span>{entry.counted}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+  <figcaption>{labels.caption}</figcaption>
+</figure>

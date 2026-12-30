@@ -1,0 +1,42 @@
+---
+import { rich } from '../i18n';
+import type { Dictionary } from '../i18n/en';
+import type { Locale } from '../i18n/locales';
+
+interface Props {
+  labels: Dictionary['home']['audio']['timeline'];
+  locale: Locale;
+}
+
+const { labels, locale } = Astro.props;
+const count = 100;
+const cut = 66;
+
+const level = (index: number, start: number, end: number) => {
+  if (index < start || index > end) return 2;
+  const syllable = Math.abs(Math.sin(index * 0.62) * Math.cos(index * 0.23 + start));
+  const detail = Math.abs(Math.sin(index * 2.4 + start)) * 0.45;
+  const edge = Math.min(1, (index - start + 1) / 4, (end - index + 1) / 4);
+  return Math.round(4 + edge * (syllable * 30 + detail * 18));
+};
+
+const bars = Array.from({ length: count }, (_, index) => index);
+const caller = bars.map((index) => (index < 40 ? level(index, 3, 31) : level(index, 61, 95)));
+const app = bars.map((index) => level(index, 37, 92));
+---
+
+<figure class="timeline fx" dir="ltr">
+  <svg viewBox="0 0 1000 150" preserveAspectRatio="none" role="img" aria-label={labels.label}>
+    {caller.map((height, index) => (
+      <rect class="wave-caller" x={index * 10 + 2} y={34 - height / 2} width="5" height={height} />
+    ))}
+    {app.map((height, index) => (
+      <rect class={index > cut ? 'wave-dropped' : 'wave-app'} x={index * 10 + 2} y={114 - height / 2} width="5" height={height} />
+    ))}
+    <rect class="wave-cut" x={cut * 10 + 8.5} y="0" width="2" height="150" />
+    <rect class="timeline-head" x="0" y="0" width="2" height="150" />
+  </svg>
+  <span class="timeline-lane" aria-hidden="true">{labels.caller}</span>
+  <span class="timeline-lane timeline-lane-app" aria-hidden="true">{labels.app}</span>
+  <figcaption set:html={rich(labels.marker, locale)} />
+</figure>

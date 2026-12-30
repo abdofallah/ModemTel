@@ -1,0 +1,64 @@
+---
+import { rings, voice, wave } from '../data/art';
+
+interface Props {
+  name: string;
+}
+
+const { name } = Astro.props;
+const talk = voice(26, 2.1);
+---
+
+<svg class="use-art fx" viewBox="0 0 400 220" aria-hidden="true" focusable="false">
+  {name === 'voice-agent' && (
+    <>
+      {talk.map((height, index) => index < 12 && <rect class="f-person" x={20 + index * 14} y={70 - height * 46} width="7" height={height * 92} rx="3.5" />)}
+      {talk.map((height, index) => index > 9 && <rect class={index > 20 ? 'g-off' : 'f-app'} x={20 + index * 14} y={150 - height * 46} width="7" height={height * 92} rx="3.5" />)}
+      <path class="s-amber" stroke-width="3" d="M311 24v172" />
+      {talk.map((height, index) => index > 20 && <rect class="f-person" x={20 + index * 14} y={70 - height * 46} width="7" height={height * 92} rx="3.5" />)}
+    </>
+  )}
+  {name === 'screening' && (
+    <>
+      {[46, 88, 130, 172].map((y, index) => <path class={index === 1 ? 's-person' : 's-off'} stroke-width="3" d={`M20 ${y}H190`} />)}
+      <path class="s-app" stroke-width="3" d="M214 88h110" />
+      <rect class="g-app" x="190" y="22" width="24" height="176" rx="8" />
+      <rect class="f-app" x="196" y="76" width="12" height="24" rx="6" />
+      {[46, 130, 172].map((y) => <circle class="g-off" cx="120" cy={y} r="11" />)}
+      <circle class="f-person a-pass" cx="80" cy="88" r="11" />
+      <circle class="g-app" cx="350" cy="88" r="28" />
+      <path class="s-app" stroke-width="4" d="M338 88l9 9 16-17" />
+    </>
+  )}
+  {name === 'alerts' && (
+    <>
+      {[0, 1, 2].map((index) => (
+        <>
+          <rect class={index === 1 ? 'g-amber' : 'g-panel'} x="24" y={44 + index * 46} width="116" height="36" rx="7" />
+          <circle class={index === 1 ? 'f-amber a-beat' : 'f-app'} cx="46" cy={62 + index * 46} r="6" />
+        </>
+      ))}
+      <path class="s-app" stroke-width="3" d="M140 108C200 108 200 108 262 108" />
+      <g class="t-person">{rings(4, 34, 18).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="302" cy="108" r={radius} />)}</g>
+      <rect class="f-person" x="282" y="70" width="40" height="76" rx="9" />
+    </>
+  )}
+  {name === 'sms' && (
+    <>
+      <path class="g-person" d="M34 30h170a12 12 0 0 1 12 12v32a12 12 0 0 1-12 12H66L44 104V86H34a12 12 0 0 1-12-12V42a12 12 0 0 1 12-12z" />
+      <path class="s-person" stroke-width="4" d="M46 50h132M46 66h84" />
+      <path class="g-app" d="M196 116h170a12 12 0 0 1 12 12v32a12 12 0 0 1-12 12h-10v18l-22-18H196a12 12 0 0 1-12-12v-32a12 12 0 0 1 12-12z" />
+      <path class="s-app" stroke-width="4" d="M208 136h142M208 152h70" />
+    </>
+  )}
+  {name === 'test-line' && (
+    <>
+      {Array.from({ length: 12 }, (_, index) => (
+        <rect class={index === 4 ? 'f-person a-beat' : 'g-panel'} x={24 + (index % 3) * 38} y={34 + Math.floor(index / 3) * 40} width="28" height="30" rx="7" />
+      ))}
+      <path class="s-app" stroke-width="3" d={wave({ width: 210, y: 0, height: 44, period: 105 })} transform="translate(166 78)" />
+      <path class="s-network" stroke-width="3" d={wave({ width: 210, y: 0, height: 40, period: 105, phase: 0.25 })} transform="translate(166 160)" />
+      <path class="s-off" d="M166 119h210" />
+    </>
+  )}
+</svg>
