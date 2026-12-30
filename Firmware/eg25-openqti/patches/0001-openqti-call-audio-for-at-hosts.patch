@@ -1,0 +1,321 @@
+diff --git a/recipes-modem/openqti/files/inc/audio.h b/recipes-modem/openqti/files/inc/audio.h
+index 082e855..4f8bc50 100644
+--- a/recipes-modem/openqti/files/inc/audio.h
++++ b/recipes-modem/openqti/files/inc/audio.h
+@@ -237,6 +237,7 @@ void handle_call_pkt(uint8_t *pkt, int sz, uint8_t phone_number[MAX_PHONE_NUMBER
+ int set_audio_defaults();
+ int set_external_codec_defaults();
+ void set_auxpcm_sampling_rate(uint8_t mode);
++void sync_call_audio(uint8_t *pkt, size_t sz);
+ int pcm_write(struct pcm *pcm, void *data, unsigned count);
+ unsigned int pcm_get_buffer_size(const struct pcm *pcm);
+ unsigned int pcm_frames_to_bytes(struct pcm *pcm, unsigned int frames);
+diff --git a/recipes-modem/openqti/files/inc/call.h b/recipes-modem/openqti/files/inc/call.h
+index 6935c1e..bb24628 100644
+--- a/recipes-modem/openqti/files/inc/call.h
++++ b/recipes-modem/openqti/files/inc/call.h
+@@ -102,6 +102,16 @@ struct call_request_tlv {
+   uint8_t phone_number[MAX_PHONE_NUMBER_LENGTH];
+ } __attribute__((packed));
+ 
++struct call_instance {
++  uint8_t call_id;
++  uint8_t call_state;
++  uint8_t call_type;
++  uint8_t call_direction;
++  uint8_t call_mode;
++  uint8_t is_multiparty;
++  uint8_t als;
++} __attribute__((packed));
++
+ struct call_status_meta {
+   uint8_t tlvid;          // 0x01
+   uint16_t length;        // 0x08 0x00
+diff --git a/recipes-modem/openqti/files/src/atfwd.c b/recipes-modem/openqti/files/src/atfwd.c
+index 5e6ee15..bce73ff 100644
+--- a/recipes-modem/openqti/files/src/atfwd.c
++++ b/recipes-modem/openqti/files/src/atfwd.c
+@@ -294,7 +294,7 @@ int handle_atfwd_response(struct qmi_device *qmidev, uint8_t *buf,
+     sckret = send_pkt(qmidev, response, pkt_size);
+     break;
+   case 117: // Enable PCM16k
+-    response->result = 2;
++    set_auxpcm_sampling_rate(1);
+     sckret = send_pkt(qmidev, response, pkt_size);
+     break;
+   case 118: // Enable PCM48K
+@@ -302,7 +302,7 @@ int handle_atfwd_response(struct qmi_device *qmidev, uint8_t *buf,
+     sckret = send_pkt(qmidev, response, pkt_size);
+     break;
+   case 119: // Enable PCM8K (disable pcmhi)
+-    response->result = 2;
++    set_auxpcm_sampling_rate(0);
+     sckret = send_pkt(qmidev, response, pkt_size);
+     break;
+   case 120: // Fallback to 8K and enable USB_AUDIO
+diff --git a/recipes-modem/openqti/files/src/audio.c b/recipes-modem/openqti/files/src/audio.c
+index 2d43cc2..98da8eb 100644
+--- a/recipes-modem/openqti/files/src/audio.c
++++ b/recipes-modem/openqti/files/src/audio.c
+@@ -518,13 +518,76 @@ void set_output_device(int device) {
+ 
+ uint8_t get_output_device() { return audio_runtime_state.output_device; }
+ 
++static pthread_mutex_t audio_lock = PTHREAD_MUTEX_INITIALIZER;
++static int start_audio_locked(int type);
++static int stop_audio_locked();
++
++int start_audio(int type) {
++  pthread_mutex_lock(&audio_lock);
++  int ret = start_audio_locked(type);
++  pthread_mutex_unlock(&audio_lock);
++  return ret;
++}
++
++int stop_audio() {
++  pthread_mutex_lock(&audio_lock);
++  int ret = stop_audio_locked();
++  pthread_mutex_unlock(&audio_lock);
++  return ret;
++}
++
+ void set_auxpcm_sampling_rate(uint8_t mode) {
++  pthread_mutex_lock(&audio_lock);
+   int previous_call_state = audio_runtime_state.current_call_state;
+   audio_runtime_state.sampling_rate = mode;
+   // If in call, restart audio
+-  if (audio_runtime_state.current_call_state != CALL_STATUS_IDLE) {
++  if (previous_call_state != CALL_STATUS_IDLE) {
++    stop_audio_locked();
++    start_audio_locked(previous_call_state);
++  }
++  pthread_mutex_unlock(&audio_lock);
++}
++
++/*
++ * Call events reach the host only when it talks QMI. When calls are made with
++ * AT commands nothing goes through the proxy, so the internal QMI client uses
++ * this to open and close the audio path.
++ */
++void sync_call_audio(uint8_t *pkt, size_t sz) {
++  size_t offset = get_tlv_offset_by_id(pkt, sz, TLV_CALL_INFO);
++  size_t first = offset + 4;
++  if (offset == 0 || first > sz) {
++    logger(MSG_ERROR, "%s: Call information not found\n", __func__);
++    return;
++  }
++
++  uint8_t count = pkt[offset + 3];
++  if (first + count * sizeof(struct call_instance) > sz) {
++    logger(MSG_ERROR, "%s: Call information is truncated\n", __func__);
++    return;
++  }
++
++  int type = CALL_STATUS_IDLE;
++  int open_calls = 0;
++  struct call_instance *calls = (struct call_instance *)(pkt + first);
++  for (uint8_t i = 0; i < count; i++) {
++    logger(MSG_INFO, "%s: Call %u: state %u, mode %u\n", __func__,
++           calls[i].call_id, calls[i].call_state, calls[i].call_mode);
++    if (calls[i].call_state == CALL_STATE_DISCONNECTING ||
++        calls[i].call_state == CALL_STATE_HANGUP)
++      continue;
++    open_calls++;
++    if (calls[i].call_state == CALL_STATE_ESTABLISHED)
++      type = calls[i].call_mode == CALL_MODE_VOLTE ? CALL_STATUS_VOLTE
++                                                   : CALL_STATUS_CS;
++  }
++
++  if (type != CALL_STATUS_IDLE) {
++    if (start_audio(type) != 0)
++      logger(MSG_ERROR, "%s: Unable to open the call audio\n", __func__);
++  } else if (open_calls == 0 &&
++             audio_runtime_state.current_call_state != CALL_STATUS_IDLE) {
+     stop_audio();
+-    start_audio(previous_call_state);
+   }
+ }
+ 
+@@ -717,7 +780,7 @@ int set_gain_ctl(struct mixer *mixer, char *name, int type, int value) {
+ }
+ 
+ /* Stop mixers and pcm for previously active audio */
+-int stop_audio() {
++static int stop_audio_locked() {
+ 
+   audio_runtime_state.current_active_call_id = 0;
+   if (audio_runtime_state.current_call_state == CALL_STATUS_IDLE) {
+@@ -728,10 +791,10 @@ int stop_audio() {
+     logger(MSG_ERROR, "%s: Invalid PCM, did it fail to open?\n", __func__);
+     return 1;
+   }
+-  if (pcm_tx->fd >= 0)
+-    pcm_close(pcm_tx);
+-  if (pcm_rx->fd >= 0)
+-    pcm_close(pcm_rx);
++  pcm_close(pcm_tx);
++  pcm_close(pcm_rx);
++  pcm_tx = NULL;
++  pcm_rx = NULL;
+ 
+   if (!mixer) {
+     logger(MSG_ERROR, "error opening mixer! %s:\n", strerror(errno), __LINE__);
+@@ -776,14 +839,14 @@ int stop_audio() {
+  * If a call wasn't actually in progress the kernel
+  * will complain with ADSP_FAILED / EADSP_BUSY
+  */
+-int start_audio(int type) {
++static int start_audio_locked(int type) {
+   char pcm_device[18];
+ 
+   if (audio_runtime_state.current_call_state != CALL_STATUS_IDLE &&
+       type != audio_runtime_state.current_call_state) {
+     logger(MSG_WARN, "%s: Switching audio profiles: 0x%.2x --> 0x%.2x\n",
+            __func__, audio_runtime_state.current_call_state, type);
+-    stop_audio();
++    stop_audio_locked();
+   } else if (audio_runtime_state.current_call_state != CALL_STATUS_IDLE &&
+              type == audio_runtime_state.current_call_state) {
+     logger(MSG_INFO, "%s: Not doing anything, already set.\n", __func__);
+@@ -863,11 +926,19 @@ int start_audio(int type) {
+   }
+ 
+   pcm_rx = pcm_open((PCM_IN | PCM_MONO | PCM_MMAP), pcm_device);
++  if (pcm_rx == NULL) {
++    logger(MSG_ERROR, "%s: Unable to open the RX PCM\n", __func__);
++    return -EINVAL;
++  }
+   pcm_rx->channels = 1;
+   pcm_rx->flags = PCM_IN | PCM_MONO;
+   pcm_rx->format = PCM_FORMAT_S16_LE;
+ 
+   pcm_tx = pcm_open((PCM_OUT | PCM_MONO | PCM_MMAP), pcm_device);
++  if (pcm_tx == NULL) {
++    logger(MSG_ERROR, "%s: Unable to open the TX PCM\n", __func__);
++    goto fail;
++  }
+   pcm_tx->channels = 1;
+   pcm_tx->flags = PCM_OUT | PCM_MONO;
+   pcm_tx->format = PCM_FORMAT_S16_LE;
+@@ -888,37 +959,32 @@ int start_audio(int type) {
+ 
+   if (set_params(pcm_rx, PCM_IN)) {
+     logger(MSG_ERROR, "Error setting RX Params\n");
+-    pcm_close(pcm_rx);
+-    return -EINVAL;
++    goto fail;
+   }
+ 
+   if (set_params(pcm_tx, PCM_OUT)) {
+     logger(MSG_ERROR, "Error setting TX Params\n");
+-    pcm_close(pcm_tx);
+-    return -EINVAL;
++    goto fail;
+   }
+ 
+   if (ioctl(pcm_rx->fd, SNDRV_PCM_IOCTL_PREPARE)) {
+     logger(MSG_ERROR, "Error getting RX PCM ready\n");
+-    pcm_close(pcm_rx);
+-    return -EINVAL;
++    goto fail;
+   }
+ 
+   if (ioctl(pcm_tx->fd, SNDRV_PCM_IOCTL_PREPARE)) {
+     logger(MSG_ERROR, "Error getting TX PCM ready\n");
+-    pcm_close(pcm_tx);
+-    return -EINVAL;
++    goto fail;
+   }
+ 
+   if (ioctl(pcm_tx->fd, SNDRV_PCM_IOCTL_START) < 0) {
+     logger(MSG_ERROR, "PCM ioctl start failed for TX\n");
+-    pcm_close(pcm_tx);
+-    return -EINVAL;
++    goto fail;
+   }
+ 
+   if (ioctl(pcm_rx->fd, SNDRV_PCM_IOCTL_START) < 0) {
+     logger(MSG_ERROR, "PCM ioctl start failed for RX\n");
+-    pcm_close(pcm_rx);
++    goto fail;
+   }
+ 
+   if (type == CALL_STATUS_CS || type == CALL_STATUS_VOLTE) {
+@@ -926,6 +992,13 @@ int start_audio(int type) {
+   }
+ 
+   return 0;
++
++fail:
++  pcm_close(pcm_tx);
++  pcm_close(pcm_rx);
++  pcm_tx = NULL;
++  pcm_rx = NULL;
++  return -EINVAL;
+ }
+ 
+ int set_audio_defaults() {
+diff --git a/recipes-modem/openqti/files/src/helpers.c b/recipes-modem/openqti/files/src/helpers.c
+index 36daa85..7f32d0f 100644
+--- a/recipes-modem/openqti/files/src/helpers.c
++++ b/recipes-modem/openqti/files/src/helpers.c
+@@ -45,7 +45,7 @@ uint32_t get_curr_timestamp() {
+ 
+ int is_adb_enabled() {
+   int fd;
+-  char buff[32];
++  char buff[32] = {0};
+   fd = open("/dev/mtdblock12", O_RDONLY);
+   if (fd < 0) {
+     logger(MSG_ERROR, "%s: Error opening the misc partition \n", __func__);
+@@ -91,7 +91,7 @@ void store_adb_setting(bool en) {
+ 
+ int get_audio_mode() {
+   int fd;
+-  char buff[32];
++  char buff[32] = {0};
+   fd = open("/dev/mtdblock12", O_RDONLY);
+   if (fd < 0) {
+     logger(MSG_ERROR, "%s: Error opening the misc partition \n", __func__);
+diff --git a/recipes-modem/openqti/files/src/qmi.c b/recipes-modem/openqti/files/src/qmi.c
+index c6a57a8..8f7cdad 100644
+--- a/recipes-modem/openqti/files/src/qmi.c
++++ b/recipes-modem/openqti/files/src/qmi.c
+@@ -326,6 +326,7 @@ size_t read_from_qmi_port(void *buff, size_t max_sz) {
+   memset(buff, 0, max_sz);
+   tv.tv_sec = 0;
+   tv.tv_usec = 500000;
++  FD_ZERO(&readfds);
+   FD_SET(internal_qmi_client.fd, &readfds);
+   select(MAX_FD, &readfds, NULL, NULL, &tv);
+   if (FD_ISSET(internal_qmi_client.fd, &readfds)) {
+@@ -662,6 +663,7 @@ void *init_internal_qmi_client() {
+     }
+   }
+   while (1) {
++    FD_ZERO(&readfds);
+     FD_SET(internal_qmi_client.fd, &readfds);
+     tv.tv_sec = 0;
+     tv.tv_usec = 500000;
+diff --git a/recipes-modem/openqti/files/src/voice_client.c b/recipes-modem/openqti/files/src/voice_client.c
+index 22583db..fb1714c 100644
+--- a/recipes-modem/openqti/files/src/voice_client.c
++++ b/recipes-modem/openqti/files/src/voice_client.c
+@@ -13,6 +13,7 @@
+ #include <sys/ioctl.h>
+ #include <unistd.h>
+ 
++#include "audio.h"
+ #include "config.h"
+ #include "devices.h"
+ #include "ipc.h"
+@@ -92,6 +93,9 @@ int handle_incoming_voice_message(uint8_t *buf, size_t buf_len) {
+   logger(MSG_INFO, "%s: Start\n", __func__);
+ 
+   switch (get_qmi_message_id(buf, buf_len)) {
++  case VOICE_ALL_CALL_STATUS:
++    sync_call_audio(buf, buf_len);
++    break;
+   default:
+     logger(MSG_INFO, "%s: Unhandled message for the Voice Service: %.4x\n",
+            __func__, get_qmi_message_id(buf, buf_len));
