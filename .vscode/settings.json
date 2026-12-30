@@ -1,7 +1,0 @@
-{
-	"editor.acceptSuggestionOnEnter": "smart",
-	"editor.suggest.selectionMode": "whenQuickSuggestion",
-	"editor.defaultFormatter": "biomejs.biome",
-	"notebook.defaultFormatter": "biomejs.biome",
-	"editor.formatOnSave": true
-}
