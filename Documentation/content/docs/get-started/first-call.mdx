@@ -1,0 +1,48 @@
+---
+title: Make your first call
+description: Add a phone number, create an API key and start a call from the command line.
+---
+
+You need a modem that is ready in the dashboard. Calls cost whatever your mobile operator charges.
+
+## 1. Add the phone number
+
+In the dashboard, add a phone number. Choose the country and enter the SIM card's number without the country code.
+
+## 2. Give the number to the modem
+
+Open the modem's settings, choose the phone number and save. A number without a modem cannot make calls.
+
+## 3. Create an API key
+
+Create an API key that is allowed to make calls. Choose **Only the numbers I pick** and pick your number. Copy the key right away, because the full key is shown only once.
+
+## 4. Find the phone number ID
+
+```powershell
+$headers = @{ "X-API-Key" = "YOUR_API_KEY" }
+$numbers = Invoke-RestMethod "http://127.0.0.1:4220/api/v1/numbers" -Headers $headers
+$numbers.data | Select-Object id, friendlyName, number
+```
+
+## 5. Call a phone you can answer
+
+Put your own number in `to`, with `+` and the country code:
+
+```powershell
+$body = @{ phoneNumberId = "PHONE_NUMBER_ID"; to = "+12025550198" } | ConvertTo-Json
+$call = Invoke-RestMethod "http://127.0.0.1:4220/api/v1/calls" -Method Post -Headers $headers -ContentType "application/json" -Body $body
+$call.data.id
+```
+
+The phone rings. The call is silent when you answer, because no `streamUrl` was given.
+
+## 6. End the call
+
+Hang up on the phone, or run:
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:4220/api/v1/calls/$($call.data.id)/hangup" -Method Post -Headers $headers
+```
+
+Next: [answer a call and echo the audio](/build/example).

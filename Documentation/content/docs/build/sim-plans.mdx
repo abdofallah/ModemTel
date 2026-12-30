@@ -1,0 +1,147 @@
+---
+title: SIM plans
+description: Handle refusals, read what is left and start a balance check from your app.
+---
+
+A phone number can have a [SIM plan](/dashboard/sim-plans). Your app does not have to know about it, but it should handle calls and messages that the plan refuses or ends.
+
+Plans are set up in the dashboard. The API can read them and start a balance check.
+
+## When the plan refuses
+
+[Starting a call](/build/outgoing-calls) or [sending a message](/build/sms) returns `400` with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| `PLAN_MINUTES_EXHAUSTED` | The minutes that cover this number are used up |
+| `PLAN_SMS_EXHAUSTED` | The messages that cover this number are used up |
+| `PLAN_EXPIRED` | The plan or the bundle has ended, or its renewal is not confirmed |
+| `CREDIT_EXHAUSTED` | Pay as you go is allowed, but the credit cannot pay for it |
+| `DESTINATION_NOT_COVERED` | No bundle covers this number or this service, and pay as you go is off |
+
+```json
+{
+  "error": {
+    "message": "The minutes of the plan are used up",
+    "code": "PLAN_MINUTES_EXHAUSTED",
+    "details": {
+      "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+      "remaining": 0,
+      "unit": "seconds",
+      "credit": 1.5,
+      "renewsAt": "2026-02-12T00:00:00Z"
+    }
+  }
+}
+```
+
+| Field in `details` | Meaning |
+|---|---|
+| `phoneNumberId` | The phone number that has the plan |
+| `remaining` | What is left in the bundles that cover this destination and have not ended. `null` if it is not known or unlimited, and `0` for `DESTINATION_NOT_COVERED`. |
+| `unit` | `seconds` for calls, `messages` for SMS |
+| `credit` | The credit on the SIM card, or `null` if it is not known |
+| `renewsAt` | When the plan renews, or `null` if it does not renew by itself |
+
+Do not try again at once. The answer stays the same until the plan renews or someone changes it.
+
+`MODEM_BUSY` is different. It means that the modem is [on 2G for a balance check](/dashboard/balance-checks#2g-for-balance-checks). It has no `details`. Try again after a minute.
+
+## When the plan ends a call
+
+ModemTel ends a call about 4 seconds before a minute that nobody pays for. Your app sees this:
+
+1. The audio WebSocket closes with code `1000`.
+2. The [`completed` event](/build/webhooks#call-events) has the plan code in `ErrorCode`.
+
+There is no message before that. If this matters to your app, read the plan before you start a long call.
+
+If the plan [counts incoming calls](/dashboard/sim-plans#incoming-calls), it can also reject one when the bundle for that caller is used up. Your app then gets a `failed` event with the plan code, and no `incoming` event. A call that no bundle covers is never rejected.
+
+## Read the plan
+
+Any API key that can use the number can do this:
+
+```bash
+curl http://127.0.0.1:4220/api/v1/numbers/PHONE_NUMBER_ID/plan -H "X-API-Key: YOUR_API_KEY"
+```
+
+This example is shortened. [Get the plan of a number](/api-reference/v1/numbers/get-number-plan) lists every field.
+
+```json
+{
+  "data": {
+    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+    "name": "28 days",
+    "price": 5,
+    "currency": "USD",
+    "renewsAutomatically": true,
+    "state": {
+      "status": "Fine",
+      "message": "Everything is fine.",
+      "cycleEnd": "2026-02-12T00:00:00Z",
+      "daysLeft": 12,
+      "calls": {
+        "status": "Fine",
+        "code": null,
+        "message": "53 minutes left.",
+        "isPayAsYouGo": false,
+        "localUsedUp": null
+      },
+      "bundles": [
+        {
+          "name": "Local minutes",
+          "kind": "Minutes",
+          "unit": "seconds",
+          "amount": 7200,
+          "remaining": 3180
+        }
+      ],
+      "credit": 1.5
+    }
+  }
+}
+```
+
+- `calls`, `sms` and `data` say if the service can be used. `Stopped` and `NotIncluded` mean that it is refused.
+- If only local calls or messages are used up, the service is `Low`, not `Stopped`. `localUsedUp` then says what happens to them: `Refused`, `Credit` if they are paid from the credit, or `NotStopped` if the plan only counts. Otherwise it is `null`. Local means the country of the phone number.
+- If `state.status` is `Off`, the plan only counts and nothing is refused. The services are then never `Stopped` or `NotIncluded`. If one would be refused otherwise, its `message` says that nothing is stopped.
+- Minutes are in seconds and data is in bytes.
+- `amount` and `remaining` are `null` when they are not known, and for unlimited bundles.
+
+A number without a plan returns `404` with `GetPlan:NO_PLAN`.
+
+## Start a balance check
+
+The key needs the **Start balance checks** permission and access to the number. The plan needs a [balance check](/dashboard/balance-checks).
+
+```bash
+curl -X POST http://127.0.0.1:4220/api/v1/numbers/PHONE_NUMBER_ID/plan/sync -H "X-API-Key: YOUR_API_KEY"
+```
+
+ModemTel answers `202` at once and checks in the background. This can take a few minutes. To see the result, read the plan again until `state.sync.isRunning` is `false`:
+
+| Field in `state.sync` | Meaning |
+|---|---|
+| `isRunning` | A check is running now |
+| `lastSuccessAt` | When a check last worked |
+| `lastAttemptAt` | When a check last ended, with or without success |
+| `code`, `message` | Why the last check failed. `null` after a check that worked. See [the codes](/dashboard/balance-checks#when-a-check-fails). |
+| `failures` | How many checks failed in a row |
+
+The check may not start:
+
+| Code | Meaning |
+|---|---|
+| `StartPlanRun:NOT_FOUND` | Phone number not found (`404`) |
+| `StartPlanRun:NO_PLAN` | The number has no plan |
+| `StartPlanRun:NO_METHODS` | The plan has no balance check |
+| `StartPlanRun:TOO_SOON` | The last check was less than 15 minutes ago |
+| `StartPlanRun:NOT_CONNECTED` | The modem is not connected, or the number has no modem |
+| `StartPlanRun:NOT_READY` | The modem or its SIM card is not ready |
+| `StartPlanRun:IN_CALL` | The modem is in a call |
+| `StartPlanRun:BUSY` | A call, a message, a USSD session or another check is using the modem |
+
+## Get warnings
+
+ModemTel can send [plan events](/build/webhooks#plan-events) to a webhook, for example when 80 percent of the minutes are used.

@@ -1,0 +1,172 @@
+---
+title: Balance checks
+description: Let ModemTel ask your operator what is left, through a menu code or an SMS.
+---
+
+A balance check asks your operator for the real balance and puts it into the [SIM plan](/dashboard/sim-plans). It is optional. Without it, ModemTel uses its own count.
+
+<Callout type="warn" title="Operator menus can also sell plans">
+  The menu that shows your balance often has options that buy or renew something. A wrong answer can cost money. Choose only options that show a balance, and read every page of a test before you go deeper.
+</Callout>
+
+There are two ways to ask:
+
+- **Dial a code**: a USSD code such as `*100#`, with answers for its menu
+- **Send a message**: an SMS to your operator, which replies with an SMS
+
+Your operator tells you which code or number to use. A plan can have up to 10 checks, for example one for minutes and one for credit.
+
+## Set up a check with a code
+
+1. Open the plan and select **Set up**, then **Balance check**.
+2. Select **Dial a code** and enter the code.
+3. Select **Test**. This dials the code. The reply appears below.
+4. If the reply is a menu, choose the option that shows the balance under **Go deeper in this menu**. Choosing sends nothing yet.
+5. Select **Test** again. ModemTel now dials the code and sends your answer. Repeat this until you see the balance.
+6. If the balance continues on another page, select **Also read the next pages**. The button appears when the page has an option such as `Next` or `More`.
+7. In the reply, select only the number or the date. Choose what it is and select **Read this value**. Repeat this for each value.
+8. Test again. Each value now shows **Found** with what ModemTel read.
+9. Select **Save plan**.
+
+A test never changes the plan by itself. To use its result, save the plan, test again and select **Use these values**.
+
+## Set up a check with an SMS
+
+1. Select **Send a message**.
+2. Enter the number, the text, and who the reply comes from. Leave the sender empty if it is the same number.
+3. Enter how long to wait for the reply, from 10 to 300 seconds.
+4. Select **Test**, and mark the values in the reply as above.
+
+- Each check sends one SMS, which can cost money. ModemTel does not count it in the plan.
+- The reply is also saved under **Messages** and sent to your app, like any other received SMS.
+- There is no menu to protect you here. Make sure that the text only asks for the balance.
+
+Checks by SMS were not tested with a real operator, because [sending SMS failed in our tests](/build/sms).
+
+## How ModemTel avoids a wrong option
+
+Operators change their menus. Option `2` can be a balance today and a purchase tomorrow. ModemTel therefore stores the text of every option you choose, not only its number.
+
+Before it sends an answer, it looks for that number on the page and compares the text. Only spaces and upper or lower case may differ. If the option is missing or its text has changed, ModemTel closes the menu, sends nothing more and reports `MENU_CHANGED`.
+
+In our test with a wrong option text, the check stopped and nothing was sent.
+
+This does not cover everything:
+
+- ModemTel cannot know what an option does. If you choose one that buys something, it will send it in every check.
+- If the operator keeps the text but changes what the option does, ModemTel does not notice.
+- The first code has no text to compare.
+
+## Values it reads
+
+| Choice | What to mark in the reply |
+|---|---|
+| A bundle: left | The amount that is left |
+| A bundle: used | The amount that was used. The bundle needs an amount, so that ModemTel can subtract. |
+| A bundle: end date | The date on which this bundle ends |
+| A bundle: nothing active, so 0 left | The sentence that says that there is no such bundle |
+| Credit on the SIM card | The amount of money |
+| End date of the plan | The date on which the plan ends |
+| Nothing active, so every bundle is 0 | The sentence that says that there is no plan |
+
+ModemTel makes a rule from what you mark. It remembers the words before the value, so it still finds the value when the number changes.
+
+### Write a rule yourself
+
+Under **Advanced** you can edit the rule. It is a .NET regular expression of up to 500 characters:
+
+```text
+Local minutes:\s*(?<value>\d[\d.,]*)\s*(?<unit>\p{L}+)
+```
+
+- Amounts and credit need a group named `value`. A group named `unit` is optional. Without it, the unit you choose is used.
+- Dates need a group named `date`. ModemTel reads `yyyy-MM-dd`, with or without a time. For other dates, enter the format, such as `dd/MM/yyyy`.
+- Upper and lower case do not matter.
+- The rule must fit in exactly one place. If it fits in two, the value counts as not found.
+- Turn off **The check fails when this is not found** for a value that is not always in the reply.
+
+If a plan has several checks, all of them must work. Otherwise nothing is changed.
+
+## Run a check
+
+Select **Check balance now** in the plan. An app can [start one through the API](/build/sim-plans#start-a-balance-check).
+
+ModemTel can also check by itself. Set this under **Check by itself**:
+
+| Setting | Meaning |
+|---|---|
+| Every this many hours | From 1 to 720. `0` is off. |
+| After this many calls and messages | From 1 to 10,000. `0` is off. |
+
+- Automatic checks are at least 15 minutes apart, and never start during a call.
+- After a failed check the shortest wait doubles each time, up to 24 hours.
+- If a renewal is not confirmed, ModemTel also checks without a schedule.
+
+Three failed checks in a row cause a warning. You also get one when the operator's number is very different from ModemTel's count. The operator's number is used in that case.
+
+### Calls and messages during a check
+
+| What happens | On the normal network | While the modem is [on 2G](#2g-for-balance-checks) |
+|---|---|---|
+| You start a call or send a message | The check stops, and the call or message goes ahead | Refused with `MODEM_BUSY` |
+| A call comes in | The check stops | The check stops and the call can be answered, but the caller may wait a few seconds longer |
+
+You cannot send USSD codes from the console during a check. **Stop** ends a check. Nothing is changed then.
+
+## 2G for balance checks
+
+Some SIM cards answer codes only on 2G. If a check ends with `NO_REPLY`, the modem can switch to 2G for the check:
+
+1. Open the modem and select **Configuration**.
+2. Turn on **Switch to 2G for balance checks**.
+
+This is off by default and is set for each modem. It applies only to codes, not to checks by SMS.
+
+| Modem | State |
+|---|---|
+| SIM7600G-H | Tested with one SIM card |
+| EG25-G | In the code, not tested. 2G needs more power, so a weak USB port can restart the modem. |
+| SIM7670 | Handled like the SIM7600G-H, but not tested |
+
+The dashboard shows a warning on every modem except the SIM7600G-H.
+
+<Callout type="warn" title="Calls can be affected">
+  While the network changes, the number can be unreachable for up to a minute at a time. Outgoing calls and messages are refused until the check has ended. Run checks when you expect few calls.
+</Callout>
+
+We tested a call that came in during a check on 2G once, on the SIM7600G-H. The check stopped, and the call was answered about 4 seconds after ModemTel saw it. Both sides could hear each other.
+
+### Back to the normal network
+
+ModemTel saves the network setting of the modem before it changes it. After the check it puts the setting back, and then waits for the network.
+
+- The SIM7600G-H can refuse this for up to a minute after a menu was used. ModemTel keeps trying. In another test it was back on 4G after about 0.3 seconds.
+- If the first tries fail, you get the notification **Modem may still be on 2G**.
+- If a call is active, ModemTel waits for its end.
+- The saved setting survives a crash or a restart. We stopped ModemTel by force while a menu was open, and the next start put the modem back on 4G. In an earlier test the modem refused this at first, so it can be ready for calls while it is still on 2G.
+
+The reasons and measurements are in the [issue note about USSD and 2G on the SIM7600](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/sim7600-2g-answer-and-ussd.md).
+
+## When a check fails
+
+A failed check changes nothing. The plan shows the reason.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `NO_REPLY` | The network did not answer within 75 seconds, or no SMS came in time | Try [2G](#2g-for-balance-checks), or a longer wait for an SMS |
+| `MENU_CHANGED` | The option is not on the page with the same text | Test again and choose the options again |
+| `MENU_ENDED` | The network closed the menu before the last answer | Test again. The menu may be shorter now. |
+| `NOT_MATCHED` | The reply came, but a value was not found in it | Mark the value again |
+| `CONFLICT` | Two rules found different values for the same thing | Remove one of them |
+| `SEND_FAILED` | The modem refused the code or the message | Read the modem's log |
+| `INTERRUPTED` | A call or a message needed the modem | Check again if you need the value now. This does not count as a failed check. |
+| `NO_2G` | The SIM card found no 2G network within a minute | Turn the 2G switch off. There may be no 2G where you are. |
+| `NETWORK_SWITCH_FAILED` | The modem could not be switched to 2G safely | Read the modem's log |
+| `TIMEOUT` | The check took longer than 20 minutes, or 5 minutes on 2G | Use fewer checks or pages |
+| `PLAN_CHANGED` | The plan was changed, or a new cycle started, during the check | Check again |
+| `CANCELED` | Someone stopped the check | Nothing |
+| `FAILED` | Unexpected error | Read ModemTel's log |
+
+## What was tested
+
+With one SIM card in a SIM7600G-H on 2G, a plan with 3 codes and 5 values was checked in 72 seconds. All values were correct. Operator menus differ, so test each check with your own SIM card.

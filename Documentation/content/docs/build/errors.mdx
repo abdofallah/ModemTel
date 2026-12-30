@@ -1,0 +1,119 @@
+---
+title: Errors
+description: What the API returns when something goes wrong, and which errors to expect.
+---
+
+Most errors look like this:
+
+```json
+{
+  "error": {
+    "message": "Modem is already in a call",
+    "code": "InitiateCall:9"
+  }
+}
+```
+
+`message` is for people. Use `code` and the HTTP status in your program.
+
+If a [SIM plan](/build/sim-plans#when-the-plan-refuses) refuses a call or a message, `error` also has `details`, for example with what is left.
+
+| Status | Meaning |
+|---|---|
+| `400` | The request is not valid, or the modem cannot do it now |
+| `401` | The API key is missing, wrong or inactive |
+| `403` | The API key does not have the permission |
+| `404` | The record was not found, the phone number is inactive, or the key [may not use this number](/build#what-a-limited-key-sees) |
+| `500` | Something failed inside ModemTel. The details are in its log. |
+
+## A different form for invalid JSON
+
+If the body is not valid JSON, or a field has the wrong type or is `null`, the web framework answers first. This `400` has no `error` object:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "StreamUrl": ["The StreamUrl field is required."]
+  }
+}
+```
+
+Handle both forms.
+
+## Starting a call
+
+| Code | Meaning |
+|---|---|
+| `missing_phone_number` | `phoneNumberId` is empty |
+| `missing_destination` | `to` is empty |
+| `invalid_stream_url` | `streamUrl` is not an absolute URL |
+| `missing_status_callback` | `statusCallback` is not an absolute URL |
+| `invalid_phone_number` | The phone number was not found or is inactive (`404`) |
+| `InitiateCall:5` | The number may not make calls |
+| `InitiateCall:6` | The number has no modem |
+| `InitiateCall:7` | The modem is not connected |
+| `InitiateCall:8` | The modem is not ready |
+| `InitiateCall:9` | The modem is already in a call |
+| `InitiateCall:10` | The call could not be saved |
+| `InitiateCall:11` | The modem did not accept the call |
+| `InitiateCall:12` | The call ended before it started ringing |
+| `PLAN_MINUTES_EXHAUSTED`, `PLAN_EXPIRED`, `CREDIT_EXHAUSTED`, `DESTINATION_NOT_COVERED` | The [SIM plan](/build/sim-plans#when-the-plan-refuses) of the number refuses the call |
+| `MODEM_BUSY` | The modem is on 2G for a [balance check](/dashboard/balance-checks#2g-for-balance-checks). Try again after a minute. |
+| `InitiateCall:-1` | Unexpected error |
+
+`InitiateCall:9` is normal when a modem is shared. Wait for the call to end and try again.
+
+A call can also fail after it was started, for example with `STREAM_FAILED`. See [Failed calls](/build/webhooks#failed-calls).
+
+## Answering and ending a call
+
+An unknown call ID returns `400` here, not `404`. The same is true for a call of a number that the key may not use.
+
+| Code | Meaning |
+|---|---|
+| `AnswerCall:1`, `EndCall:1` | Call not found |
+| `AnswerCall:2` | Not an incoming call, or no longer ringing |
+| `EndCall:2` | The call has already ended |
+| `AnswerCall:3`, `EndCall:3` | The modem is not connected |
+| `AnswerCall:4` | The call ended before it was answered, or the modem could not answer it and ModemTel rejected it |
+| `EndCall:4` | The modem did not accept the command |
+| `AnswerCall:5`, `EndCall:5` | Unexpected error |
+
+## Sending a message
+
+| Code | Meaning |
+|---|---|
+| `missing_body` | `body` is empty |
+| `SendMessage:BODY_TOO_LONG` | More than 1600 characters |
+| `SendMessage:INVALID_STATUS_CALLBACK` | `statusCallback` is not an `http` or `https` URL |
+| `SendMessage:NUMBER_NOT_AUTHORIZED` | The number may not send messages |
+| `SendMessage:MODEM_NOT_FOUND` | The modem is not connected |
+| `SendMessage:STATUS_NOT_READY` | The modem is not ready |
+| `SendMessage:IN_CALL` | The modem is in a call |
+| `PLAN_SMS_EXHAUSTED`, `PLAN_EXPIRED`, `CREDIT_EXHAUSTED`, `DESTINATION_NOT_COVERED` | The [SIM plan](/build/sim-plans#when-the-plan-refuses) of the number refuses the message |
+| `MODEM_BUSY` | The modem is on 2G for a [balance check](/dashboard/balance-checks#2g-for-balance-checks). Try again after a minute. |
+| `SendMessage:10` | The message could not be saved |
+| `SendMessage:11` | The modem refused the message or could not send it. `message` gives the reason. |
+| `SendMessage:12` | Unexpected error |
+
+`missing_phone_number`, `missing_destination` and `invalid_phone_number` work as they do for calls.
+
+A message that the modem did not confirm is not an error. The answer is `202` with the status `NotConfirmed`. [Do not send it again automatically](/build/sms#not-confirmed).
+
+## Plans and balance checks
+
+`GetPlan:NO_PLAN` means that the number has no plan (`404`), and `GetPlan:NOT_FOUND` that the number was not found (`404`). For the `StartPlanRun` codes, see [Start a balance check](/build/sim-plans#start-a-balance-check).
+
+## Reading records
+
+| Code | Meaning |
+|---|---|
+| `GetCalls:INVALID_STATUS` | Unknown value in `status` |
+| `GetCallById:1` | Call not found |
+| `GetMessageById:1` | Message not found |
+| `GetPhoneNumberById:1`, `not_found` | Phone number not found or inactive |
+
+An ID that does not have the right form can also return a "not found" status with an unexpected error code. Check the HTTP status first.

@@ -1,0 +1,42 @@
+---
+title: Phone numbers
+description: Add a phone number, choose what it can do and set its webhooks.
+---
+
+## Add a number
+
+1. Open **Phone numbers** and select **Add number**.
+2. Enter a name, choose the country and enter the number without the country code.
+3. Add the webhook URLs if you have them. You can do this later.
+4. Select **Add number**.
+5. Open the modem that holds the SIM card, and choose this number under **Configuration**.
+
+The number does not work until it has a modem. The list shows **No modem** until then.
+
+## Settings
+
+| Setting | Meaning |
+|---|---|
+| Active | When this is off, apps cannot use the number to call or send messages. Incoming calls and messages still arrive. |
+| Make calls | Allows outgoing calls |
+| Receive calls | Reports incoming calls to your app |
+| Send messages | Allows sending SMS |
+| Receive messages | Saves received SMS and reports them to your app |
+| Incoming call URL | ModemTel calls this URL when the number receives a call |
+| Incoming message URL | ModemTel calls this URL when the number receives a message |
+
+URLs must start with `http://` or `https://`. See [Webhooks](/build/webhooks) for what ModemTel sends.
+
+If **Receive calls** is off, the phone still rings for the caller. ModemTel only ignores the call.
+
+If **Receive messages** is off, received messages are dropped. They are not saved anywhere.
+
+## SIM plan
+
+The **Plan** column of the list shows the state of the number's SIM plan. Select it to open or set up the plan. See [SIM plans](/dashboard/sim-plans).
+
+## Delete a number
+
+Remove the number from its modem first. Then open the number and select **Delete**.
+
+The number and its [SIM plan](/dashboard/sim-plans) are removed. Its call and message history stays.

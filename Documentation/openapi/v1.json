@@ -1,0 +1,1422 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ModemTel API",
+    "version": "v1",
+    "description": "Make and control phone calls, and send and read SMS messages, through the modems connected to a ModemTel server."
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ModemTel server",
+      "variables": {
+        "baseUrl": {
+          "default": "http://localhost:4220"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Calls",
+      "description": "Start, answer, end and read calls."
+    },
+    {
+      "name": "Messages",
+      "description": "Send and read SMS messages."
+    },
+    {
+      "name": "Numbers",
+      "description": "Read the phone numbers set up in ModemTel and their SIM plans."
+    }
+  ],
+  "paths": {
+    "/api/v1/calls": {
+      "post": {
+        "tags": ["Calls"],
+        "operationId": "start-call",
+        "summary": "Start a call",
+        "description": "Dials a number from one of your phone numbers. The response is sent once the modem accepts the dial command, before the other person answers. ModemTel then connects to `streamUrl` for the call audio. If it cannot connect within 10 seconds, it ends the call. A SIM plan can refuse the call with `400`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartCallRequest"
+              },
+              "example": {
+                "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                "to": "+12025550198",
+                "streamUrl": "ws://192.0.2.10:8080/audio",
+                "statusCallback": "http://192.0.2.10:8080/status"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The modem is dialling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "665f1d90b7e4d90012a3b4d1",
+                    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                    "from": "+12025550123",
+                    "to": "+12025550198",
+                    "direction": "Outbound",
+                    "status": "ringing",
+                    "startTime": "2026-01-15T09:30:00.0000000Z",
+                    "answeredTime": "",
+                    "endTime": "",
+                    "durationSeconds": null,
+                    "audioSampleRate": 8000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "get": {
+        "tags": ["Calls"],
+        "operationId": "list-calls",
+        "summary": "List calls",
+        "description": "Returns calls, newest first. The response is a plain array. It is not wrapped in `data` like the other endpoints. Contains only calls of phone numbers that the API key can use.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PhoneNumberIdQuery"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Return only calls with this status. Repeat it to allow several. An unknown value returns `400`.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CallStatus"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/LimitQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calls.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Call"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/calls/{id}": {
+      "get": {
+        "tags": ["Calls"],
+        "operationId": "get-call",
+        "summary": "Get a call",
+        "description": "Returns one call.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CallId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Call"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/calls/{id}/answer": {
+      "post": {
+        "tags": ["Calls"],
+        "operationId": "answer-call",
+        "summary": "Answer a call",
+        "description": "Answers an incoming call that is still ringing. This does not open an audio stream. To answer with audio, reply to the incoming call webhook with `<Connect>`. An unknown call ID returns `400`, not `404`. A call of a phone number that the API key may not use counts as unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CallId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/calls/{id}/hangup": {
+      "post": {
+        "tags": ["Calls"],
+        "operationId": "end-call",
+        "summary": "End a call",
+        "description": "Ends an active call, or stops one that was not answered yet, in either direction. It also closes the audio WebSocket. A call that is stopped before the answer gets the status `Canceled` and sends one `no-answer` event. Before this change, it got `CallEndedByCallee` and sent `completed`. An unknown call ID returns `400`, not `404`. A call of a phone number that the API key may not use counts as unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CallId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/messages": {
+      "post": {
+        "tags": ["Messages"],
+        "operationId": "send-message",
+        "summary": "Send a message",
+        "description": "Sends an SMS and waits for the result from the modem, which can take up to a minute. `Sent` does not mean that the message arrived. If the modem gives no result, the answer is `202` with the status `NotConfirmed`. Do not send the message again automatically then, because it may have arrived. A SIM plan can refuse the message with `400`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              },
+              "example": {
+                "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                "to": "+12025550198",
+                "body": "Your table is ready."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The modem confirmed the message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Message"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The modem did not confirm the message, so it may have been sent. Do not send it again automatically.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Message"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "665f1e02b7e4d90012a3b4e7",
+                    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                    "from": "+12025550123",
+                    "to": "+12025550198",
+                    "body": "Your table is ready.",
+                    "direction": "Outbound",
+                    "status": "NotConfirmed",
+                    "createdAt": "2026-01-15T09:30:00.1234567Z",
+                    "sentAt": "",
+                    "deliveredAt": ""
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "list-messages",
+        "summary": "List messages",
+        "description": "Returns sent and received messages, newest first. Contains only messages of phone numbers that the API key can use.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PhoneNumberIdQuery"
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Return only messages in this direction. An unknown value is ignored.",
+            "schema": {
+              "$ref": "#/components/schemas/Direction"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/LimitQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Message"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{id}": {
+      "get": {
+        "tags": ["Messages"],
+        "operationId": "get-message",
+        "summary": "Get a message",
+        "description": "Returns one message.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The message ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Message"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/numbers": {
+      "get": {
+        "tags": ["Numbers"],
+        "operationId": "list-numbers",
+        "summary": "List numbers",
+        "description": "Returns the active phone numbers created by the same user as the API key. Contains only the phone numbers that the API key can use.",
+        "responses": {
+          "200": {
+            "description": "The phone numbers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PhoneNumber"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/numbers/{id}": {
+      "get": {
+        "tags": ["Numbers"],
+        "operationId": "get-number",
+        "summary": "Get a number",
+        "description": "Returns one active phone number by its ID.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The phone number ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OneNumber"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/numbers/{countryCode}-{number}": {
+      "get": {
+        "tags": ["Numbers"],
+        "operationId": "find-number",
+        "summary": "Find a number",
+        "description": "Returns one active phone number by its country and number, for example `/api/v1/numbers/US-2025550123`. Both parts must match the saved record exactly.",
+        "parameters": [
+          {
+            "name": "countryCode",
+            "in": "path",
+            "required": true,
+            "description": "The two-letter country code, for example `US`. This is not the dialling code.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "The number as it was saved, without the country.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OneNumber"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/numbers/{id}/plan": {
+      "get": {
+        "tags": ["Numbers"],
+        "operationId": "get-number-plan",
+        "summary": "Get the plan of a number",
+        "description": "Returns the SIM plan of a phone number and what is left of it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The phone number ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NumberPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "The phone number does not exist for this API key, or it has no plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This phone number has no plan",
+                    "code": "GetPlan:NO_PLAN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/numbers/{id}/plan/sync": {
+      "post": {
+        "tags": ["Numbers"],
+        "operationId": "start-plan-check",
+        "summary": "Start a balance check",
+        "description": "Asks the operator what is left of the SIM plan. The plan needs a balance check that was set up in the dashboard, and the API key needs the permission to start balance checks. The answer is sent at once. Read the plan again to see the result. The next check can start 15 minutes after the last one.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The phone number ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The balance check has started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The ID of this check."
+                        },
+                        "phoneNumberId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "Always `Running`."
+                        },
+                        "startedAt": {
+                          "type": "string",
+                          "description": "ISO 8601, UTC."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "3f0c9a5d1b7e4c2a8d6f0e1b2a3c4d5e",
+                    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                    "status": "Running",
+                    "startedAt": "2026-01-15T09:30:00.1234567Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The balance check cannot start now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "The balance was checked less than 15 minutes ago",
+                    "code": "StartPlanRun:TOO_SOON"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The API key may not start balance checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This API key doesn't have permission to start balance checks",
+                    "code": "403"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The phone number does not exist for this API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "Phone number not found",
+                    "code": "StartPlanRun:NOT_FOUND"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "An API key created in the dashboard. It can be limited to some phone numbers. Everything of other numbers answers like something that does not exist."
+      }
+    },
+    "parameters": {
+      "CallId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "The call ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "PhoneNumberIdQuery": {
+        "name": "phoneNumberId",
+        "in": "query",
+        "description": "Return only records for this phone number. An unknown or inactive number returns `404`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "LimitQuery": {
+        "name": "limit",
+        "in": "query",
+        "description": "The largest number of records to return.",
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 100
+        }
+      }
+    },
+    "responses": {
+      "Done": {
+        "description": "The modem accepted the command.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["success"],
+              "properties": {
+                "success": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "example": {
+              "success": true
+            }
+          }
+        }
+      },
+      "OneNumber": {
+        "description": "The phone number.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["data"],
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/PhoneNumber"
+                }
+              }
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "The request is not valid, or the modem cannot do it now.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "message": "Modem is already in a call",
+                "code": "InitiateCall:9"
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The API key is missing, wrong or inactive.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "message": "Invalid API key",
+                "code": "401"
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The API key does not have the permission for this endpoint.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "message": "This API key doesn't have permission to make calls",
+                "code": "403"
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "The record does not exist, the phone number is inactive, or the API key may not use the phone number.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "message": "Phone number not found or inactive",
+                "code": "invalid_phone_number"
+              }
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Something failed inside ModemTel.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "message": "An error occurred while processing your request",
+                "code": "server_error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "StartCallRequest": {
+        "type": "object",
+        "required": ["phoneNumberId", "to"],
+        "properties": {
+          "phoneNumberId": {
+            "type": "string",
+            "description": "The ID of the phone number to call from."
+          },
+          "to": {
+            "type": "string",
+            "description": "The number to dial. It is passed to the modem as it is."
+          },
+          "statusCallback": {
+            "type": "string",
+            "description": "An absolute URL that receives the status events of this call."
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "An absolute `ws://` or `wss://` URL of your audio WebSocket. Without it the call has no audio."
+          }
+        }
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "required": ["phoneNumberId", "to", "body"],
+        "properties": {
+          "phoneNumberId": {
+            "type": "string",
+            "description": "The ID of the phone number to send from."
+          },
+          "to": {
+            "type": "string",
+            "description": "The number to send to."
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1600,
+            "description": "The text to send. ModemTel does not split long texts."
+          },
+          "statusCallback": {
+            "type": "string",
+            "description": "An absolute `http` or `https` URL that receives the `sent` or `failed` event."
+          }
+        }
+      },
+      "Direction": {
+        "type": "string",
+        "enum": ["Inbound", "Outbound"]
+      },
+      "CallStatus": {
+        "type": "string",
+        "enum": [
+          "Unknown",
+          "Failed",
+          "Queued",
+          "CallInProgress",
+          "Canceled",
+          "RingingIncoming",
+          "MissedCallIncoming",
+          "RingingOutgoing",
+          "BusyOutgoing",
+          "NoAnswerOutgoing",
+          "CallEndedByCaller",
+          "CallEndedByCallee"
+        ],
+        "description": "`Canceled` means that the call was stopped before the answer. `CallEndedByCaller` and `CallEndedByCallee` do not show reliably who hung up."
+      },
+      "MessageStatus": {
+        "type": "string",
+        "enum": [
+          "Queued",
+          "Sending",
+          "Sent",
+          "Delivered",
+          "Failed",
+          "NotConfirmed"
+        ],
+        "description": "`NotConfirmed` means that the modem gave no result, so the message may have been sent."
+      },
+      "Call": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The calling number, or `anonymous` if the caller hides it."
+          },
+          "to": {
+            "type": "string",
+            "description": "The called number."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "status": {
+            "type": "string",
+            "description": "One of the call status values. The response to starting a call uses `ringing` instead."
+          },
+          "startTime": {
+            "type": "string",
+            "description": "ISO 8601, UTC."
+          },
+          "answeredTime": {
+            "type": "string",
+            "description": "ISO 8601, UTC. An empty string if the call was not answered."
+          },
+          "endTime": {
+            "type": "string",
+            "description": "ISO 8601, UTC. An empty string if the call has not ended."
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "Seconds from answer to end. Null if the call was not answered or has not ended."
+          },
+          "audioSampleRate": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The audio rate in Hz, `8000` or `16000`."
+          }
+        }
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The sender. For a received message this can be a name instead of a number."
+          },
+          "to": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "The text. It can have several lines."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MessageStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC."
+          },
+          "sentAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC. An empty string if the message was not sent or not confirmed."
+          },
+          "deliveredAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC. Set on received messages only, otherwise an empty string."
+          }
+        }
+      },
+      "PhoneNumber": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "The two-letter country code, for example `US`."
+          },
+          "number": {
+            "type": "string"
+          },
+          "friendlyName": {
+            "type": "string"
+          },
+          "modemIMEI": {
+            "type": "string",
+            "nullable": true,
+            "description": "The IMEI of the modem that uses this number."
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "incomingCallEventWebhookUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "incomingSMSEventWebhookUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "canMakeCalls": {
+            "type": "boolean"
+          },
+          "canSendSms": {
+            "type": "boolean"
+          },
+          "canReceiveCalls": {
+            "type": "boolean"
+          },
+          "canReceiveSms": {
+            "type": "boolean"
+          },
+          "isInUse": {
+            "type": "boolean",
+            "description": "True while its modem is in a call."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["message", "code"],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "details": {
+                "$ref": "#/components/schemas/PlanRefusal"
+              }
+            }
+          }
+        }
+      },
+      "NumberPlan": {
+        "type": "object",
+        "properties": {
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the plan."
+          },
+          "price": {
+            "type": "number",
+            "description": "The price of one cycle."
+          },
+          "currency": {
+            "type": "string",
+            "description": "Three letters, or empty."
+          },
+          "renewsAutomatically": {
+            "type": "boolean",
+            "description": "False if the plan ends at the end of the cycle."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlanState"
+          }
+        }
+      },
+      "PlanState": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`Off` means that the plan only counts and refuses nothing.",
+            "enum": ["Fine", "Low", "Stopped", "NotLimited", "Off"]
+          },
+          "message": {
+            "type": "string",
+            "description": "The status as a sentence, for people."
+          },
+          "cycleStart": {
+            "type": "string",
+            "description": "ISO 8601, UTC."
+          },
+          "cycleEnd": {
+            "type": "string",
+            "description": "Null if the plan has no end date. ISO 8601, UTC.",
+            "nullable": true
+          },
+          "daysLeft": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "Days until `cycleEnd`, rounded up."
+          },
+          "isExpired": {
+            "type": "boolean",
+            "description": "The plan has ended, or its renewal is not confirmed."
+          },
+          "isRenewalUnconfirmed": {
+            "type": "boolean",
+            "description": "The plan should have renewed, but this is not confirmed. Its bundles are not used."
+          },
+          "calls": {
+            "$ref": "#/components/schemas/PlanServiceState"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/PlanServiceState"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlanServiceState"
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanBundleState"
+            }
+          },
+          "credit": {
+            "type": "number",
+            "description": "The credit on the SIM card. Null if it is not known.",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string"
+          },
+          "spent": {
+            "type": "number",
+            "description": "What pay as you go has cost in this cycle."
+          },
+          "sync": {
+            "$ref": "#/components/schemas/PlanSyncState"
+          }
+        }
+      },
+      "PlanServiceState": {
+        "type": "object",
+        "description": "If this kind of use is possible now.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`Stopped` and `NotIncluded` mean that it is refused. They are not used if the plan status is `Off`.",
+            "enum": ["Fine", "Low", "Stopped", "NotLimited", "NotIncluded"]
+          },
+          "code": {
+            "type": "string",
+            "description": "Why it is refused, for example `PLAN_MINUTES_EXHAUSTED`. Also set if only local use is refused. Otherwise null.",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "description": "The status as a sentence, for people."
+          },
+          "isPayAsYouGo": {
+            "type": "boolean",
+            "description": "True if it is paid from the credit now."
+          },
+          "localUsedUp": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["Refused", "Credit", "NotStopped", null],
+            "description": "Set if nothing is left for local use, but something is left for other countries. `Refused`: local use is refused. `Credit`: it is paid from the credit. `NotStopped`: the plan only counts. Always null for data."
+          }
+        }
+      },
+      "PlanBundleState": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["Minutes", "Data", "Sms"]
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit of the amounts below.",
+            "enum": ["seconds", "bytes", "messages"]
+          },
+          "isUnlimited": {
+            "type": "boolean",
+            "description": "The bundle never runs out."
+          },
+          "isLimitedToApps": {
+            "type": "boolean",
+            "description": "A data bundle that works only for selected apps."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the bundle has in each cycle. Null if it is unlimited or not known.",
+            "nullable": true
+          },
+          "rolledOver": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was kept from the last cycle."
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left. Null if it is unlimited or not known.",
+            "nullable": true
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was used. Null if it is unlimited or not known.",
+            "nullable": true
+          },
+          "usedPercent": {
+            "type": "number",
+            "description": "Null if it is unlimited or not known.",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "The end of this bundle, if it has its own. ISO 8601, UTC.",
+            "nullable": true
+          },
+          "isExpired": {
+            "type": "boolean",
+            "description": "The bundle or the plan has ended."
+          },
+          "countedAtSync": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What ModemTel had counted as left at the last balance check.",
+            "nullable": true
+          },
+          "operatorAtSync": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the operator reported as left at the last balance check.",
+            "nullable": true
+          },
+          "syncedAt": {
+            "type": "string",
+            "description": "When a balance check last read this bundle. ISO 8601, UTC.",
+            "nullable": true
+          }
+        }
+      },
+      "PlanSyncState": {
+        "type": "object",
+        "description": "The balance check of the plan.",
+        "properties": {
+          "isRunning": {
+            "type": "boolean",
+            "description": "A check is running now."
+          },
+          "lastSuccessAt": {
+            "type": "string",
+            "description": "When a check last worked. ISO 8601, UTC.",
+            "nullable": true
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "description": "When a check last ended, with or without success. ISO 8601, UTC.",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "description": "Why the last check failed, for example `NO_REPLY`. Null after a check that worked.",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "description": "The same as a sentence, for people.",
+            "nullable": true
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many checks failed in a row."
+          }
+        }
+      },
+      "PlanRefusal": {
+        "type": "object",
+        "nullable": true,
+        "description": "Only sent when a SIM plan refuses a call or a message.",
+        "properties": {
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left in the bundles that cover this destination and have not ended. Null if it is unlimited or not known.",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "description": "`seconds` for calls, `messages` for SMS."
+          },
+          "credit": {
+            "type": "number",
+            "description": "The credit on the SIM card. Null if it is not known.",
+            "nullable": true
+          },
+          "renewsAt": {
+            "type": "string",
+            "description": "When the plan renews. Null if it does not renew by itself. ISO 8601, UTC.",
+            "nullable": true
+          }
+        }
+      }
+    }
+  }
+}

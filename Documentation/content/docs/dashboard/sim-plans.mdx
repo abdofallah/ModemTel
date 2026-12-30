@@ -1,0 +1,217 @@
+---
+title: SIM plans
+description: Tell ModemTel what your mobile plan includes, so that it can count, warn and stop before you pay extra.
+---
+
+A SIM plan describes what you buy from your mobile operator: the minutes, messages and data, what they cost and when they start again. ModemTel counts calls and messages against it. It can warn you, and it can stop before something costs extra.
+
+Each phone number has one plan. A number without a plan is not counted or limited.
+
+ModemTel counts only the calls and messages it handles itself. If the SIM card is also used in a phone, the count is wrong until you [enter what is left](#correct-the-count) or run a [balance check](/dashboard/balance-checks).
+
+## Set up a plan
+
+1. Open **SIM plans** and select the phone number.
+2. Under **Choose how to start**, use **28 days**, **Monthly** or **Pay as you go only**, or select **Start empty**. You can change everything afterwards.
+3. Fill in the three steps: **What is included**, **When it runs out** and **Balance check**. The last one is optional.
+4. Select **Save plan**.
+
+If the current cycle has already started, open the plan after saving and select **Enter what is left**.
+
+<Callout type="warn" title="Check the service that has no bundle">
+  A plan with at least one bundle refuses everything it does not include. A plan with minutes but no messages refuses SMS, unless you allow [paying from the credit](#pay-as-you-go). The page warns you about this.
+</Callout>
+
+## Cycle and renewal
+
+**Starts again** says when the bundles are filled again:
+
+| Choice | Meaning |
+|---|---|
+| After a number of days | For example every 28 days, counted from the first day you enter |
+| Every month | On the same day of each month. Short months use their last day. |
+| Never | No end date. Use this for credit that does not expire. |
+
+Under **Advanced** you can set the time of day and the time zone. Without a time zone, the one of the ModemTel server is used.
+
+If **Renews by itself** is off, the plan ends at the end of the cycle. Its bundles are not used after that.
+
+If it is on, ModemTel looks at the credit when the cycle ends:
+
+| Credit | What ModemTel does |
+|---|---|
+| Known, and enough for the price | Subtracts the price and fills the bundles again |
+| Known, but lower than the price | Marks the renewal as **not confirmed** |
+| Not known | Fills the bundles again. It assumes that the operator renewed the plan. |
+
+A renewal is also not confirmed when a balance check reads that the plan has ended.
+
+While a renewal is not confirmed, the bundles are not used. You can continue in one of two ways:
+
+- Run a balance check. A new end date or a higher amount confirms the renewal.
+- Select **It has renewed**. This fills all bundles and starts a new cycle now. Do this only if you are sure, because calls can cost extra if the operator has not renewed the plan.
+
+## Bundles
+
+A bundle is one amount in the plan, such as 120 local minutes. Add as many as you need, up to 20.
+
+| Field | Meaning |
+|---|---|
+| Name | How the bundle is shown |
+| Minutes, Messages or Amount | What you get in each cycle. If you leave it empty, nothing is limited until a balance check fills it in. |
+| Works for | **In this country** is the country of the phone number. You can also choose **Everywhere** or **Only some countries**. |
+| Unlimited | The bundle never runs out |
+| Only for selected apps | For data that works only in some apps, such as social media |
+
+Under **Advanced**:
+
+| Field | Meaning |
+|---|---|
+| Call length | How a call is rounded. See [Rounding](#rounding). |
+| Incoming calls also use these minutes | Off by default. See [Incoming calls](#incoming-calls). |
+| One-time bundle that ends on | For an extra that you buy once. It is not filled again. |
+| Keep what is left for one more cycle | What is left is used after the new amount |
+
+If several bundles fit a call, they are used from first to last. **Use earlier** moves a bundle up.
+
+Bundles never cover short numbers, premium numbers, or codes with `*` or `#`. ModemTel treats a number of up to 6 digits without `+` as a short number.
+
+ModemTel cannot count data. A data bundle shows only what you type in or what a balance check reads.
+
+### Rounding
+
+Most operators charge every started minute, so this is the default. ModemTel rounds each call up:
+
+| Length of the call | Counted |
+|---|---|
+| 7 seconds | 1 minute |
+| 60 seconds | 1 minute |
+| 61 seconds | 2 minutes |
+
+Choose **By the second** or **Other** if your operator counts in a different way. A call that is not answered is not counted.
+
+Messages are counted by parts. A long text uses more than one message of the bundle. A message that the modem [did not confirm](/build/sms#not-confirmed) is counted too, because it may have been sent.
+
+### Incoming calls
+
+Incoming calls are not counted and never refused, unless a bundle has **Incoming calls also use these minutes**.
+
+With that switch on, **Works for** applies to the caller:
+
+| Caller | What happens |
+|---|---|
+| The bundle covers the caller | The call is counted. If the bundle is used up or has ended and pay as you go is off, the call is rejected. |
+| No bundle covers the caller | The call is not counted and never refused |
+
+With **In this country**, callers from other countries and callers who hide their number are not covered. Choose **Everywhere** if your operator charges for those calls too.
+
+## Pay as you go
+
+Under **When a bundle is used up** you choose what happens next:
+
+| Choice | Meaning |
+|---|---|
+| Stop, so that nothing extra is paid | The default. New calls and messages are refused. |
+| Continue and pay from the credit | Uses the bundles first, then the credit on the SIM card |
+| There are no bundles, always pay from the credit | For a SIM card without a plan. It cannot be combined with bundles. |
+
+Under **Advanced** you can choose differently for calls, messages and data. **Stop data early** has no effect now, because ModemTel cannot count data.
+
+Add **Prices** so that ModemTel can count the money. The first price that fits a call or message is used. If the credit and a price are known, ModemTel stops when the credit cannot pay for the next minute or message. If one of them is not known, nothing is stopped.
+
+## When something runs out
+
+**Before a call or message**, ModemTel refuses it. The API returns `400` with a [code that gives the reason](/build/sim-plans#when-the-plan-refuses).
+
+**During a call**, ModemTel continues with the next bundle, or with the credit if you allow it. If nothing is left, it ends the call about 4 seconds before the next unpaid minute. The dashboard shows the time at which the call will end. The other person is not told, and your app gets no warning before it.
+
+Emergency numbers are never refused by the plan. This was not tested with a real call, so do not depend on ModemTel for emergency calls.
+
+To count without stopping anything, turn off **Stop calls and messages when the plan says so**. ModemTel then never refuses or ends anything because of the plan. It still counts, shows what is left and sends warnings. The texts say that nothing is stopped.
+
+## Warnings
+
+| Setting | Meaning |
+|---|---|
+| Warn at these percentages | The default is `80, 95`. You are always told when something is used up. |
+| Warn this many days before the end | The default is 3. This warning is sent only if the plan does not renew by itself, or if the known credit is lower than the price. |
+| Webhook for warnings | Receives [plan events](/build/webhooks#plan-events) |
+| Email addresses for warnings | Needs [SMTP settings](/get-started/configuration#email) on the server |
+
+If you leave the webhook or the addresses empty, the ones in [Settings](/dashboard/settings#notifications) are used.
+
+All warnings are also listed under **Settings > Notifications**.
+
+### When a warning comes again
+
+Each warning is sent once in a cycle.
+
+**Something is used up** is sent once for each of these states: paid from the credit, refused, and credit used up. If you change **When a bundle is used up** while a bundle is empty, you therefore get one warning for the new state. Changing it back and forth does not repeat them. If the plan only counted and you turn stopping on, you get one more, because calls or messages are now refused.
+
+A warning can come again in the same cycle after a real top-up. That is when you enter what is left, change the plan, or a balance check reads a higher amount.
+
+| Warning | Can come again when |
+|---|---|
+| A percentage was reached | The use is at least 10 percentage points below that level. For levels under 20, half the level is enough. |
+| Something is used up | At least 10 percent of one bundle for it is left |
+| The credit is used up | The credit is enough for 10 local minutes, 10 local messages or 10 MB |
+| The plan ends soon | The end has moved out of the warning period |
+
+For example, you have 100 minutes and a warning at 80 percent. After a top-up, this warning can come again only if at least 30 minutes are left.
+
+A small top-up does not repeat a warning. The top-up itself does not send one.
+
+The warning about failed balance checks is different. It comes again if checks work and then fail again.
+
+## Correct the count
+
+1. Open the plan and select **Enter what is left**.
+2. Enter the minutes, messages, data or credit that your operator reports. An empty field keeps its value.
+3. Select **Save**.
+
+This does not confirm a renewal. Use **It has renewed** for that.
+
+If you change the amount of a bundle in **Set up**, what is left changes by the same difference.
+
+## Read the page
+
+| Status | Meaning |
+|---|---|
+| Fine | Everything can be used |
+| Running low | A warning level was reached, the plan ends soon, the credit is now being used, or nothing is left for local calls or messages while other countries still have some |
+| Stopped | At least one service is refused |
+| Nothing is limited | An amount, a price or the credit is not known yet |
+| Counting only | The plan counts and warns, but stops nothing |
+
+**What this number can do now** shows the same for calls, messages and data. **Not in the plan** means that this service is refused.
+
+**History** lists every call, message, balance check and correction that changed the plan. **Real use** is the length of the call. **Counted** is the amount after rounding.
+
+If you delete the plan, ModemTel stops counting and limiting the number. The history stays.
+
+## What was tested
+
+These results are from real calls with our test modems:
+
+| Test | Result |
+|---|---|
+| Outgoing call of 7 seconds | Counted as 1 minute |
+| Incoming call, not counted by the plan | Nothing was counted |
+| SMS with a plan that has no messages | Refused before it was sent |
+| Call with 1 minute left | Ended 57 seconds after the answer. The next call was refused. |
+| Call of 75 seconds with 1 minute left, and paying from the credit allowed | The call continued. The first minute came from the bundle and the rest from the credit. |
+| Warning by webhook | `plan.low` arrived once |
+| Local minutes used up, minutes for other countries left, and paying from the credit allowed | The call continued. One warning came when the credit started to be used, not while dialling. |
+| Minutes corrected from 0 to 2, then used down to 1 | Each warning came once more. The correction itself sent nothing. |
+| Warnings by email | 4 warnings gave 4 emails, on a local test server without TLS and sign-in |
+| Three calls compared with the operator | The operator had counted the same 3 minutes |
+
+Not tested on real calls:
+
+- two calls at once for the last minute
+- incoming calls that a bundle counts
+- refusing only local calls
+- a plan that only counts
+- minutes for other countries that run out after the local ones
+
+Email was not tested with TLS, a sign-in or a real mail provider.

@@ -1,0 +1,84 @@
+---
+title: Audio WebSocket
+description: The format of the call audio, and the messages for keypad tones, clearing and closing.
+---
+
+ModemTel opens one WebSocket to your app for each call. Your app is the server.
+
+- On outgoing calls the address is `streamUrl`. It opens while the phone is ringing.
+- On incoming calls the address comes from `<Stream>`. It opens after the call is answered.
+
+ModemTel tries to connect for up to 10 seconds. If that fails:
+
+- an incoming call is ended
+- an outgoing call is ended too, even if it is still ringing. `statusCallback` gets a `failed` event with the code [`STREAM_FAILED`](/build/webhooks#failed-calls).
+
+## Format
+
+Binary messages carry sound in both directions:
+
+- signed 16-bit samples, little-endian
+- one channel
+- 8000 or 16000 samples per second, the same in both directions
+- no header, only samples
+
+**Read the rate from the headers.** Do not assume 8000.
+
+| Header | Value |
+|---|---|
+| `X-Audio-Sample-Rate` | `8000` or `16000` |
+| `X-Audio-Format` | `pcm_s16le` |
+| `X-Audio-Channels` | `1` |
+
+If the `<Stream>` instruction has a `token`, ModemTel also sends it as `Authorization: Bearer YOUR_TOKEN`.
+
+One second of sound is 16000 bytes at 8000 Hz, or 32000 bytes at 16000 Hz.
+
+## Receiving sound
+
+Sound arrives after the call is answered. The size of the messages varies, so do not depend on a fixed length.
+
+## Sending sound
+
+- Send whole samples. The number of bytes must be even.
+- You can send faster than real time. ModemTel queues the sound and plays it in order.
+- Do not queue more than 60 seconds. On an EG25-G the rest is dropped.
+- Sound sent before the call is answered is dropped.
+
+## Text messages
+
+| Message | Direction | Meaning |
+|---|---|---|
+| `DTMF:5` | To your app | The other person pressed a key |
+| `DTMF:5` | To ModemTel | Send a keypad tone into the call |
+| `clear` | To ModemTel | Drop the queued sound that was not played yet |
+
+Use `clear` when the caller interrupts your app. A small part that is already in the modem's buffer may still be heard.
+
+For keypad tones, use `0` to `9`, `*`, `#` and `A` to `D`. Other text is ignored.
+
+<Callout type="warn" title="Receiving key presses is not reliable">
+  Do not build a menu that depends on key presses yet. Give callers another way to reach their goal.
+</Callout>
+
+This is what happened in our test calls:
+
+| Modem that receives the keys | Result |
+|---|---|
+| SIM7600G-H | Keys from a normal phone arrived once each, in one call. When an EG25-G sent them, some were reported twice, about half a second apart. |
+| EG25-G with community firmware | Not available. The keys reach the modem, but its firmware does not pass them on. |
+
+Sending tones worked from both modems. The [issue note about key presses](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md) has the details.
+
+## Closing
+
+| Who closes | Result |
+|---|---|
+| Your app closes the WebSocket | ModemTel hangs up, or cancels the call if it is still ringing |
+| The other person hangs up | ModemTel closes with code `1000` |
+| The connection to your app breaks | ModemTel hangs up, or cancels the call if it is still ringing |
+| The modem is unplugged | ModemTel closes with code `1001` |
+| You end the call through the API or the dashboard | ModemTel closes with code `1000` |
+| The [SIM plan](/build/sim-plans#when-the-plan-ends-a-call) ends the call | ModemTel closes with code `1000` |
+
+ModemTel does not connect again during a call. If the connection is lost, the call is over.

@@ -1,0 +1,61 @@
+---
+title: How calls work
+description: What happens between the phone network, ModemTel and your app during a call.
+---
+
+ModemTel sits between the modem and your app. It controls the modem with AT commands and passes the call audio to your app.
+
+**ModemTel connects to your app, not the other way round.** Your app is the server for both the webhook and the audio WebSocket. ModemTel must be able to reach both addresses.
+
+## Outgoing call
+
+```mermaid
+sequenceDiagram
+    participant App as Your app
+    participant MT as ModemTel
+    participant Phone as Other phone
+    App->>MT: POST /api/v1/calls
+    MT->>Phone: Dial
+    MT-->>App: Call ID
+    MT->>App: Open the audio WebSocket
+    Phone->>MT: Answers
+    MT->>App: Webhook: in-progress
+    MT->>App: Audio from the phone
+    App->>MT: Audio to the phone
+    Phone->>MT: Hangs up
+    MT->>App: Close the WebSocket
+    MT->>App: Webhook: completed
+```
+
+The WebSocket opens while the phone is still ringing. Audio starts when the call is answered.
+
+## Incoming call
+
+```mermaid
+sequenceDiagram
+    participant Phone as Caller
+    participant MT as ModemTel
+    participant App as Your app
+    Phone->>MT: Calls your number
+    MT->>App: Webhook: incoming
+    App-->>MT: Call instructions
+    MT->>Phone: Answer
+    MT->>App: Webhook: in-progress
+    MT->>App: Open the audio WebSocket
+    MT->>App: Audio from the caller
+    App->>MT: Audio to the caller
+    App->>MT: Close the WebSocket
+    MT->>Phone: Hang up
+    MT->>App: Webhook: completed
+```
+
+The reply to the `incoming` webhook tells ModemTel what to do. See [Call instructions](/build/call-instructions).
+
+## Ending a call
+
+A call ends when:
+
+- the other person hangs up
+- your app closes the audio WebSocket
+- your app calls the [end call endpoint](/api-reference/v1/calls/end-call)
+- someone ends it from the dashboard

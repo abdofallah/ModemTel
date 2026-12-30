@@ -1,0 +1,74 @@
+---
+title: Contributing
+description: How to report a problem, test a modem or change the code and this documentation.
+---
+
+## Licence
+
+ModemTel is source-available under its own licence. This is a short summary. Only the full [LICENSE.md](https://github.com/abdofallah/ModemTel/blob/master/LICENSE.md) counts.
+
+- Personal, internal, client and commercial use are allowed, including a paid hosted or SaaS service. You may change and distribute the software.
+- Section 3.1 excludes certain people and organisations on political and ethical grounds, including by nationality and residence. Check that you may use ModemTel.
+- Illegal use is not allowed.
+- Do not name your own product after ModemTel or Badal Technologies, or suggest that they endorse it. Keep the copyright and trademark notices.
+- There is no warranty, and the law of Oman applies.
+
+## Report a problem
+
+Open an [issue](https://github.com/abdofallah/ModemTel/issues) with:
+
+- the modem and its firmware version
+- the operating system and the modem driver version
+- what you did, what you expected and what happened
+- the log lines from around that time
+
+Remove phone numbers, IMEI numbers, API keys and connection strings first.
+
+## Test a modem
+
+Reports about the SIM7670, Linux and other firmware versions are useful, because these were not tested. So are reports about SMS and key presses, which did not work reliably for us. Say which of these work: incoming calls, outgoing calls, sound in both directions, and hanging up from each side.
+
+The file `CONTRIBUTING.md` in the repository has the full guidelines.
+
+## Change the code
+
+| Folder | Contents |
+|---|---|
+| `ModemTelApp` | Web app, dashboard and API controllers |
+| `MTInfrastructure` | Modem control, calls, messages, webhooks and database access |
+| `MTCore` | Shared data types and interfaces |
+| `Dependencies/Serialib-Port` | Serial port library |
+| `Firmware` | Voice helper and experimental patch for the EG25-G |
+| `docs/issues` | Known modem issues |
+| `Documentation` | This site |
+
+Build everything:
+
+```powershell
+dotnet build ModemTelSolution.sln
+```
+
+Changes to modem code need a test with a real modem. Say in the pull request which modem and firmware you used.
+
+## Change the documentation
+
+You need Node.js and pnpm.
+
+```powershell
+cd Documentation
+pnpm install
+pnpm dev
+```
+
+The site opens at `http://localhost:4000`. Before you send a change, run:
+
+```powershell
+pnpm types:check
+pnpm build
+pnpm check:content
+```
+
+- Pages are in `content/docs`.
+- The API reference is made from `openapi/v1.json`.
+- The example app is in `examples`, and the page includes those files.
+- To add a language, add its code in `src/lib/i18n.ts` and its name in `src/app/[lang]/layout.tsx`, then add pages such as `index.ar.mdx`.

@@ -1,0 +1,6 @@
+{
+  "title": "Introduction",
+  "icon": "BookOpen",
+  "root": true,
+  "pages": ["index", "how-calls-work", "requirements"]
+}

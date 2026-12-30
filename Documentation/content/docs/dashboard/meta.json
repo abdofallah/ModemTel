@@ -1,0 +1,14 @@
+{
+  "title": "Dashboard",
+  "icon": "LayoutDashboard",
+  "root": true,
+  "pages": [
+    "index",
+    "modems",
+    "phone-numbers",
+    "sim-plans",
+    "balance-checks",
+    "history",
+    "settings"
+  ]
+}

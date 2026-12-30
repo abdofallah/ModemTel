@@ -1,0 +1,6 @@
+{
+  "title": "Help",
+  "icon": "LifeBuoy",
+  "root": true,
+  "pages": ["index", "security", "contributing"]
+}

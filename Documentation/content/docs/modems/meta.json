@@ -1,0 +1,14 @@
+{
+  "title": "Modems",
+  "icon": "RadioTower",
+  "root": true,
+  "pages": [
+    "index",
+    "sim7600",
+    "eg25",
+    "sim7670",
+    "windows-settings",
+    "hd-voice",
+    "firmware"
+  ]
+}

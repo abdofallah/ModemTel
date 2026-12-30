@@ -1,0 +1,6 @@
+{
+  "title": "API reference",
+  "icon": "Braces",
+  "root": true,
+  "pages": ["index", "v1"]
+}

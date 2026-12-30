@@ -1,0 +1,28 @@
+---
+title: Windows settings
+description: Keep the PC off the SIM's data plan, and keep PC sounds out of calls.
+---
+
+Check both settings after you connect a modem. **Check them again after you move it to another USB port**, because Windows can treat it as a new device.
+
+## Keep the PC off the SIM's data plan
+
+Windows can use the modem as an internet connection. This can use up your data allowance.
+
+If you only want calls and SMS:
+
+1. Press `Win + R`, type `ncpa.cpl` and press Enter.
+2. Find the network adapter that belongs to the modem.
+3. Right-click it and choose **Disable**.
+
+Disable only the modem's adapter. Calls and SMS keep working.
+
+## Keep PC sounds out of calls
+
+This applies to the EG25-G. Windows sees it as a sound card called `AC Interface` and may make it the default. Then the other person hears your PC's sounds, and apps that use the default microphone can record the caller.
+
+1. Open **Settings > System > Sound**.
+2. Under **Output**, choose your PC speakers.
+3. Under **Input**, choose your PC microphone. If the PC has no other microphone, the modem may stay the default.
+
+ModemTel does not need the modem to be the default device. At the start of each EG25-G call it writes a warning to its log if the modem is a default device. It never changes the Windows setting.

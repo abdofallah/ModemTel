@@ -1,0 +1,42 @@
+---
+title: Settings
+description: Manage API keys, notifications, modem log deletion and update checks.
+---
+
+## API keys
+
+1. Select **Create API key**.
+2. Enter a name that says which app uses it.
+3. Choose what the key can do. See [Permissions](/build#permissions).
+4. Choose **All numbers** or **Only the numbers I pick**. There is no default, so you have to choose. See [Phone numbers](/build#phone-numbers).
+5. Select **Create key** and copy the key.
+
+This is the only time the full key is shown. Afterwards the list shows only a few characters of it, with its permissions, its numbers and the date it was last used.
+
+### Edit a key
+
+Select **Edit** to change the name, the permissions or the numbers. The key itself stays the same, so you do not have to change your app. The change works at once.
+
+If you delete a phone number, keys that were limited to it lose it. A key without any number left shows **Reaches no number**.
+
+### Delete a key
+
+If you delete a key, apps that use it stop working at once.
+
+## Notifications
+
+This page lists warnings from [SIM plans](/dashboard/sim-plans#warnings), modems that may still be [on 2G](/dashboard/balance-checks#back-to-the-normal-network) and new releases.
+
+Under **Send notifications to** you can set one webhook URL and up to 10 email addresses. They receive plan warnings, for every SIM plan that has no webhook or email of its own. The webhook gets [plan events](/build/webhooks#plan-events).
+
+Save first, then use **Send a test** to check them. Email works only after the server has [SMTP settings](/get-started/configuration#email). Until then the page says that email is off.
+
+## Modem logs
+
+Modem logs are kept forever unless you change this. Turn on **Delete old modem log lines** and enter the number of days to keep.
+
+Older lines are deleted within a minute after you save. This cannot be undone.
+
+## Updates
+
+This page shows your version and the newest release on GitHub. ModemTel asks GitHub once a day, or when you select **Check now**. It does not install updates by itself. You can [turn the check off](/get-started/configuration#updates).

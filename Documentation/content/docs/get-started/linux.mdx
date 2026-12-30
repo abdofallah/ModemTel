@@ -1,0 +1,54 @@
+---
+title: Linux
+description: What the source supports on Linux, and what to expect.
+---
+
+<Callout type="warn" title="Not tested">
+  The source has Linux support, but it was not tested in the current work. This page describes what the code expects. Some steps may need changes.
+</Callout>
+
+## What the code uses
+
+| Task | Linux support |
+|---|---|
+| Finding modems | `libudev` |
+| Serial ports | The native library `libserialib.so`, which you build yourself |
+| EG25-G audio | ALSA |
+| SIM7600 audio | The modem's serial audio port |
+
+Only the `linux-x64` library path is in the code.
+
+## Build the serial library
+
+Install a C++ compiler, CMake, `pkg-config` and the `libudev` development files. On Ubuntu:
+
+```bash
+sudo apt-get install -y build-essential cmake libudev-dev pkg-config
+```
+
+From the root of the repository:
+
+```bash
+cd Dependencies/Serialib-Port/c-code
+cmake -S . -B build-linux64
+cmake --build build-linux64
+cd ../../..
+```
+
+The .NET project picks up the library from `build-linux64/lib`.
+
+## Run ModemTel
+
+Set up the databases and `appsettings.json` as in [Install on Windows](/get-started), then:
+
+```bash
+cd ModemTelApp
+dotnet run --configuration Release --no-launch-profile -- --urls http://127.0.0.1:4220
+```
+
+Use the Release configuration. A Debug build on Linux waits for a debugger before it starts, unless you add `--skip-attach-debugger`.
+
+## Ports
+
+- Your user needs permission to open the `/dev/ttyUSB` ports.
+- ModemTel skips a modem whose ports are locked by another program. The ModemManager service is a common one.

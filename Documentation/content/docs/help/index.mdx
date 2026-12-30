@@ -1,0 +1,113 @@
+---
+title: Troubleshooting
+description: Common problems with ModemTel and its modems, and what to do.
+---
+
+Start with the log. ModemTel writes to its console window, and each modem has its own log in the dashboard.
+
+## ModemTel does not start
+
+| Message or sign | What to do |
+|---|---|
+| `not found in appsettings.json` | Set the missing key. See [Configuration](/get-started/configuration). |
+| It stops with a MongoDB or Redis error | Start both databases first, then ModemTel. Check the addresses. |
+| `ModemAudio:SampleRate must be 8000 or 16000` | Use one of these two values |
+| It downloads for a long time | It is getting the voices. Set `PiperTTS:DownloadMissingVoices` to `false`. |
+
+## The modem does not appear
+
+1. Wait at least 10 seconds after connecting it.
+2. In Device Manager, look for a port with `AT Port` in its name. If there is none, install the maker's driver.
+3. Close other programs that use the modem's ports, including a second copy of ModemTel.
+4. Unplug the modem, wait 30 seconds and connect it to another USB port, without a hub.
+
+## The modem is not ready for calls
+
+- Check that the SIM card is inserted and has no PIN lock.
+- Check the signal and the operator name in the dashboard.
+- Check that the modem has a phone number, and that the number is active.
+
+## Calls are silent
+
+**On every call**
+
+- For outgoing calls, check that you sent `streamUrl`.
+- On an EG25-G with community firmware, check [adb and the helper](/modems/eg25#community-firmware-needs-adb).
+
+**After a hang-up on a SIM7600**
+
+See [No audio after a hang-up](/modems/sim7600#no-audio-after-a-hang-up).
+
+## The sound is too fast, too slow or too deep
+
+Your app uses the wrong audio rate. Read `X-Audio-Sample-Rate` instead of assuming 8000. See [Audio WebSocket](/build/audio#format).
+
+If a SIM7600 stays at 16 kHz after you changed the setting, see [Audio stuck at 16 kHz](/modems/sim7600#audio-stuck-at-16-khz).
+
+## The caller sounds muffled
+
+If only some callers sound muffled, the network is the likely cause. In our tests the muffling followed the SIM and its operator, not the modem.
+
+- Give callers a number on their own network.
+- To check your setup, swap the SIM cards between two modems. If the problem moves with the SIM, the modem is not the cause.
+
+The exact reason is not known.
+
+## Key presses are missing or arrive twice
+
+On an EG25-G with community firmware, your app gets no key presses, because the firmware does not pass them on. On a SIM7600G-H, some keys can arrive twice. The cause of that is not known. See [Text messages](/build/audio#text-messages) and the [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md).
+
+## SMS cannot be sent
+
+See [If sending fails](/build/sms#if-sending-fails).
+
+## A USSD code gets no reply
+
+Some networks do not answer USSD on 4G. See [USSD codes and menus](/dashboard/modems#ussd-codes-and-menus) and the [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/sim7600-2g-answer-and-ussd.md).
+
+For balance checks, ModemTel can [switch the modem to 2G](/dashboard/balance-checks#2g-for-balance-checks).
+
+## Calls or messages are refused with a plan code
+
+A code such as `PLAN_MINUTES_EXHAUSTED` or `DESTINATION_NOT_COVERED` comes from the SIM plan in ModemTel, not from your operator.
+
+1. Open the plan. **What this number can do now** shows what is refused and why.
+2. If the count is wrong, select **Enter what is left** or run a [balance check](/dashboard/balance-checks).
+3. If the plan has renewed, select **It has renewed**.
+4. If you want to pay for extra use, allow [paying from the credit](/dashboard/sim-plans#pay-as-you-go).
+
+## An outgoing call ends at once
+
+If the call is marked **Failed** and its log says that the stream could not be opened, ModemTel could not reach your audio WebSocket. Check the address in `streamUrl`, and that your app was running. See [If the audio cannot be opened](/build/outgoing-calls#if-the-audio-cannot-be-opened).
+
+## A balance check fails
+
+See [When a check fails](/dashboard/balance-checks#when-a-check-fails).
+
+## PC sounds are heard in the call
+
+Windows uses the EG25-G as its default sound device. See [Windows settings](/modems/windows-settings#keep-pc-sounds-out-of-calls).
+
+## EG25-G keeps disconnecting
+
+Windows plays the connect and disconnect sound about every 12 seconds, and Device Manager shortly shows `Android`. The modem restarts before it finishes booting.
+
+1. Unplug it for 30 seconds.
+2. Check that it sits firmly in its adapter.
+3. Connect it directly to another USB port, and leave other modems unplugged.
+4. If it continues, try another adapter.
+
+The cause is not proven, but changing the port or adapter stopped it both times. It does not mean that the modem is broken, and it is not a reason to flash it.
+
+If only `Quectel USB DM Port` comes back, the modem has probably crashed. Unplug it for 30 seconds.
+
+## Incoming calls do not reach your app
+
+1. Check the incoming call webhook of the phone number.
+2. Check that ModemTel can reach that address from its own computer.
+3. Check that your app answers within 10 seconds with valid [instructions](/build/call-instructions).
+4. Open the call in the dashboard under **Calls**. If it is marked **Failed**, its log gives the reason.
+
+## More detail
+
+The repository has a page for each known modem issue, with test results, in [docs/issues](https://github.com/abdofallah/ModemTel/tree/master/docs/issues).

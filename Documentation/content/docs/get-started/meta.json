@@ -1,0 +1,6 @@
+{
+  "title": "Get started",
+  "icon": "Rocket",
+  "root": true,
+  "pages": ["index", "configuration", "first-call", "linux"]
+}

@@ -1,0 +1,35 @@
+---
+title: Calls and messages
+description: Search the history of calls and messages, and read what each result means.
+---
+
+## Calls
+
+**Calls** lists every call that ModemTel recorded, newest first. Filter by number, direction, result and date, or search for a phone number. The totals above the list cover all calls that match, not only the page you see.
+
+| Result | Meaning |
+|---|---|
+| Starting, Ringing, In call | The call is active |
+| Ended | The call was connected and is over |
+| Missed | An incoming call was not answered |
+| No answer | An outgoing call rang without an answer |
+| Busy | An outgoing call was busy, was declined or could not be connected |
+| Canceled | A call was rejected or cancelled before the answer, in the dashboard or by your app |
+| Failed | The call could not be made, your app did not give valid instructions, the audio connection to your app could not be opened, the modem could not answer, the SIM plan refused the incoming call, or the modem was disconnected |
+| Interrupted | ModemTel restarted during the call |
+
+A caller who hides the number is shown as **Hidden number**.
+
+Select a call to see its times and its log. The log explains some failures, such as a webhook that returned an error. If the [SIM plan](/dashboard/sim-plans#when-something-runs-out) ended the call, the details say so.
+
+ModemTel does not show who ended a call, because the modem does not report it reliably.
+
+## Messages
+
+**Messages** lists sent and received SMS. You can also search in the text. The sender of a received message can be a name instead of a number.
+
+**Sent** means that the modem confirmed the message. It does not mean that it arrived, because there are no delivery reports. For a failed message, the details show the reason.
+
+**Not confirmed** means that the modem gave no result, so it is not known whether the message was sent. Ask the person if it arrived before you send it again. It counts in the [SIM plan](/dashboard/sim-plans).
+
+Calls and messages stay in the database. ModemTel does not delete them by itself.

@@ -1,0 +1,89 @@
+---
+title: Example app
+description: A complete small server in C#, JavaScript and Python that answers a call and echoes the audio.
+---
+
+import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+
+This app answers incoming calls and sends the caller's voice back. Hang up to end the call. The app also ends it when it receives the `#` key, but [key presses are not reliable](/build/audio#text-messages).
+
+It has two parts:
+
+- `POST /calls` receives the webhook and replies with `<Connect>`
+- `/audio` is the WebSocket that carries the sound
+
+<Callout type="info" title="Tested with one real call each">
+  Each version answered one real call from an EG25-G to a SIM7600G-H, on 4G at 8000 Hz. The caller heard their own voice again, and the app printed the `completed` event after the call was ended through the API.
+
+  The versions were .NET 8, Node.js 26.3 and Python 3.14. Not tested: ending the call with the `#` key, HD audio at 16000 Hz, and an app on another computer.
+</Callout>
+
+## The code
+
+<Tabs items={['C#', 'JavaScript', 'Python']}>
+<Tab value="C#">
+
+`Program.cs`
+
+<include cwd lang="csharp">examples/csharp/Program.cs</include>
+
+`EchoCall.csproj`
+
+<include cwd lang="xml">examples/csharp/EchoCall.csproj</include>
+
+Run it with the .NET 8 SDK:
+
+```powershell
+dotnet run
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+`server.mjs`
+
+<include cwd lang="js">examples/javascript/server.mjs</include>
+
+Run it with Node.js:
+
+```powershell
+npm install ws
+node server.mjs
+```
+
+</Tab>
+<Tab value="Python">
+
+`server.py`
+
+<include cwd lang="python">examples/python/server.py</include>
+
+Run it with Python 3:
+
+```powershell
+pip install "aiohttp>=3.10,<4"
+python server.py
+```
+
+</Tab>
+</Tabs>
+
+The files are also in `Documentation/examples` in the repository.
+
+## Connect it to ModemTel
+
+These steps are for an app on the same computer as ModemTel.
+
+1. Start the app. It listens on `127.0.0.1`, port `8080`.
+2. In the dashboard, open your phone number.
+3. Set the incoming call webhook to `http://127.0.0.1:8080/calls` and save.
+4. Call the number from another phone.
+
+You should hear yourself with a short delay. The app prints each event.
+
+## If the app is on another computer
+
+1. Change the address the app listens on. In the code it is `127.0.0.1`.
+2. Set `STREAM_URL` to an address that ModemTel can reach, for example `wss://app.example.com/audio`.
+3. Use the matching address for the webhook.
+4. Add a check that the requests really come from your ModemTel server. See [Security](/help/security).

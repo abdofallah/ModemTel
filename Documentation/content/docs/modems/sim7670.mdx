@@ -1,0 +1,14 @@
+---
+title: SIM7670
+description: What the source supports for the SIM7670.
+---
+
+<Callout type="warn" title="Not tested">
+  The source has SIM7670 support, but it was not tested in the current work.
+</Callout>
+
+ModemTel recognises the USB ID `1E0E:9011` and treats the modem exactly like a SIM7600. The dashboard and logs may call it a SIM7600.
+
+It needs the same two ports, an `AT Port` and an `Audio` port. If your SIM7670 has no audio port, calls will have no sound.
+
+If you try one, please [report what you find](/help/contributing).

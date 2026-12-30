@@ -1,0 +1,105 @@
+---
+title: Call instructions
+description: The XML your webhook returns to tell ModemTel what to do with an incoming call.
+---
+
+Call instructions are a small XML document. ModemTel runs them from top to bottom.
+
+```xml
+<Response>
+  <Play>/sounds/welcome.wav</Play>
+  <Connect>
+    <Stream url="wss://app.example.com/audio" />
+  </Connect>
+</Response>
+```
+
+Names are case-sensitive. In attributes and text, write `&` as `&amp;`.
+
+| Instruction | What it does | State |
+|---|---|---|
+| [`<Connect>`](#connect) | Answers and opens an audio WebSocket | Tested on real calls |
+| [`<Play>`](#play) | Answers and plays a WAV file | Tested on real calls |
+| [`<Say>`](#say) | Answers and speaks a text | Tested on real calls with the default voice |
+| [`<Redirect>`](#redirect) | Asks another URL for instructions | Tested on real calls |
+| [`<Reject>`](#reject) | Refuses the call | Tested on real calls |
+| [`<Hangup>`](#hangup) | Ends the call | Not tested on real calls |
+
+The tests were calls between a SIM7600G-H and an EG25-G, in both directions. They included `<Play>`, then `<Redirect>`, then `<Connect>`, and `<Say>` followed by `<Connect>`.
+
+If the call was answered and there is nothing left to do, ModemTel hangs up.
+
+## Connect
+
+```xml
+<Connect>
+  <Stream url="wss://app.example.com/audio" />
+</Connect>
+```
+
+Instructions after `<Connect>` are ignored.
+
+ModemTel answers first and then tries to open the WebSocket for up to 10 seconds. If it cannot, it hangs up and writes the reason to the log of the call. Your app then gets the `completed` event.
+
+Add a `token` to let your app check who is connecting:
+
+```xml
+<Stream url="wss://app.example.com/audio" token="A_LONG_RANDOM_VALUE" />
+```
+
+ModemTel sends it in the header `Authorization: Bearer A_LONG_RANDOM_VALUE`.
+
+## Play
+
+```xml
+<Play loop="2">https://app.example.com/sounds/welcome.wav</Play>
+```
+
+- The file must be WAV, mono or stereo, up to 20 MB. ModemTel converts it to the call's audio rate.
+- Only the first 10 minutes are played.
+- `loop` is the number of times to play it. The default is `1`, and `0` repeats until the call ends.
+- The address must be `http` or `https`. A relative address is resolved against the URL that returned the instructions.
+- If the file cannot be played, ModemTel continues with the next instruction.
+
+## Say
+
+```xml
+<Say>Welcome. Please wait.</Say>
+<Say voice="amy" language="en_US">Please hold the line.</Say>
+```
+
+- `voice` and `language` are optional. Without them ModemTel uses the [default voice](/get-started/configuration#speech), which is `lessac` in `en_US` unless you change it.
+- To choose a voice, use the parts of its [Piper](https://github.com/rhasspy/piper) name. `en_US-amy-low` is `voice="amy" language="en_US"`. The full name in `voice` also works.
+- With only a `language`, ModemTel tries the default voice in that language, then any installed voice of that language.
+- If no installed voice fits, nothing is spoken. The log of the call says so, and ModemTel continues with the next instruction.
+- `loop` is the number of times to speak it. The default is `1`.
+
+Voices are downloaded when `PiperTTS:DownloadMissingVoices` is `true`. See [Configuration](/get-started/configuration).
+
+## Redirect
+
+```xml
+<Redirect>/calls/after-hours</Redirect>
+```
+
+ModemTel sends the call details to the new URL and runs the instructions it returns. The remaining instructions of the first document are dropped.
+
+- `CallStatus` is `incoming` if the call is still ringing, or `in-progress` if it was answered.
+- The address must be `http` or `https`, and can be relative.
+- After 10 redirects, or if the new instructions are empty or invalid, ModemTel ends the call.
+
+## Reject
+
+```xml
+<Reject />
+```
+
+Refuses a ringing call. You can add `reason="busy"` or `reason="rejected"`, but both do the same thing.
+
+## Hangup
+
+```xml
+<Hangup />
+```
+
+Ends the call. If it is still ringing, this is the same as `<Reject>`.

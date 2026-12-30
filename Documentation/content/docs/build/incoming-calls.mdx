@@ -1,0 +1,76 @@
+---
+title: Incoming calls
+description: Receive a call through a webhook, then answer it, reject it or connect it to your app.
+---
+
+## Set it up
+
+1. In the dashboard, open the phone number.
+2. Set its incoming call webhook to an address in your app.
+3. Check that the number is active and has a modem.
+
+## When a call arrives
+
+ModemTel sends a `POST` request to your webhook:
+
+```json
+{
+  "CallId": "665f1d90b7e4d90012a3b4d1",
+  "From": "+12025550198",
+  "To": "+12025550123",
+  "CallStatus": "incoming",
+  "Direction": "inbound",
+  "Timestamp": "2026-01-15T09:30:00.0000000Z",
+  "AudioSampleRate": 8000
+}
+```
+
+Reply within 10 seconds with status `200` and [call instructions](/build/call-instructions):
+
+```xml
+<Response>
+  <Connect>
+    <Stream url="wss://app.example.com/audio" />
+  </Connect>
+</Response>
+```
+
+ModemTel answers the call and opens the [audio WebSocket](/build/audio).
+
+## What your reply does
+
+| Your reply | Result |
+|---|---|
+| Valid instructions | ModemTel follows them |
+| `200` with an empty or invalid body | The call is rejected and marked `Failed` |
+| An error status, or no answer in 10 seconds | The call is rejected and marked `Failed` |
+| No webhook set | The call keeps ringing until the caller gives up |
+
+When a call is marked `Failed` in this way, your app gets no further events for it. The reason is in the log of the call in the dashboard.
+
+If your instructions are valid but the modem cannot answer after at least four tries, ModemTel rejects the call. Your app then gets a `failed` event with the code [`ANSWER_FAILED`](/build/webhooks#failed-calls).
+
+## Hidden numbers
+
+If the caller hides the number, `From` is `anonymous`. ModemTel waits about 2 seconds for a number before it reports such a call.
+
+## Later events
+
+The same webhook also receives the later events of the call, such as `completed`. Reply to those with an empty `200`.
+
+## Answer through the API
+
+[Answer a call](/api-reference/v1/calls/answer-call) picks up a ringing call, but it does not open an audio WebSocket. Use `<Connect>` when you need sound.
+
+## Reject through the API
+
+[End a call](/api-reference/v1/calls/end-call) rejects a call that is still ringing. The call gets the status `Canceled`, and your webhook gets one `no-answer` event. This has [changed](/build/outgoing-calls#ended-before-the-answer).
+
+## Calls that do not reach your app
+
+- Calls to a modem without a phone number
+- Calls to a number that may not receive calls
+- A second call while the modem is already in one
+- Calls that the [SIM plan](/dashboard/sim-plans#incoming-calls) counts when nothing is left for them. Your app gets only a `failed` event.
+
+A call can also be missed while the modem is [on 2G for a balance check](/dashboard/balance-checks#2g-for-balance-checks).

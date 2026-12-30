@@ -1,0 +1,48 @@
+---
+title: SIM7600G-H
+description: How ModemTel uses the SIM7600G-H, and its known problems.
+---
+
+Tested on Windows with firmware `LE20B04SIM7600G22` and SIMCom driver 2.1.2.1.
+
+## Setup
+
+1. Install the SIMCom Windows USB driver.
+2. Connect the modem.
+3. Check in Device Manager that there is an `AT Port` and an `Audio` port.
+
+ModemTel does the rest.
+
+## Known problems
+
+### USB errors during calls
+
+USB transfers on this modem fail briefly during calls, with Windows error 31. Without special handling, calls become silent or choppy.
+
+ModemTel keeps the port open, retries, and keeps about 200 ms of audio queued. No audio was lost in testing with this in place. The reason for the errors is not known.
+
+### No audio after a hang-up
+
+Other users reported that the modem can lose audio on the call after a hang-up. It did not happen in our tests. If you see it, unplug the modem and connect it again while no call is active.
+
+### Audio stuck at 16 kHz
+
+This firmware can switch from 8 to 16 kHz, but not back without a reset. When you change `ModemAudio:SampleRate` back to `8000`, ModemTel resets the modem once, when no call is active.
+
+If the log says the modem still uses the wrong rate, unplug it and connect it again.
+
+### USSD needs 2G on some networks
+
+With the SIM card we tested, codes such as `*100#` got no reply on 4G and a menu on 2G. ModemTel can [switch to 2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks). This is off by default.
+
+After such a menu, the modem can refuse to leave 2G for up to a minute. ModemTel keeps trying.
+
+### Early answers on 2G
+
+On 2G the modem refuses to answer a call until its first ring signal, about 1 second after the call appears. ModemTel waits up to 3 seconds for that signal and tries at least four times. A real call during a balance check on 2G was answered about 4 seconds after ModemTel saw it. This was tested once.
+
+The [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/sim7600-2g-answer-and-ussd.md) has the measurements for both.
+
+### Key presses arrive twice
+
+Some keys are reported twice. See [Text messages](/build/audio#text-messages).

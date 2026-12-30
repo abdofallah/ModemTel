@@ -1,0 +1,17 @@
+{
+  "title": "Build an app",
+  "icon": "Code",
+  "root": true,
+  "pages": [
+    "index",
+    "example",
+    "outgoing-calls",
+    "incoming-calls",
+    "call-instructions",
+    "audio",
+    "webhooks",
+    "sms",
+    "sim-plans",
+    "errors"
+  ]
+}

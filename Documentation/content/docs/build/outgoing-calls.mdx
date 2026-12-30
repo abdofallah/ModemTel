@@ -1,0 +1,97 @@
+---
+title: Outgoing calls
+description: Start a call, follow its status and end it.
+---
+
+## Start a call
+
+```bash
+curl http://127.0.0.1:4220/api/v1/calls \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phoneNumberId": "PHONE_NUMBER_ID",
+    "to": "+12025550198",
+    "streamUrl": "ws://127.0.0.1:8080/audio",
+    "statusCallback": "http://127.0.0.1:8080/calls"
+  }'
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `phoneNumberId` | Yes | The number to call from. Get it from [List numbers](/api-reference/v1/numbers/list-numbers). |
+| `to` | Yes | The number to dial, with `+` and the country code |
+| `streamUrl` | No | Your [audio WebSocket](/build/audio). Without it the call has no sound. |
+| `statusCallback` | No | Receives the [status events](/build/webhooks) of this call |
+
+Leave out a field you do not need. Do not send it as `null`, because that returns an error.
+
+ModemTel answers as soon as the modem accepts the number. The status is then `ringing`:
+
+```json
+{
+  "data": {
+    "id": "665f1d90b7e4d90012a3b4d1",
+    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+    "from": "+12025550123",
+    "to": "+12025550198",
+    "direction": "Outbound",
+    "status": "ringing",
+    "startTime": "2026-01-15T09:30:00.0000000Z",
+    "answeredTime": "",
+    "endTime": "",
+    "durationSeconds": null,
+    "audioSampleRate": 8000
+  }
+}
+```
+
+## Follow the call
+
+Use `statusCallback`, or read the call:
+
+```bash
+curl http://127.0.0.1:4220/api/v1/calls/CALL_ID -H "X-API-Key: YOUR_API_KEY"
+```
+
+| Status | Meaning |
+|---|---|
+| `Queued` | Being started |
+| `RingingOutgoing` | Dialling or ringing |
+| `CallInProgress` | Answered |
+| `CallEndedByCaller`, `CallEndedByCallee` | Ended |
+| `BusyOutgoing` | Busy, declined or could not be reached |
+| `NoAnswerOutgoing` | Rang for 30 seconds or more without an answer |
+| `Canceled` | Stopped before it was answered: through the API, in the dashboard, or by closing the audio WebSocket |
+| `Failed` | Could not be started, the [audio WebSocket](#if-the-audio-cannot-be-opened) could not be opened, or the modem was disconnected |
+| `Unknown` | ModemTel restarted during the call |
+
+Do not use `CallEndedByCaller` and `CallEndedByCallee` to find out who hung up. The modem does not report it reliably.
+
+### If the audio cannot be opened
+
+ModemTel tries to open `streamUrl` for up to 10 seconds. If your app refuses the connection or does not answer, ModemTel ends the call. The status is `Failed`, and `statusCallback` gets one `failed` event with the code [`STREAM_FAILED`](/build/webhooks#failed-calls).
+
+In our tests, the call ended after about 2 seconds when the app refused, and after about 10 seconds when the app stayed silent. If the other person answers in that time, the operator can charge for the call.
+
+### If the SIM plan stops the call
+
+If the number has a [SIM plan](/build/sim-plans), ModemTel can refuse the call with `400`, or end it before an unpaid minute.
+
+## End the call
+
+```bash
+curl -X POST http://127.0.0.1:4220/api/v1/calls/CALL_ID/hangup -H "X-API-Key: YOUR_API_KEY"
+```
+
+ModemTel then closes the audio WebSocket. You can also end a call by closing the WebSocket yourself.
+
+### Ended before the answer
+
+You can use the same request while the call is being started or is still ringing. The call then has the status `Canceled`, and `statusCallback` gets one [`no-answer` event](/build/webhooks#call-events). If the other person answers at the same moment, the call can end as `completed` instead.
+
+The same is true for an incoming call that you reject with this request.
+
+<Callout type="warn" title="Changed for existing apps">
+  Before this change, such a call had the status `CallEndedByCallee` and sent a `completed` event. Check that your app handles `Canceled` and `no-answer`. Older records keep the old status. Their `answeredTime` is empty.
+</Callout>

@@ -1,0 +1,66 @@
+---
+title: Modems
+description: Check a modem, give it a phone number, control its call and use the console.
+---
+
+ModemTel adds a modem to the list by itself, a short time after you connect it. Select a modem to open it.
+
+## Details
+
+This tab shows the state of the modem, the SIM card, the network, the signal, the model, the firmware and the IMEI.
+
+| SIM card shows | What to do |
+|---|---|
+| No SIM card | Insert the card, then connect the modem again |
+| PIN needed | Remove the PIN lock with a phone. ModemTel does not enter a PIN. |
+| PUK needed | Unlock the card with a phone and the code from your operator |
+| SIM error | Check the card in a phone |
+
+During a call, **Current call** shows the other number. Use **Reject** for a ringing incoming call, **Cancel call** for an outgoing call that is not answered yet, and **End call** for a connected call.
+
+There is no button to answer a call. A call is answered by your app, through its [instructions](/build/call-instructions) or the API.
+
+## Configuration
+
+| Field | Meaning |
+|---|---|
+| Name | How the modem is shown in the dashboard |
+| Phone number | The number of the SIM card in this modem |
+
+A phone number can belong to one modem. Remove it from the old modem before you give it to another.
+
+If you swap SIM cards between modems, change the phone numbers here too. ModemTel does not notice the swap.
+
+**Switch to 2G for balance checks** is off by default. Turn it on only if your SIM card answers balance codes on 2G and not on 4G. Calls can be affected while a check runs. See [2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks).
+
+## Console
+
+The console shows the modem's log and sends commands to the modem.
+
+- Choose a period, or **Choose dates**, and how many lines to load.
+- Turn on **Live** to see new lines as they happen.
+- **Load older lines** goes further back.
+
+To send a command, choose **AT command** or **USSD code**, type it and select **Send**.
+
+ModemTel blocks AT commands that would disturb calls, messages or its connection to the modem, and tells you what to use instead.
+
+### USSD codes and menus
+
+USSD codes are the short codes of your operator, for example to check a balance. A new request starts with `*` or `#`.
+
+1. Send the code. The network's reply appears in the console.
+2. If the reply is a menu, send your answer the same way, for example `1`.
+3. Select **Cancel USSD** to stop.
+
+While ModemTel waits for the network, you can only cancel. ModemTel closes the session by itself after 60 seconds without a reply from the network, or after 3 minutes without an answer from you.
+
+Some networks do not answer USSD on 4G. In our test with a SIM7600G-H and one SIM card, the same code got no reply on 4G and a menu on 2G. Other cards and networks may behave differently. The [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/sim7600-2g-answer-and-ussd.md) has the measurements.
+
+You cannot send USSD codes while a [balance check](/dashboard/balance-checks) uses the modem.
+
+### Commands with side effects
+
+<Callout type="warn">
+  AT commands can change settings that stay in the modem. Send only commands that you know.
+</Callout>

@@ -1,0 +1,12 @@
+{
+  "root": true,
+  "pages": [
+    "intro",
+    "get-started",
+    "modems",
+    "dashboard",
+    "build",
+    "api-reference",
+    "help"
+  ]
+}

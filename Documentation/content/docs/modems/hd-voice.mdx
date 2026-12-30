@@ -1,0 +1,43 @@
+---
+title: HD voice
+description: How to turn on 16 kHz audio, and why a call may still sound normal.
+---
+
+A normal phone call carries sound up to about 4 kHz. An HD call carries more, so voices sound clearer.
+
+You need both of these:
+
+- **16 kHz audio between the modem and the PC.** This is the ModemTel setting.
+- **An HD call on the network.** ModemTel cannot control this. It depends on the operators, the phones and the route of the call.
+
+If the call itself is not HD, 16 kHz audio still works, but it sounds like a normal call.
+
+## Turn it on
+
+1. In `appsettings.json`, set:
+
+```json
+"ModemAudio": {
+  "SampleRate": 16000
+}
+```
+
+2. Make sure your app reads the audio rate from ModemTel. An app that assumes 8000 Hz plays the sound at the wrong speed. See [Audio WebSocket](/build/audio#format).
+3. Restart ModemTel.
+
+The setting applies to all modems. Use `8000` to go back.
+
+## Test results
+
+Sound between 5 and 6 kHz shows that a call is really HD. The levels are relative to the whole voice signal, so a number closer to zero means more HD sound.
+
+| Modem | Call | 5 to 6 kHz |
+|---|---|---|
+| SIM7600G-H | Same network, two calls | -20 and -19 dB |
+| SIM7600G-H | Between networks | -87 dB |
+| EG25-G | Same network, one quiet call | -50 dB |
+| EG25-G | Between networks | -79 dB |
+
+The SIM7600G-H result was also confirmed by ear. The EG25-G result comes from one quiet call, so treat it as a first sign only.
+
+Calls between networks were not HD in these tests.

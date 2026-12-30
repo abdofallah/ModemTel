@@ -1,0 +1,67 @@
+---
+title: Keys and permissions
+description: How an app signs in to the ModemTel API, what a key can do, and which phone numbers it can use.
+---
+
+The public API is under `/api/v1` on your ModemTel server. Requests and responses are JSON.
+
+## Send your API key
+
+Create a key in the dashboard. Send it in the `X-API-Key` header with every request:
+
+```bash
+curl http://127.0.0.1:4220/api/v1/numbers -H "X-API-Key: YOUR_API_KEY"
+```
+
+The full key is shown only once, when you create it. If you lose it, delete it and create another.
+
+Keep the key on your server. Do not put it in a web page or a mobile app.
+
+## Permissions
+
+| Permission | Allows |
+|---|---|
+| Make calls | Everything under `/api/v1/calls`, including reading the call list |
+| Send messages | Everything under `/api/v1/messages`, including reading messages |
+| Start balance checks | [Starting a balance check](/build/sim-plans#start-a-balance-check). The public API cannot change numbers or plans. |
+
+Every key can read its phone numbers and their [SIM plans](/build/sim-plans#read-the-plan). A key without the right permission gets a `403` answer.
+
+## Phone numbers
+
+You choose which phone numbers a key can use. All permissions apply only to these numbers.
+
+| Choice | The key can use |
+|---|---|
+| All numbers | Every number, also numbers that you add later |
+| Only the numbers I pick | The numbers you picked. A number that you add later is not included. |
+
+Keys from before this choice existed can use all numbers. You can [change that](/dashboard/settings#edit-a-key) without a new key.
+
+### What a limited key sees
+
+Other numbers do not exist for the key:
+
+- Lists contain only its own numbers, and only their calls and messages.
+- A request for another number, or for one of its calls or messages, gets the same answer as an unknown ID. That is a `404`, or a `400` when you [answer or end a call](/build/errors#answering-and-ending-a-call).
+
+The answer does not tell you that the key is the reason. If an ID should exist but is not found, check the numbers of the key first.
+
+If you delete all numbers of a limited key, it can use nothing. It does not change to all numbers.
+
+<Callout type="info" title="Use one limited key for each app">
+  Give it only the numbers and permissions the app needs. If the key gets into the wrong hands, your other numbers stay out of reach.
+</Callout>
+
+## Addresses
+
+ModemTel connects to your app. It must be able to reach:
+
+- the webhook address of the phone number, or the `statusCallback` you send
+- the audio WebSocket address, in `streamUrl` or in `<Stream>`
+
+If your app runs on the same computer, `127.0.0.1` works. If it runs somewhere else, use an address that ModemTel can reach, and prefer `https://` and `wss://`.
+
+## Interactive API page
+
+Your ModemTel server also has an API page at `/api/v1/docs`. Requests you send from there are real: starting a call rings a real phone.

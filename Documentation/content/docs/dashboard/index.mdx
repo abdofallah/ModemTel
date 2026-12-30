@@ -1,0 +1,31 @@
+---
+title: Dashboard overview
+description: Sign in, find your way around and see what needs attention.
+---
+
+The dashboard is at the address of your ModemTel server, for example `http://127.0.0.1:4220`. You stay signed in for 24 hours.
+
+## Pages
+
+| Page | Use it to |
+|---|---|
+| Overview | See active calls, today's totals and problems |
+| [Modems](/dashboard/modems) | Check a modem, give it a phone number, read its log |
+| [Phone numbers](/dashboard/phone-numbers) | Add numbers, set webhooks and permissions |
+| [SIM plans](/dashboard/sim-plans) | Count minutes and messages, get warnings and stop before you pay extra |
+| [Calls](/dashboard/history) | Search the call history |
+| [Messages](/dashboard/history#messages) | Read sent and received messages |
+| [Settings](/dashboard/settings) | Manage API keys, notifications, log deletion and updates |
+
+**API reference** in the menu opens the interactive API page of your server.
+
+## Overview page
+
+- **Modems ready**, **Active calls**, **Calls today** and **Messages today** at the top. Today is the day on your computer.
+- **Active calls** lists calls that are ringing or connected. You can reject or end them here.
+- **Modems** shows each modem with its number, network and signal.
+- **Needs attention** lists problems, such as a modem without a phone number or a SIM plan that has run out. Select one to go to the right page.
+
+## Live updates
+
+The page updates by itself. If the connection to ModemTel is lost, a message appears at the top, and the page reconnects when it can. What you see may be out of date until then.

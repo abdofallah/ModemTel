@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@import "fumadocs-openapi/css/preset.css";
+
+:root {
+  --mt-accent: #0b5f94;
+  --color-fd-info: #5c5c5c;
+  --color-fd-warning: #8a5a00;
+  --color-fd-error: #b02a37;
+  --color-fd-success: #146c43;
+  --fd-layout-width: 1400px;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+@theme {
+  --color-fd-background: #f7f7f8;
+  --color-fd-foreground: #161616;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #161616;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #161616;
+  --color-fd-muted: #eeeeef;
+  --color-fd-muted-foreground: #565656;
+  --color-fd-primary: #0b5f94;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #eaeaeb;
+  --color-fd-secondary-foreground: #161616;
+  --color-fd-accent: #e1eef7;
+  --color-fd-accent-foreground: #084a74;
+  --color-fd-border: #dcdcde;
+  --color-fd-ring: #0b5f94;
+}
+
+.dark {
+  --mt-accent: #7cc8ff;
+  --color-fd-background: #1a1a1a;
+  --color-fd-foreground: #ededed;
+  --color-fd-card: #2a2a2a;
+  --color-fd-card-foreground: #ededed;
+  --color-fd-popover: #2a2a2a;
+  --color-fd-popover-foreground: #ededed;
+  --color-fd-muted: #303030;
+  --color-fd-muted-foreground: #bdbdbd;
+  --color-fd-primary: #7cc8ff;
+  --color-fd-primary-foreground: #0d0d0d;
+  --color-fd-secondary: #333333;
+  --color-fd-secondary-foreground: #ededed;
+  --color-fd-accent: #3a3a3a;
+  --color-fd-accent-foreground: #a9dbff;
+  --color-fd-border: rgb(78, 78, 78);
+  --color-fd-ring: #7cc8ff;
+  --color-fd-info: #b8b8b8;
+  --color-fd-warning: #fbbf24;
+  --color-fd-error: #f87171;
+  --color-fd-success: #4ade80;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mt-accent) 30%, transparent);
+}
+
+html:not(.dark) {
+  & .text-green-600 {
+    color: #166534;
+  }
+
+  & .text-blue-600 {
+    color: #1e40af;
+  }
+
+  & .text-red-400 {
+    color: #b91c1c;
+  }
+}

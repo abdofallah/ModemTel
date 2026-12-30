@@ -1,0 +1,35 @@
+---
+title: Supported modems
+description: Which modems ModemTel recognises and how well each one was tested.
+---
+
+| Modem | USB ID | Call audio | State |
+|---|---|---|---|
+| [SIM7600G-H](/modems/sim7600) | `1E0E:9001` | Serial audio port | Tested on Windows |
+| [EG25-G](/modems/eg25) | `2C7C:0125` | USB sound device | Tested on Windows with community firmware |
+| [SIM7670](/modems/sim7670) | `1E0E:9011` | Serial audio port | In the code, not tested |
+
+ModemTel recognises a modem by its USB ID. Other modems are ignored.
+
+## Test setup
+
+- SIM7600G-H with firmware `LE20B04SIM7600G22` and SIMCom Windows driver 2.1.2.1
+- EG25-G with community firmware (OpenQTI 0.7.4)
+- Both modems on USB adapters, on Windows
+
+Other firmware, drivers or adapters may behave differently.
+
+## What happens when you connect a modem
+
+1. ModemTel finds the modem and waits 10 seconds for its ports to settle.
+2. It opens the AT port, ends any call left on the modem and reads the IMEI.
+3. It sets the modem up for calls, SMS and audio.
+4. The modem appears in the dashboard as ready.
+
+ModemTel knows a modem by its IMEI. You can move it to another USB port and keep its settings.
+
+The modem may restart during setup. An EG25-G restarts if its USB sound device was off, and a SIM7600 restarts if its audio is locked to another rate.
+
+## More than one modem
+
+You can connect several modems. Each one has its own phone number and handles one call at a time.

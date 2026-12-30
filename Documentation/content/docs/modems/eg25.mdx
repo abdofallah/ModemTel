@@ -1,0 +1,44 @@
+---
+title: EG25-G
+description: How ModemTel uses the EG25-G, and why community firmware needs a helper.
+---
+
+Tested on Windows with the PinePhone community firmware (OpenQTI 0.7.4). Quectel's original firmware was not tested with the current version.
+
+## Setup
+
+1. Install the Quectel Windows USB driver.
+2. Connect the modem.
+3. Check in Device Manager that there is an `AT Port`, and that Windows shows a sound device called `AC Interface`.
+4. Change the [Windows sound settings](/modems/windows-settings). This modem is a sound card to Windows, so PC sounds can play into your calls.
+
+If the modem's USB sound device is off, ModemTel turns it on and restarts the modem.
+
+## Community firmware needs adb
+
+On community firmware, calls made with AT commands connect but are silent. ModemTel fixes this by copying a small helper to the modem and starting it.
+
+1. Install `adb`, which is part of the Android SDK Platform Tools.
+2. Turn on ADB on the modem.
+3. Run `adb devices -l`. The modem should be listed as `community_fw`.
+4. If `adb` is not in your PATH, set its location:
+
+```json
+"QuectelVoiceBridge": {
+  "Enabled": true,
+  "AdbPath": "C:\\platform-tools\\adb.exe"
+}
+```
+
+The helper lives in the modem's memory. A power cycle removes it, and ModemTel loads it again.
+
+ModemTel loads the helper only on devices that report the name `community_fw`. It does not change the modem's flash.
+
+## Known problems
+
+- [Receiving key presses](/build/audio#text-messages) is not available on this modem, because the community firmware does not pass them on
+- [Switching to 2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks) was not tested. 2G needs more power, so a weak USB port can restart the modem.
+
+- [PC sounds play into calls](/modems/windows-settings#keep-pc-sounds-out-of-calls)
+- [USB drops and restart loops](/help#eg25-g-keeps-disconnecting)
+- [Experimental firmware patch](/modems/firmware), which you should not flash

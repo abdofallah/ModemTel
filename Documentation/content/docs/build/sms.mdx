@@ -1,0 +1,93 @@
+---
+title: SMS
+description: Send text messages and read the ones that arrive.
+---
+
+<Callout type="warn" title="Sending did not work in our tests">
+  Sending failed with both SIM cards we tried. We do not know if either card had credit or an SMS bundle, so the cause is not proven. Receiving worked on a SIM7600G-H, including a message with several lines. It was not tested on an EG25-G. Try both with your own modem and SIM before you depend on them.
+</Callout>
+
+## Send a message
+
+```bash
+curl http://127.0.0.1:4220/api/v1/messages \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phoneNumberId": "PHONE_NUMBER_ID",
+    "to": "+12025550198",
+    "body": "Your table is ready."
+  }'
+```
+
+You can add `statusCallback` with a URL that receives the `sent`, `failed` or `not-confirmed` [event](/build/webhooks#sms-events).
+
+ModemTel waits for the result from the modem before it answers. This can take up to a minute, so give your request enough time.
+
+| Answer | `status` | Meaning |
+|---|---|---|
+| `200` | `Sent` | The modem confirmed that it sent the message |
+| `202` | `NotConfirmed` | The modem gave no result. See [Not confirmed](#not-confirmed). |
+| `400` | No message in the answer | The message was refused or could not be sent. `error` gives the [reason](/build/errors#sending-a-message). |
+
+`Sent` does not mean that the message arrived. There are no delivery reports.
+
+### Not confirmed
+
+If the modem gives no result in time, ModemTel cannot know whether the message was sent. The answer is `202`:
+
+```json
+{
+  "data": {
+    "id": "665f1e02b7e4d90012a3b4e7",
+    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+    "from": "+12025550123",
+    "to": "+12025550198",
+    "body": "Your table is ready.",
+    "direction": "Outbound",
+    "status": "NotConfirmed",
+    "createdAt": "2026-01-15T09:30:00.1234567Z",
+    "sentAt": "",
+    "deliveredAt": ""
+  }
+}
+```
+
+<Callout type="warn" title="Do not send it again automatically">
+  The message may have arrived, so the person can get it twice. A `202` is not a failure. Check that your HTTP library or job queue does not repeat the request either. Let a person decide.
+</Callout>
+
+The status does not change later. A [SIM plan](/dashboard/sim-plans) counts the message as sent, because the operator may charge for it.
+
+### If sending fails
+
+1. If the error is `DESTINATION_NOT_COVERED` or starts with `PLAN_`, the [SIM plan](/build/sim-plans#when-the-plan-refuses) in ModemTel refused the message. A plan with bundles but no messages refuses every SMS, unless you allow paying from the credit.
+2. Check that the SIM has credit or a bundle that includes SMS.
+3. Put the SIM in a phone and send a message from there.
+4. Read the error in the answer, or open the message in the dashboard.
+
+### Keep messages short and simple
+
+- The number may have a `+`, digits, spaces, dots, hyphens and brackets.
+- The API accepts up to 1600 characters, but ModemTel does not split long texts. One SMS holds 160 basic characters, so stay below that.
+- Use basic Latin letters, digits and punctuation. ModemTel does not switch the modem to another character set, so Arabic, emoji and similar text may arrive damaged.
+- The modem cannot send while it is in a call.
+
+## Receive messages
+
+Set the incoming SMS webhook of the phone number in the dashboard. Your app then gets a `received` [event](/build/webhooks#sms-events) for each message.
+
+You can also ask for messages:
+
+```bash
+curl "http://127.0.0.1:4220/api/v1/messages?direction=Inbound&limit=20" -H "X-API-Key: YOUR_API_KEY"
+```
+
+They come newest first.
+
+The sender can be a name instead of a number, for example in messages from companies.
+
+Known limits:
+
+- ModemTel does not join the parts of a long message. Each part is a message of its own.
+- Messages to a modem without a phone number, or to a number that may not receive messages, are ignored.

@@ -1,0 +1,92 @@
+---
+title: Configuration
+description: Every setting ModemTel reads, what it means and its default.
+---
+
+ModemTel reads `appsettings.json` from the `ModemTelApp` folder. Restart ModemTel after a change.
+
+## Required
+
+ModemTel does not start without these.
+
+| Key | Meaning |
+|---|---|
+| `MongoDatabase:ConnectionString` | MongoDB connection string |
+| `MongoDatabase:DatabaseName` | Name of the database to use |
+| `RedisDatabase:ConnectionString` | Address of the Redis-compatible server |
+
+## Optional
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ModemAudio:SampleRate` | `8000` | Call audio rate in Hz, `8000` or `16000`, for all modems. Any other value stops ModemTel at startup. See [HD voice](/modems/hd-voice). |
+| `QuectelVoiceBridge:Enabled` | `true` | Loads the voice helper onto an EG25-G with community firmware |
+| `QuectelVoiceBridge:AdbPath` | `adb` | Path to `adb`. The default works if `adb` is in the PATH. |
+
+The default is the value used when the key is missing. The `appsettings.json` in the source may set something else.
+
+## Speech
+
+These keys are for the [`<Say>`](/build/call-instructions#say) instruction.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `PiperTTS:DownloadMissingVoices` | `true` | Downloads Piper and every available voice at startup. With `false`, only installed voices are used. |
+| `PiperTTS:DefaultVoice` | `lessac` | Voice to use when an instruction does not name one |
+| `PiperTTS:DefaultLanguage` | `en_US` | Language to use when an instruction does not name one |
+
+## Email
+
+ModemTel can send warnings from [SIM plans](/dashboard/sim-plans#warnings) by email. This was tested only with a local mail server, without TLS and sign-in. These keys are optional.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Smtp:Enabled` | `false` | Turns email on |
+| `Smtp:Host` | empty | Mail server |
+| `Smtp:Port` | `587` | Mail server port |
+| `Smtp:UseTls` | `true` | Encrypts the connection |
+| `Smtp:Username`, `Smtp:Password` | empty | Sign-in for the mail server, if it needs one |
+| `Smtp:From` | empty | Sender address |
+
+Email works when `Smtp:Enabled` is `true` and both `Smtp:Host` and `Smtp:From` are set.
+
+## Updates
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Updates:Enabled` | `true` | Asks GitHub once a day if there is a new release |
+| `Updates:Repository` | `abdofallah/ModemTel` | The GitHub repository to ask |
+
+## Standard ASP.NET Core settings
+
+| Key | Meaning |
+|---|---|
+| `Logging:LogLevel:Default` | How much ModemTel writes to its log |
+| `Logging:LogLevel:Microsoft.AspNetCore` | The same for the web server |
+| `AllowedHosts` | Host names the web server accepts |
+
+## Address and port
+
+There is no ModemTel key for the port. Use the `--urls` option:
+
+```powershell
+dotnet run --configuration Release --no-launch-profile -- --urls http://127.0.0.1:4220
+```
+
+Or set the `ASPNETCORE_URLS` environment variable.
+
+| How it is started | Address |
+|---|---|
+| `--urls` or `ASPNETCORE_URLS` | The address you gave |
+| `dotnet run` with the launch profile | `http://127.0.0.1:4220` and `https://127.0.0.1:7300` |
+| Neither | The ASP.NET Core default, `http://localhost:5000` |
+
+## Keep secrets out of the file
+
+Any key can be an environment variable instead. Replace each `:` with two underscores:
+
+```powershell
+$env:MongoDatabase__ConnectionString = "mongodb://127.0.0.1:27017/?replicaSet=rs0"
+```
+
+Environment variables win over `appsettings.json`. Never commit a connection string that contains a password.

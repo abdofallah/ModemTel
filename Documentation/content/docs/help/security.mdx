@@ -1,0 +1,46 @@
+---
+title: Security
+description: How to protect a ModemTel server, its API and your app.
+---
+
+Anyone who can use your ModemTel server can make calls and send messages that you pay for. They can also read your call and message history.
+
+## Keep it private
+
+The safest setup is a ModemTel server that the internet cannot reach:
+
+- Start it with `--urls http://127.0.0.1:4220` if your app runs on the same computer.
+- If your app runs elsewhere, connect the two with a private network or a VPN.
+- Finish the install page right after the first start. Until then, anyone who can open it can create the administrator account.
+
+## If it must be reachable
+
+1. Put a reverse proxy with HTTPS in front of it. ModemTel uses plain HTTP, so without one, keys and passwords can be read on the way.
+2. Let the proxy forward WebSocket connections, which the dashboard uses.
+3. Allow only the addresses that need access.
+4. Open only `/api/v1` to your app. Keep `/app`, `/login`, `/install`, `/auth` and `/swagger` on the private network.
+5. Limit how many requests a client can send. ModemTel has no limit for API requests or sign-in attempts.
+
+## Passwords and keys
+
+- Use a long password that you use nowhere else.
+- Create one API key for each app. Give it only the permissions it needs, and [limit it to the numbers](/build#phone-numbers) it needs.
+- Check your older keys. Keys from before this choice existed can use all numbers. You can limit them without changing your app.
+- Delete keys you no longer use. A deleted key stops working at once.
+- Never put a key in source code. If a key was ever published, delete it.
+
+## Databases
+
+MongoDB holds your call history, messages and API keys. Bind MongoDB and the Redis-compatible server to `127.0.0.1`, or protect them with a password and a firewall.
+
+## Protect your app
+
+Webhooks and audio connections are not signed, so your app has to check where they come from:
+
+- Accept them only from the address of your ModemTel server.
+- Or put a long random secret in the webhook address, such as `https://app.example.com/calls?key=...`, and check it. For audio, use the `token` of [`<Stream>`](/build/call-instructions#connect), or a secret in `streamUrl`. Use `https` and `wss`, so that the secret cannot be read on the way.
+- Treat `From` and the text of messages as untrusted. A caller can fake a number.
+
+## Report a security problem
+
+Do not post it in a public issue. Use the [private report form](https://github.com/abdofallah/ModemTel/security/advisories/new) on GitHub. The file `SECURITY.md` in the repository explains what to include.

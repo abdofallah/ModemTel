@@ -1,0 +1,166 @@
+---
+title: Webhooks
+description: Every event ModemTel sends to your app, with all of its fields.
+---
+
+ModemTel sends each event as a `POST` request with a JSON body.
+
+- Field names start with a capital letter, such as `CallId`. The REST API uses `callId` style names.
+- In call and SMS events, fields without a value are left out. Plan events send them as `null`.
+- An event is sent once. It is not retried.
+- Events are not signed. See [Security](/help/security) for ways to check them.
+
+## Where events go
+
+| Events | Address |
+|---|---|
+| Incoming calls | The incoming call webhook of the phone number |
+| Outgoing calls | `statusCallback` from the request that started the call |
+| Received SMS | The incoming SMS webhook of the phone number |
+| Sent SMS | `statusCallback` from the request that sent the message |
+| SIM plans | The webhook of the plan. If it is empty, the one in [Settings](/dashboard/settings#notifications). |
+
+## Call events
+
+| `CallStatus` | When | Reply |
+|---|---|---|
+| `incoming` | A call is ringing | [Call instructions](/build/call-instructions) |
+| `in-progress` | The call was answered | Not used |
+| `completed` | An answered call ended | Not used |
+| `no-answer` | An incoming call was missed, an outgoing call rang for 30 seconds or more without an answer, or a call was stopped before the answer | Not used |
+| `busy` | An outgoing call was busy, was declined or failed | Not used |
+| `failed` | ModemTel ended or rejected the call because of a problem. See [Failed calls](#failed-calls). | Not used |
+
+There is no event when an outgoing call starts ringing. The answer to your request tells you that.
+
+If a call is stopped before it is answered, your app gets one `no-answer` event. It does not matter if it was stopped through the API, in the dashboard or by closing the audio WebSocket. For the API this is a [change](/build/outgoing-calls#ended-before-the-answer).
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `CallId` | string | Always | The call ID, the same as `id` in the API |
+| `From` | string | Always | The calling number, or `anonymous` if the caller hides it |
+| `To` | string | Always | The called number |
+| `CallStatus` | string | Always | One of the values above |
+| `Direction` | string | Always | `inbound` or `outbound` |
+| `Timestamp` | string | Always | When the event was created, in UTC |
+| `Duration` | number | `completed` and `failed`, if the call was answered | Seconds from answer to end |
+| `AudioSampleRate` | number | `incoming` and `in-progress` | Audio rate in Hz |
+| `ErrorCode` | string | `failed`, and `completed` if a SIM plan ended the call | Why the call ended. See [Failed calls](#failed-calls). |
+| `ErrorInfo` | string | With `ErrorCode` | The same as a sentence, for people |
+
+```json
+{
+  "CallId": "665f1d90b7e4d90012a3b4d1",
+  "From": "+12025550198",
+  "To": "+12025550123",
+  "CallStatus": "completed",
+  "Direction": "inbound",
+  "Timestamp": "2026-01-15T09:31:12.0000000Z",
+  "Duration": 64
+}
+```
+
+### Failed calls
+
+| `CallStatus` | `ErrorCode` | Meaning |
+|---|---|---|
+| `failed` | `STREAM_FAILED` | An outgoing call was ended, because your [audio WebSocket](/build/audio) could not be opened within 10 seconds |
+| `failed` | `ANSWER_FAILED` | The modem could not answer an incoming call after at least four tries, so ModemTel rejected it |
+| `failed` | A plan code | The [SIM plan](/dashboard/sim-plans#incoming-calls) counts this incoming call, but nothing is left for it, so it was rejected |
+| `completed` | A plan code | The SIM plan [ended the call](/build/sim-plans#when-the-plan-ends-a-call) before an unpaid minute |
+
+The plan codes are `PLAN_MINUTES_EXHAUSTED`, `PLAN_EXPIRED`, `CREDIT_EXHAUSTED` and `DESTINATION_NOT_COVERED`. An incoming call is never rejected with `DESTINATION_NOT_COVERED`.
+
+A call gets one of these events or another last event, not both. `STREAM_FAILED` and a call ended by its plan were seen in real calls. `ANSWER_FAILED` and a rejected incoming call were not.
+
+Some failures have no event. An incoming call is marked `Failed` without one when your webhook returned an error or invalid instructions.
+
+## SMS events
+
+<Callout type="info">
+  SMS events are new and were not checked with a real message. [Sending failed in our tests](/build/sms).
+</Callout>
+
+| `MessageStatus` | When |
+|---|---|
+| `received` | A message arrived |
+| `sent` | The modem confirmed that it sent the message |
+| `failed` | The modem refused the message or could not send it |
+| `not-confirmed` | The modem gave no result, so the message may have been sent. [Do not send it again automatically](/build/sms#not-confirmed). |
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `MessageId` | string | Always | The message ID |
+| `PhoneNumberId` | string | Always | Your phone number's ID |
+| `From` | string | Always | The sender. For a received message this can be a name, such as the name of a company. |
+| `To` | string | Always | The receiver |
+| `Body` | string | Always | The text. It can have several lines, separated by `\n`. |
+| `MessageStatus` | string | Always | One of the values above |
+| `Direction` | string | Always | `inbound` or `outbound` |
+| `Timestamp` | string | Always | When the event was created, in UTC |
+| `ErrorInfo` | string | `failed` and `not-confirmed` | What went wrong |
+
+## Plan events
+
+These events tell you about a [SIM plan](/dashboard/sim-plans).
+
+<Callout type="info">
+  Only `plan.low` and `plan.exhausted` with `IsLocalOnly` set to `true` were seen during real calls. The other events are written from the code.
+</Callout>
+
+| `Event` | When |
+|---|---|
+| `plan.low` | A bundle reached a warning level, such as 80 percent |
+| `plan.exhausted` | Calls, messages or data are used up, or the plan has ended. Also sent when the plan continues on credit, and again when that credit is used up. A plan that only counts sends it too. See also `IsLocalOnly` below. |
+| `plan.expiring` | The plan ends soon and does not renew by itself, or the credit is lower than its price |
+| `plan.renewed` | A new cycle started by itself. Not sent if you or a balance check confirmed the renewal. |
+| `plan.renewal_unconfirmed` | The plan should have renewed, but this is [not confirmed](/dashboard/sim-plans#cycle-and-renewal). Its bundles are not used. |
+| `plan.sync_failed` | Three balance checks in a row failed |
+| `plan.difference` | The operator's number is very different from ModemTel's count |
+| `test` | You selected **Send a test** in the settings. Only `Event`, `Message` and `Timestamp` have a value. |
+
+Each event is sent once in a cycle, with two additions:
+
+- `plan.low` is sent once for each bundle and level.
+- `plan.exhausted` is sent once for each state: paid from the credit (`Code` is `null`), refused (`Code` gives the reason), and credit used up (`Code` is `CREDIT_EXHAUSTED`). A changed plan can therefore send one more.
+
+After a real top-up, `plan.low`, `plan.exhausted` and `plan.expiring` can come again. A small top-up does not repeat them. See [When a warning comes again](/dashboard/sim-plans#when-a-warning-comes-again).
+
+`plan.sync_failed` comes again if checks work and then fail again.
+
+All fields are always present. They are `null` or empty when they do not apply.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `Event` | string | One of the values above |
+| `PhoneNumberId`, `PhoneNumberName` | string | The phone number that has the plan |
+| `PlanName` | string | The name of the plan |
+| `Message` | string | What happened, for people |
+| `Code` | string | For `plan.exhausted`, the reason: a [plan code](/build/sim-plans#when-the-plan-refuses), or `PLAN_DATA_EXHAUSTED` for data. `null` if the plan continues on credit. For `plan.renewal_unconfirmed` it is `PLAN_EXPIRED`. Both are `null` if the plan only counts. For `plan.sync_failed` it is the [code of the check](/dashboard/balance-checks#when-a-check-fails). |
+| `BundleId`, `BundleName` | string | The bundle, for `plan.low` and `plan.difference` |
+| `Remaining` | number | What is left, for `plan.low`, `plan.exhausted` and `plan.difference` |
+| `Unit` | string | `seconds`, `messages` or `bytes`, for `plan.low`, `plan.exhausted` and `plan.difference` |
+| `IsLocalOnly` | boolean | `true` for a `plan.exhausted` that is only about local calls or messages, while something is left for other countries. If that runs out later, the event comes again with `false`. |
+| `Credit` | number | The credit on the SIM card, or `null` if it is not known |
+| `CycleStart`, `CycleEnd` | string | The current cycle, in UTC |
+| `Timestamp` | string | When the event was created, in UTC |
+
+```json
+{
+  "Event": "plan.low",
+  "PhoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+  "PhoneNumberName": "Office line",
+  "PlanName": "28 days",
+  "Message": "28 days: Local minutes has 24 minutes left.",
+  "Code": null,
+  "BundleId": "local-minutes",
+  "BundleName": "Local minutes",
+  "Remaining": 1440,
+  "Unit": "seconds",
+  "IsLocalOnly": false,
+  "Credit": 1.5,
+  "CycleStart": "2026-01-15T00:00:00Z",
+  "CycleEnd": "2026-02-12T00:00:00Z",
+  "Timestamp": "2026-01-29T14:20:05.1234567Z"
+}
+```

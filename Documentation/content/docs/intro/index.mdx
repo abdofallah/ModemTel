@@ -1,0 +1,57 @@
+---
+title: What ModemTel is
+description: ModemTel turns a USB cellular modem with a SIM card into a phone API.
+---
+
+ModemTel is a .NET 8 app that runs on your own computer. You connect a USB cellular modem with a SIM card, and your programs can then use that phone number.
+
+With ModemTel an app can:
+
+- start a phone call with an HTTP request
+- receive incoming calls through a webhook
+- hear and speak on the call through a WebSocket
+- send SMS messages and read received ones
+
+It can also count calls and messages against your [SIM plan](/dashboard/sim-plans), and stop before you pay extra.
+
+ModemTel also has a web dashboard for setting up modems, phone numbers and API keys.
+
+## What you need to know first
+
+- One modem handles one call at a time.
+- Calls and messages use your SIM card, so your mobile operator charges for them.
+- ModemTel carries the audio. It does not record calls, understand speech or decide what to say. Your app does that.
+
+## What has been tested
+
+| Part | State |
+|---|---|
+| Windows with a SIM7600G-H | Tested: outgoing calls, incoming calls, hang-ups from either side |
+| Windows with an EG25-G on community firmware | Tested: outgoing calls, incoming calls, hang-ups from either side |
+| Cancelling, rejecting and hanging up through the API | Tested on calls between the two modems |
+| [Call instructions](/build/call-instructions) | Tested on calls between the two modems, except `<Hangup>` |
+| [Receiving key presses](/build/audio#text-messages) | Not reliable on the SIM7600G-H, not available on the EG25-G |
+| [SMS](/build/sms) | Sending failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H and was not tested on the EG25-G. |
+| [SIM plans](/dashboard/sim-plans#what-was-tested) | Tested on real calls: counting, refusing, ending a call, continuing on credit, and a warning by webhook |
+| [Balance checks](/dashboard/balance-checks#what-was-tested) | By code: tested with one SIM card on a SIM7600G-H. By SMS: not tested. |
+| HD voice on the SIM7600G-H | Heard and measured |
+| HD voice on the EG25-G | Measured on one quiet call only |
+| SIM7670 | In the code, not tested |
+| Linux | In the code, not tested |
+
+## Where to go next
+
+<Cards>
+  <Card title="Install on Windows" href="/get-started">
+    Set up the databases, build ModemTel and open the dashboard.
+  </Card>
+  <Card title="Build an app" href="/build">
+    Make and answer calls from your own code.
+  </Card>
+  <Card title="API reference" href="/api-reference">
+    Every public endpoint, with its fields.
+  </Card>
+  <Card title="Troubleshooting" href="/help">
+    Known problems and what to do about them.
+  </Card>
+</Cards>

@@ -1,0 +1,98 @@
+---
+title: Install on Windows
+description: Set up the databases, build ModemTel from source and create the first account.
+---
+
+## 1. Connect the modem
+
+1. Put the SIM card in the modem. Remove its PIN lock first, for example with a phone.
+2. Install the Windows USB driver from the modem's maker.
+3. Connect the modem to a USB port.
+4. Open Device Manager. Under **Ports (COM & LPT)** there should be a port with `AT Port` in its name. A SIM7600 also needs a port with `Audio` in its name.
+
+ModemTel finds modems by these port names, so it cannot use a modem without them.
+
+Then follow [Windows settings](/modems/windows-settings), so that the PC does not use the SIM's data plan or play its sounds into calls.
+
+## 2. Start MongoDB
+
+ModemTel was tested with MongoDB running as a replica set with one member. The code does not use transactions, so a standalone server may also work, but that was not tested.
+
+Start MongoDB with a replica set name:
+
+```powershell
+mongod --dbpath C:\data\modemtel --bind_ip 127.0.0.1 --port 27017 --replSet rs0
+```
+
+The folder in `--dbpath` must exist. In a second window, create the replica set once:
+
+```powershell
+mongosh --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] })"
+```
+
+<Callout type="warn">
+  This starts MongoDB without a password. `--bind_ip 127.0.0.1` keeps it on this computer only. Turn on authentication if other people use the computer.
+</Callout>
+
+## 3. Start a Redis-compatible server
+
+ModemTel keeps sign-in sessions there and uses only basic commands. It was tested with [Garnet](https://github.com/microsoft/garnet), which runs on Windows. Keep it on `127.0.0.1`, port `6379`.
+
+## 4. Get the source
+
+```powershell
+git clone https://github.com/abdofallah/ModemTel.git
+cd ModemTel
+```
+
+## 5. Set the configuration
+
+Set these values in `ModemTelApp\appsettings.json`:
+
+```json
+{
+  "MongoDatabase": {
+    "ConnectionString": "mongodb://127.0.0.1:27017/?replicaSet=rs0",
+    "DatabaseName": "ModemTel"
+  },
+  "RedisDatabase": {
+    "ConnectionString": "127.0.0.1:6379"
+  },
+  "PiperTTS": {
+    "DownloadMissingVoices": false
+  }
+}
+```
+
+Keep the other keys in the file. [Configuration](/get-started/configuration) explains all of them.
+
+<Callout type="info">
+  With `DownloadMissingVoices` set to `true`, ModemTel downloads every available voice before the dashboard opens. Leave it `false` unless you need the `<Say>` instruction.
+</Callout>
+
+## 6. Build and run
+
+```powershell
+cd ModemTelApp
+dotnet run --configuration Release --no-launch-profile -- --urls http://127.0.0.1:4220
+```
+
+`--no-launch-profile` skips the development settings in the source, so that ModemTel uses only the address you give it.
+
+Run only one copy of ModemTel at a time. Two copies would compete for the same modem.
+
+## 7. Create the account
+
+1. Open `http://127.0.0.1:4220`. ModemTel sends you to the install page.
+2. Enter your name, email and a password of 8 to 64 characters.
+3. Select **Install**, then sign in.
+
+This account is the administrator. The install page works only once.
+
+The telemetry checkbox is saved, but the current code does not send any telemetry.
+
+## 8. Check the modem
+
+ModemTel waits 10 seconds after it finds a modem, then sets it up. The modem should appear in the dashboard and become ready. If it does not, see [Troubleshooting](/help).
+
+Next: [make your first call](/get-started/first-call).

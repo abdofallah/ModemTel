@@ -1,0 +1,41 @@
+---
+title: API overview
+description: The address, sign-in and response format of the ModemTel REST API.
+---
+
+These pages describe the public API of ModemTel. They were written from the API's source code.
+
+## Address
+
+The API is on your own server, under `/api/v1`. With the commands in this guide that is:
+
+```text
+http://127.0.0.1:4220/api/v1
+```
+
+## Sign-in
+
+Send an API key in the `X-API-Key` header. See [Keys and permissions](/build).
+
+A key can be [limited to some phone numbers](/build#phone-numbers). It then finds only these numbers and their calls and messages.
+
+## Responses
+
+Successful answers have a `data` field, with these exceptions:
+
+- [List calls](/api-reference/v1/calls/list-calls) returns a plain array.
+- [Answer a call](/api-reference/v1/calls/answer-call) and [End a call](/api-reference/v1/calls/end-call) return `{ "success": true }`.
+
+Times are text in ISO 8601 format, in UTC. A time that is not set is an empty string, or `null` in a [plan](/api-reference/v1/numbers/get-number-plan).
+
+[Start a balance check](/api-reference/v1/numbers/start-plan-check) answers `202`, because the check runs in the background. [Send a message](/api-reference/v1/messages/send-message) answers `202` if the modem [did not confirm](/build/sms#not-confirmed) the message.
+
+See [Errors](/build/errors) for failed requests.
+
+## Lists
+
+Lists are sorted newest first. Use `limit` to choose how many records you get, 100 by default. There are no pages.
+
+## OpenAPI file
+
+The same description is in `Documentation/openapi/v1.json` in the repository. A running ModemTel server also has its own at `/swagger/v1/swagger.json`, without the response fields.

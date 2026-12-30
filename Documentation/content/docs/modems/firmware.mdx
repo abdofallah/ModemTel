@@ -1,0 +1,39 @@
+---
+title: Firmware
+description: The voice helper and the experimental EG25-G patch, and why you should not flash it.
+---
+
+You do not need to change any firmware to use ModemTel.
+
+## The voice helper
+
+The helper makes calls audible on an [EG25-G with community firmware](/modems/eg25). It runs from memory and ModemTel loads it for you. Its source, build script and binary are in `Firmware/eg25-openqti/voice-bridge`.
+
+You can also use it without ModemTel:
+
+```bash
+adb push modemtel-voice-bridge /run/modemtel-voice-bridge
+adb shell chmod 755 /run/modemtel-voice-bridge
+adb shell /run/modemtel-voice-bridge start both 8000
+```
+
+Use `status` to check it and `stop` to close the audio path.
+
+## The experimental patch
+
+<Callout type="error" title="Do not flash this patch">
+  The modem crashed twice while a patched build was running. The cause is not known. Flashing it was never tested.
+</Callout>
+
+`Firmware/eg25-openqti/patches` holds a patch that makes the community firmware open the call audio by itself, so that the helper is no longer needed. It is published for developers who want to study it.
+
+What is known:
+
+- It carried audio in both directions on outgoing VoLTE calls, running from memory on version 0.7.4.
+- It crashed once while a new build was being loaded, and once about 7 seconds after a call ended. After each crash only the diagnostic port came back, until the modem was unplugged.
+
+What was not tested: flashing it, incoming calls, 2G and 3G calls, and version 0.8.0.
+
+## Do not copy the flash over adb
+
+On community firmware 0.7.4, reading the raw flash partitions with `dd` over adb hung the modem twice. It needed a power cycle each time. Do not use this for backups.
