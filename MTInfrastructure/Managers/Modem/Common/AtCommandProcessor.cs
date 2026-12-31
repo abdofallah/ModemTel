@@ -35,6 +35,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         private IModemLogger? _modemLogger;
         private readonly ModemSettings _settings;
         private readonly ConcurrentQueue<ModemATCommandData> _commandQueue;
+        private readonly ConcurrentQueue<ModemATCommandData> _backgroundQueue = new ConcurrentQueue<ModemATCommandData>();
         private readonly ConcurrentQueue<ModemCommandTransaction> _transactionQueue;
         private readonly CancellationTokenSource _cts;
         private readonly CancellationToken _stopToken;
@@ -52,6 +53,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public event EventHandler? OnRing;
         public event EventHandler<MessageEventArgs>? OnIncomingMessage;
         public event EventHandler<SmsPart>? OnSmsPartReceived;
+        public event Action<string, int>? OnSmsStored;
         public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged; // Not used directly here
@@ -226,8 +228,17 @@ namespace MTInfrastructure.Managers.Modem.Common
             return await atCommand.WaitForResponse();
         }
 
+        public async Task<(bool success, List<string> response)> SendBackgroundCommandAsync(ModemATCommandData atCommand)
+        {
+            atCommand.ResetResult();
+            _backgroundQueue.Enqueue(atCommand);
+            if (_cts.IsCancellationRequested) FailPendingWork();
+            return await atCommand.WaitForResponse();
+        }
+
         private void FailPendingWork()
         {
+            while (_backgroundQueue.TryDequeue(out var background)) background.SetResult(false, new List<string> { "MODEM_UNAVAILABLE" });
             while (_transactionQueue.TryDequeue(out var transaction)) transaction.SetResult(false);
             while (_commandQueue.TryDequeue(out var command)) command.SetResult(false, new List<string> { "MODEM_UNAVAILABLE" });
         }
@@ -331,7 +342,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     // If queue is empty, send a keep-alive/unsolicited check command
                     if (!_isProcessingTransaction && _commandQueue.IsEmpty && _transactionQueue.IsEmpty)
                     {
-                        await ExecuteCommandAsync(KeepAliveCommand);
+                        await ExecuteCommandAsync(_backgroundQueue.TryDequeue(out var background) ? background : KeepAliveCommand);
                     }
 
                     // Small delay to prevent busy-waiting when idle
@@ -1007,11 +1018,8 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 string mem = match.Groups[1].Value;
                 int index = int.Parse(match.Groups[2].Value);
-                // Trigger reading the specific message? Or just notify?
-                // Often paired with +CMT for immediate content delivery anyway.
                 await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: New SMS Stored at {mem}[{index}]");
-                // Optionally trigger OnIncomingMessage with null content?
-                // OnIncomingMessage?.Invoke(this, new MessageEventArgs("unknown", null, index));
+                OnSmsStored?.Invoke(mem, index);
             }
             else
             {
@@ -1118,6 +1126,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     OnDtmfReceived = null;
                     OnIncomingMessage = null;
                     OnSmsPartReceived = null;
+            OnSmsStored = null;
                     OnIncomingCall = null;
                     OnRing = null;
 

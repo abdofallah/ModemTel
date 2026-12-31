@@ -1,3 +1,4 @@
+using MTCore.Models.Modem;
 using MTCore.Entities.ModemPorts;
 using MTCore.Interfaces.Modem;
 using MTInfrastructure.Managers.Audio;
@@ -34,6 +35,9 @@ namespace MTInfrastructure.Managers.ModemPorts
         private CallManager? _callManager;
         private MessageManager? _messageManager;
         private LongSmsReceiver? _longSmsReceiver;
+        private ISmsInboxStore? _smsInboxStore;
+        private byte[] _smsInboxKey = Array.Empty<byte>();
+        private readonly ConcurrentDictionary<string, ModemSmsInbox> _smsInboxes = new ConcurrentDictionary<string, ModemSmsInbox>();
         private LiveEventsManager? _liveEventsManager;
         private NetworkModeSwitcher? _networkModeSwitcher;
         private CallAudioManager? _callAudioManager;
@@ -111,8 +115,10 @@ namespace MTInfrastructure.Managers.ModemPorts
             if (isSeen && _quectelKeyHelper != null) await _quectelKeyHelper.RecheckAsync();
         }
 
-        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher, CallAudioManager callAudioManager, LongSmsReceiver longSmsReceiver)
+        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher, CallAudioManager callAudioManager, LongSmsReceiver longSmsReceiver, ISmsInboxStore smsInboxStore, byte[] smsInboxKey)
         {
+            _smsInboxKey = smsInboxKey;
+            _smsInboxStore = smsInboxStore;
             _longSmsReceiver = longSmsReceiver;
             _phoneNumberManager = phoneNumberManager;
             _callManager = callManager;
@@ -166,6 +172,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                     if (!_currentHardwareModemsParentId.Contains(modemInfo.ParentIdentifier))
                     {
                         _logger.LogInformation($"Hardware ({modemInfo.ParentIdentifier}) for modem IMEI {imei} disconnected.");
+                        _smsInboxes.TryRemove(imei, out _);
                         if (_detectedModemManagers.TryRemove(imei, out var modemManager))
                         {
                             await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem hardware disconnected.");
@@ -339,6 +346,14 @@ namespace MTInfrastructure.Managers.ModemPorts
                     _detectedModemsImei.Add(modemManager.IMEI);
                     _detectedModemsInfo.TryAdd(modemManager.IMEI, modemInfo);
                     _detectedModemManagers.TryAdd(modemManager.IMEI, modemManager);
+
+                    if (_smsInboxStore != null)
+                    {
+                        _smsInboxes[modemManager.IMEI] = new ModemSmsInbox(commandProcessor, modemManager, _smsInboxStore, (id, hex) => SaveStoredSmsAsync(modemManager, id, hex), _smsInboxKey, _logger)
+                    {
+                        HasNumber = async () => _phoneNumberManager != null && await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI) != null
+                    };
+                    }
 
                     // Check/Update Database Entry
                     await CheckAndCreateModemInDbAsync(modemManager.IMEI);
@@ -574,6 +589,31 @@ namespace MTInfrastructure.Managers.ModemPorts
                     await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming SMS from {args.PhoneNumber} ignored: No phone number configured for this modem.");
                 }
             }
+        }
+
+        public SmsStorageModel? GetSmsStorage(string imei) => _smsInboxes.GetValueOrDefault(imei)?.Usage;
+
+        public Task CheckSmsStorages()
+        {
+            var ready = _smsInboxes.Where(i => _detectedModemManagers.TryGetValue(i.Key, out var modem) && modem.State == ModemStateEnum.Ready && modem.SimState == ModemSimStateEnum.Ready && !modem.IsSmsFormatRefused);
+            return Task.WhenAll(ready.Select(i => i.Value.Check()).ToList());
+        }
+
+        private async Task<SmsSaveResultEnum> SaveStoredSmsAsync(IModemManager modemManager, string id, string hex)
+        {
+            if (_phoneNumberManager == null || _messageManager == null || _longSmsReceiver == null) return SmsSaveResultEnum.Keep;
+            var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI);
+            if (phoneNumber == null) return SmsSaveResultEnum.NoNumber;
+            if (!phoneNumber.CanReceiveSms) return SmsSaveResultEnum.Discard;
+
+            var sms = SmsPdu.Read(hex);
+            if (sms == null) return SmsSaveResultEnum.Keep;
+            if (sms.Reference != null) return await _longSmsReceiver.Add(modemManager.IMEI, sms) ? SmsSaveResultEnum.Saved : SmsSaveResultEnum.Keep;
+
+            var message = new MessageEventArgs(sms.Sender, sms.Text) { MessageId = id, IsFromStorage = true, HasUnreadableText = sms.HasUnreadableText };
+            if (!await _messageManager.HandleIncomingMessage(modemManager.IMEI, message)) return SmsSaveResultEnum.Keep;
+            modemManager.ReportJoinedMessage(message);
+            return SmsSaveResultEnum.Saved;
         }
 
         private async void HandleModemSmsPart(object? sender, SmsPart part)

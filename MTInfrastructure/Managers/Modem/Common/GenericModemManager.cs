@@ -1236,103 +1236,10 @@ namespace MTInfrastructure.Managers.Modem.Common
             return isAccepted;
         }
 
-        public virtual async Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false)
-        {
-            var messages = new List<ModemSmsData>();
-            if (_currentState != ModemStateEnum.Ready || SimState != ModemSimStateEnum.Ready)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot read SMS: Modem or SIM not ready.");
-                return messages;
-            }
-            if (!await SetSmsFormatAsync()) return messages;
-
-            var command = _commandProcessor.CreateCommand(unreadOnly ? "AT+CMGL=0" : "AT+CMGL=4", timeout: 15000, isMultiLine: true);
-            command.IsPrivate = true;
-            var (success, response) = await _commandProcessor.SendCommandAsync(command);
-            if (!success) return messages;
-
-            for (int i = 0; i + 1 < response.Count; i++)
-            {
-                var header = Regex.Match(response[i], @"^\+CMGL:\s*(\d+)\s*,\s*(\d)");
-                var sms = header.Success ? SmsPdu.Read(response[i + 1]) : null;
-                if (sms == null) continue;
-
-                messages.Add(new ModemSmsData
-                {
-                    Index = int.Parse(header.Groups[1].Value),
-                    PhoneNumber = sms.Sender,
-                    Message = sms.Text,
-                    Timestamp = sms.Timestamp ?? DateTime.UtcNow,
-                    IsRead = header.Groups[2].Value != "0"
-                });
-            }
-            return messages;
-        }
-
         public void ReportJoinedMessage(MessageEventArgs message)
         {
             OnIncomingMessage?.Invoke(this, message);
         }
-
-        public virtual async Task<bool> DeleteMessageAsync(int index)
-        {
-            if (index < 0) return false;
-            if (_currentState != ModemStateEnum.Ready)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, $"Cannot delete SMS {index}: Modem not ready.");
-                return false;
-            }
-            try
-            {
-                var command = _commandProcessor.CreateCommand($"AT+CMGD={index}");
-                command.IsSentOnce = true;
-                var (success, _) = await _commandProcessor.SendCommandAsync(command);
-                if (success)
-                {
-                    await LogEvent(ModemLogTypeEnum.Information, $"Deleted SMS at index {index}");
-                }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Failed to delete SMS at index {index}.");
-                }
-                return success;
-            }
-            catch (Exception ex)
-            {
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception deleting SMS at index {index}: {ex.Message}");
-                return false;
-            }
-        }
-
-        public virtual async Task<bool> DeleteAllMessagesAsync()
-        {
-            if (_currentState != ModemStateEnum.Ready)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Cannot delete all SMS: Modem not ready.");
-                return false;
-            }
-            try
-            {
-                // AT+CMGD=<index>,<delflag>
-                // delflag=4: delete all messages from storage
-                var (success, _) = await _commandProcessor.SendCommandAsync("AT+CMGD=1,4"); // Index 1 is arbitrary when using delflag 4
-                if (success)
-                {
-                    await LogEvent(ModemLogTypeEnum.Information, "Deleted all SMS messages command sent.");
-                }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Warning, "Failed to delete all SMS messages (AT+CMGD=1,4).");
-                }
-                return success;
-            }
-            catch (Exception ex)
-            {
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception deleting all SMS messages: {ex.Message}");
-                return false;
-            }
-        }
-
 
         // --- Audio Management (Abstracted) ---
         public async Task<bool> StartAudioStreamAsync()

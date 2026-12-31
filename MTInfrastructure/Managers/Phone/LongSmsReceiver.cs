@@ -24,7 +24,7 @@ namespace MTInfrastructure.Managers.Phone
 
         public Func<DateTime> Clock { get; init; } = () => DateTime.UtcNow;
 
-        public async Task Add(string modemImei, SmsPart part)
+        public async Task<bool> Add(string modemImei, SmsPart part)
         {
             await _lock.WaitAsync();
             try
@@ -32,15 +32,17 @@ namespace MTInfrastructure.Managers.Phone
                 DateTime now = Clock();
                 var known = await _store.GetSince(modemImei, now - LongSms.MatchLimit);
                 var (message, isAdded) = LongSms.Add(known, modemImei, part, now);
-                if (!isAdded) return;
+                if (!isAdded) return true;
 
                 message.IsStored = false;
                 await _store.Save(message);
                 if (message.IsComplete) await Deliver(message);
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError($"A part of a long SMS could not be stored ({ex.GetType().Name}).");
+                return false;
             }
             finally
             {

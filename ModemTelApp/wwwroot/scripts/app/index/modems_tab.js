@@ -16,6 +16,7 @@ const VoiceHelperNotices = {
 	Unknown: { tone: "info", text: "The voice helper cannot be checked at the moment." },
 	AdbMissing: { tone: "info", text: "The voice helper cannot be checked, because adb could not be used on the ModemTel computer. Check the server setting QuectelVoiceBridge:AdbPath." },
 };
+const SmsStoragePlaces = { SM: "on the SIM card", ME: "in the modem" };
 const KeyPressStateLabels = { Available: "Available", NotAvailable: "Not available" };
 const NoModemsState = { icon: "modem", title: "No modems found yet", text: "Connect a supported USB modem. ModemTel looks for it by itself and shows it here." };
 
@@ -188,6 +189,21 @@ function getKeyPressesFactHtml(modem) {
 	return factHtml("Receiving key presses", `${KeyPressStateLabels[state] ?? "Not known"}${reason}`);
 }
 
+function getSmsStorageWarningHtml({ smsStorage }) {
+	if (!smsStorage || smsStorage.level === "Fine") return "";
+	const place = SmsStoragePlaces[smsStorage.storage] ?? "in this modem";
+	const advice = smsStorage.oldCount > 0 && smsStorage.storage === "SM" ? " You can delete the older messages with a phone that shows the messages on the SIM card." : "";
+	if (smsStorage.level === "Full") return noticeHtml("danger", "warning", `<strong>The message storage ${place} is full.</strong> No new messages arrive until there is space.${advice}`);
+	return noticeHtml("warning", "warning", `The message storage ${place} is nearly full. When it is full, no new messages arrive.${advice}`);
+}
+
+function getSmsStorageFactHtml({ smsStorage }) {
+	if (!smsStorage) return "";
+	const waiting = smsStorage.waitingCount > 0 ? `<div class="mt-text-warning mt-small">${escapeHtml(pluralize(smsStorage.waitingCount, "message"))} ${smsStorage.waitingCount === 1 ? "waits" : "wait"} for a phone number</div>` : "";
+	const old = smsStorage.oldCount > 0 ? `<div class="mt-soft mt-small">${escapeHtml(pluralize(smsStorage.oldCount, "older message"))} that ModemTel does not touch</div>` : "";
+	return factHtml("Message storage", `${formatCount(smsStorage.used)} of ${formatCount(smsStorage.total)} used, ${SmsStoragePlaces[smsStorage.storage] ?? "in this modem"}${waiting}${old}`);
+}
+
 function getSmsFormatWarningHtml(modem) {
 	return modem.isSmsFormatRefused ? noticeHtml("danger", "warning", "This modem cannot send messages at the moment. ModemTel tries again by itself.") : "";
 }
@@ -197,7 +213,7 @@ function fillModemManagerDetails(modem) {
 	const isReady = modem.state === ModemStateEnum.Ready;
 	const phoneNumber = findPhoneNumber(modem.assignedPhoneNumberId);
 
-	const warnings = `${getSmsFormatWarningHtml(modem)}${getModemNetworkWarningHtml(modem)}${getVoiceHelperNoticeHtml(modem)}`;
+	const warnings = `${getSmsFormatWarningHtml(modem)}${getSmsStorageWarningHtml(modem)}${getModemNetworkWarningHtml(modem)}${getVoiceHelperNoticeHtml(modem)}`;
 	setHtml(
 		modemDisconnectedNotice,
 		isConnected ? warnings : noticeHtml("warning", "disconnected", `This modem is not connected. Check its USB cable and power. Last connected: ${escapeHtml(formatDateTime(modem.lastSeenConnected, "never"))}.`),
@@ -216,6 +232,7 @@ function fillModemManagerDetails(modem) {
 			factHtml("Firmware", escapeHtml(modem.firmware || "-")),
 			modem.voiceHelperState === "Running" ? factHtml("Voice helper", "Running") : "",
 			getKeyPressesFactHtml(modem),
+			getSmsStorageFactHtml(modem),
 			factHtml("IMEI", `<span class="mt-num">${escapeHtml(modem.imei)}</span>`),
 			factHtml("Port", escapeHtml(modem.portId || "-")),
 			factHtml("Last ready", escapeHtml(formatDateTime(modem.lastSeenReady, "Never"))),

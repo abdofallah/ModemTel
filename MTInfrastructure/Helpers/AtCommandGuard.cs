@@ -31,6 +31,8 @@ namespace MTInfrastructure.Helpers
             { "+CMGF", ManagedByApp },
             { "+CSCS", ManagedByApp },
             { "+CSDH", ManagedByApp },
+            { "+CMGR", UseMessages },
+            { "+CPMS", ManagedByApp },
             { "+CNMI", ManagedByApp },
             { "+CLIP", ManagedByApp },
             { "+COLP", ManagedByApp },

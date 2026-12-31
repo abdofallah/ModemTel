@@ -65,6 +65,15 @@ namespace MTInfrastructure.Repositories.App
             return replaceResult.IsAcknowledged;
         }
 
+        public async Task<byte[]> GetOrCreateSecret(string name)
+        {
+            var document = await _appCollection.FindOneAndUpdateAsync(
+                Builders<BsonDocument>.Filter.Eq("_id", name),
+                Builders<BsonDocument>.Update.SetOnInsert("Value", new BsonBinaryData(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))),
+                new FindOneAndUpdateOptions<BsonDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After });
+            return document["Value"].AsByteArray;
+        }
+
         public Task<bool> IsStepDone(string step)
         {
             return _appCollection.Find(Builders<BsonDocument>.Filter.Eq("_id", step)).AnyAsync();

@@ -14,6 +14,7 @@ namespace MTCore.Interfaces.Modem
         event EventHandler? OnRing;
         event EventHandler<MessageEventArgs>? OnIncomingMessage;
         event EventHandler<SmsPart>? OnSmsPartReceived;
+        event Action<string, int>? OnSmsStored;
         event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         event EventHandler<UssdEventArgs>? OnUssdResponse;
         event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
@@ -35,6 +36,7 @@ namespace MTCore.Interfaces.Modem
         Task<(bool success, List<string> response)> SendCommandAsync(
             ModemATCommandData command
         );
+        Task<(bool success, List<string> response)> SendBackgroundCommandAsync(ModemATCommandData command);
         ModemATCommandData CreateCommand(
             string command,
             List<string>? successResponses = null,

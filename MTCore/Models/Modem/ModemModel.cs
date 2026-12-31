@@ -28,6 +28,7 @@ namespace MTCore.Models.Modem
         public VoiceHelperStateEnum VoiceHelperState { get; set; } = VoiceHelperStateEnum.NotUsed;
         public KeyPressesModel? KeyPresses { get; set; } = null;
         public bool IsSmsFormatRefused { get; set; } = false;
+        public SmsStorageModel? SmsStorage { get; set; } = null;
         public string? OperatorName { get; set; } = null;
         public int? SignalStrength { get; set; } = null;
         public bool IsInCall { get; set; } = false;

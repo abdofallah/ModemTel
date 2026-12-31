@@ -545,7 +545,7 @@ namespace ModemTelApp
             builder.Services.AddHostedService<DashboardBackgroundService>();
 
             // Resolve Circular Dependencies
-            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher, callAudioManager, longSmsReceiver);
+            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher, callAudioManager, longSmsReceiver, new SmsInboxRepository(MongoDatabaseConnectionString, MongoDatabaseName), await appRepository.GetOrCreateSecret("SmsInboxKey"));
 
             // Init Swagger for API
             builder.Services.AddEndpointsApiExplorer();

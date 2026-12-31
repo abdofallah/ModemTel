@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.ModemPorts;
+using MTCore.Entities.ModemPorts;
 using Microsoft.Extensions.Logging;
 using MTInfrastructure.Managers.Modem.Simcom7600;
 using MTCore.Interfaces.Modem;
@@ -80,6 +80,8 @@ namespace MTInfrastructure.Managers.ModemPorts
                 _isScanningModems = false;
             }
         }
+
+        public MTCore.Models.Modem.SmsStorageModel? GetSmsStorage(string imei) => _modemPortsService.GetSmsStorage(imei);
 
         public (ModemPortInfo? modemInfo, IModemManager? modemManager) GetModemByIMEI(string imei)
         {

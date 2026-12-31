@@ -76,6 +76,8 @@ namespace MTInfrastructure.Managers.App
             }
         }
 
+        private static string DescribeWaiting(SmsStorageModel storage) => storage.WaitingCount == 0 ? string.Empty : $". {storage.WaitingCount} of them wait for a phone number";
+
         public static List<OverviewWarningModel> GetWarnings(List<ModemModel> modems, List<PlanItemModel> plans)
         {
             var warnings = new List<OverviewWarningModel>();
@@ -108,6 +110,8 @@ namespace MTInfrastructure.Managers.App
                 if (modem.VoiceHelperState == VoiceHelperStateEnum.NotRunning) AddModemWarning(warnings, modem, "modem.voice_helper", "critical", "has no running voice helper, so calls may have no sound");
                 else if (modem.VoiceHelperState is VoiceHelperStateEnum.Unknown or VoiceHelperStateEnum.AdbMissing) AddModemWarning(warnings, modem, "modem.voice_helper", "warning", "has a voice helper that cannot be checked");
                 if (modem.IsSmsFormatRefused) AddModemWarning(warnings, modem, "modem.sms", "critical", "cannot send SMS, and long SMS arrive in pieces, because it refuses the SMS format that ModemTel needs");
+                if (modem.SmsStorage?.Level == "Full") AddModemWarning(warnings, modem, "modem.sms_storage", "critical", $"has no free place for SMS, so new ones do not arrive{DescribeWaiting(modem.SmsStorage)}");
+                else if (modem.SmsStorage?.Level == "NearlyFull") AddModemWarning(warnings, modem, "modem.sms_storage", "warning", $"has {modem.SmsStorage.Used} of {modem.SmsStorage.Total} places for SMS in use{DescribeWaiting(modem.SmsStorage)}");
                 if (modem.IsNetworkRestorePending) AddModemWarning(warnings, modem, "modem.network_mode", "warning", "may still be on 2G after a balance check");
                 if (modem.AssignedPhoneNumberId == null) AddModemWarning(warnings, modem, "modem.no_number", "warning", "has no phone number");
             }

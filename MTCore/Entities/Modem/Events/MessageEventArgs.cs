@@ -11,6 +11,7 @@ namespace MTCore.Entities.Modem.Events
         public int PartsExpected { get; init; } = 1;
         public bool HasUnreadableText { get; init; } = false;
         public bool CanBePart { get; init; } = false;
+        public bool IsFromStorage { get; init; } = false;
 
         public MessageEventArgs(string phoneNumber, string message)
         {

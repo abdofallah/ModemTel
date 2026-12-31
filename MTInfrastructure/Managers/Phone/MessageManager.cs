@@ -325,6 +325,12 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 var stored = args.MessageId == null ? null : await _messageRepository.GetMessageById(args.MessageId);
+                if (stored != null && args.IsFromStorage)
+                {
+                    var number = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemImei);
+                    if (number?.Id == stored.PhoneNumberId) await _webhookManager.SendMessageReceivedEvent(number.IncomingSMSEventWebhookUrl, stored);
+                    return true;
+                }
                 if (stored != null) return await CompleteMessage(stored, args);
 
                 // Get the phone number associated with this modem

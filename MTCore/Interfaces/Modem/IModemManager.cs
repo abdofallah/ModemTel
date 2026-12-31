@@ -66,10 +66,7 @@ namespace MTCore.Interfaces.Modem
 
         // SMS Management
         Task<FunctionReturnResult<int>> SendMessageAsync(string phoneNumber, string message);
-        Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false);
-        Task<bool> DeleteMessageAsync(int index);
         void ReportJoinedMessage(MessageEventArgs message);
-        Task<bool> DeleteAllMessagesAsync();
 
         // Audio Management
         Task<bool> StartAudioStreamAsync();
