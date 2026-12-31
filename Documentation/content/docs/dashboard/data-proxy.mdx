@@ -100,6 +100,8 @@ SOCKS5 programs get the matching SOCKS error.
 
 ModemTel reads the used data from the modem itself. This includes the overhead of the connection. In a short test it was about 5 percent more than the size of the loaded files. Your operator can still count a little differently.
 
+If a program reads slowly, ModemTel can count more data than was used. This is at most the largest amount that waited between the modem and the program at one time, and it does not add up. A [balance check](/dashboard/balance-checks) that reads the data left corrects it. You can also [enter what is left](/dashboard/sim-plans#correct-the-count). This limit was read in the code, and the difference was not measured.
+
 If the phone number of the modem has a [SIM plan](/dashboard/sim-plans), the data is counted there. When the data bundle is used up and pay as you go is off, the plan stops the proxy. Without a plan, nothing limits the data.
 
 ## Speed and interruptions
