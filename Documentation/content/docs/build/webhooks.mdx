@@ -95,7 +95,7 @@ Some failures have no event. An incoming call is marked `Failed` without one whe
 
 | `MessageStatus` | When |
 |---|---|
-| `received` | A message arrived. For a [long message](/build/sms#long-messages) it can come again with the same `MessageId` and a longer text. |
+| `received` | A message arrived. For a [long message](/build/sms#long-messages) it can come again with the same `MessageId` and a longer text. After a crash of ModemTel it can come again with the same text. |
 | `sent` | The modem confirmed that it sent the message |
 | `failed` | The modem refused the message or could not send it |
 | `not-confirmed` | The modem gave no result, so the message may have been sent. [Do not send it again automatically](/build/sms#not-confirmed). |

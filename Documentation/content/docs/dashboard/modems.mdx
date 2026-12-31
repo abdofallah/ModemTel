@@ -22,6 +22,35 @@ There is no button to answer a call. A call is answered by your app, through its
 
 **Receiving key presses** shows if key presses of the other person reach your app. **Not known** means that this was not confirmed for the modem, or cannot be checked at the moment. See [Text messages](/build/audio#text-messages).
 
+### Message storage
+
+The modem stores each new SMS first, on the SIM card or in its own memory. ModemTel saves the message and then deletes it there. So a message is not lost if ModemTel is off or stops at that moment.
+
+**Message storage** shows how many places are used, and where. ModemTel uses the SIM card if it has at least 20 free places. Otherwise it uses the place with more room.
+
+| Shown below it | Meaning |
+|---|---|
+| Older messages that ModemTel does not touch | They stay in the storage and use places. See [Old messages](#old-messages). |
+| Messages that wait for a phone number | ModemTel saves them when you give the modem a [phone number](#configuration) |
+
+You get a warning when 80 percent of the places are used. When the storage is full, no new messages arrive.
+
+If **Message storage** is not shown, ModemTel takes new messages directly, without storing them first. This happens when it cannot list the stored messages for certain. The modem's log gives the reason.
+
+### Old messages
+
+ModemTel never deletes messages that were there before its first start with this SIM card. It does not show them either.
+
+On the first day there is one more case. If a message arrives while ModemTel is off, ModemTel saves it at the next start, but also leaves it in the storage. It cannot be sure that the message is new.
+
+Both kinds use places, and ModemTel cannot delete them later. To free the places:
+
+1. Stop ModemTel and disconnect the modem.
+2. Put the SIM card in a phone that shows the messages on the SIM card, and delete them there. For messages in the memory of the modem you need another tool.
+3. Put the card back and connect the modem again.
+
+The console refuses commands that delete messages.
+
 ### Voice helper
 
 An EG25-G on community firmware needs a [small helper](/modems/eg25#community-firmware-needs-adb) for the sound of calls. The dashboard shows its state only for such a modem.
@@ -44,7 +73,7 @@ ModemTel does not refuse or end calls because of the helper.
 
 A phone number can belong to one modem. Remove it from the old modem before you give it to another.
 
-If you swap SIM cards between modems, change the phone numbers here too. ModemTel does not notice the swap.
+If you swap SIM cards between modems, change the phone numbers here too. ModemTel does not do this by itself.
 
 **Switch to 2G for balance checks** is off by default. Turn it on only if your SIM card answers balance codes on 2G and not on 4G. Calls can be affected while a check runs. See [2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks).
 

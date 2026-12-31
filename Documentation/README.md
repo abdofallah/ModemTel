@@ -49,6 +49,8 @@ The site must be at the top of its domain, not in a subfolder. The domain is set
 
 The file `.htaccess` has all settings except HTTPS. Apache must allow it with `AllowOverride All`. Settings of modules that are not installed are skipped.
 
+If every page answers with error 500, Apache does not allow these settings. Set `AllowOverride All` for the domain. The quick way is to delete `.htaccess`. The pages then work again, but without our 404 page, compression and cache times.
+
 ### nginx
 
 nginx does not read `.htaccess`. Put these lines into the `server` block and change the path:
@@ -94,7 +96,7 @@ The standard templates put nginx in front of Apache. Apache then reads `.htacces
 - With the proxy template `caching`, visitors can get old pages for up to 15 minutes after an update.
 - If the server has no Apache, use a template with the nginx lines above.
 
-These settings were written from the public templates of VestaCP. They were not tested on a real server.
+The file `.htaccess` was tested with Apache 2.4. The nginx lines and the VestaCP notes were written from the public templates and not tested on a real server.
 
 ## After every version
 

@@ -4,7 +4,7 @@ description: Send text messages and read the ones that arrive.
 ---
 
 <Callout type="warn" title="Sending did not work in our tests">
-  Sending failed with both SIM cards we tried. We do not know if either card had credit or an SMS bundle, so the cause is not proven. Receiving worked on a SIM7600G-H, including a message with several lines, and with one message on an EG25-G with community firmware. Splitting a long text was not tested. For long messages that arrive, see [what was tested](#long-messages). Try sending and receiving with your own modem and SIM before you depend on them.
+  Sending failed with both SIM cards we tried. We do not know if either card had credit or an SMS bundle, so the cause is not proven. Splitting a long text was not tested. Receiving worked on a SIM7600G-H and on an EG25-G with community firmware. See [what was tested](#what-was-tested). Try sending and receiving with your own modem and SIM before you depend on them.
 </Callout>
 
 ## Send a message
@@ -98,6 +98,14 @@ Set the incoming SMS webhook of the phone number in the dashboard. Your app then
 
 ModemTel sends this event once. If your app is offline, the message stays saved, and your app can read it later.
 
+If ModemTel stops while it handles a message, the event can come again after the restart, with the same `MessageId`. Use the ID to recognise it.
+
+### While ModemTel is off
+
+The modem [stores new messages](/dashboard/modems#message-storage) itself. ModemTel reads them at the next start, and your app gets the events then. `createdAt` is the time at which ModemTel saved the message, not the time at which it arrived.
+
+When the storage of the modem is full, no new messages arrive.
+
 ### Read messages through the API
 
 ```bash
@@ -132,4 +140,21 @@ The webhook has the same fields with a capital first letter. Messages that an ol
 
 ### Known limits
 
-- Messages to a modem without a phone number, or to a number that may not receive messages, are ignored.
+- Messages for a modem without a phone number wait in its storage. ModemTel saves them when the modem gets a number.
+- If **Receive messages** is off for the number, new messages are [deleted without being saved](/dashboard/phone-numbers#settings).
+
+### What was tested
+
+| Case | State |
+|---|---|
+| Short and long messages, also in Arabic with 6 parts, once in the wrong order | Tested on a SIM7600G-H and an EG25-G |
+| The webhook for received messages | Tested on both modems, with short and long messages: one webhook each, with the same text |
+| A message is stored first and deleted only after it was saved | Tested on both modems |
+| ModemTel stops in the middle of a message | Tested on a SIM7600G-H: nothing was lost, and no message was there twice |
+| Old messages stay untouched | Tested on an EG25-G with 9 messages and 2 restarts |
+| A message arrives during a call | Tested on an EG25-G: no gap in the sound, and one webhook |
+| A part of a long message never arrives, or arrives late | Not tested on a modem |
+| The storage is full, and its warnings | Not tested on a modem |
+| The cable is pulled at the moment a message arrives | Not tested |
+| The SIM card is changed | Not tested |
+| Flash messages, which a phone shows at once without storing them | Not tested |

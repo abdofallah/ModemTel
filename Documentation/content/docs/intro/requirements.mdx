@@ -30,7 +30,8 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 
 ### Messages
 
-- Sending SMS failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H, and with one message on the EG25-G. See [SMS](/build/sms).
+- Sending SMS failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H and the EG25-G. See [SMS](/build/sms).
+- The [storage for received messages](/dashboard/modems#message-storage) is small. When it is full, no new messages arrive.
 - A text to send can have up to 1600 characters. A long text costs [several SMS](/build/sms#long-texts).
 - A modem that is in a call cannot send SMS.
 

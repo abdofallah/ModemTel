@@ -29,7 +29,11 @@ URLs must start with `http://` or `https://`. See [Webhooks](/build/webhooks) fo
 
 If **Receive calls** is off, the phone still rings for the caller. ModemTel only ignores the call.
 
-If **Receive messages** is off, received messages are dropped. They are not saved anywhere.
+<Callout type="warn" title="Receive messages off deletes new messages">
+  If **Receive messages** is off, new messages are deleted for good, also from the SIM card. They are not saved and not sent to your app.
+</Callout>
+
+Messages that arrive while ModemTel is off can stay on the card. ModemTel does not save them later, even if you turn the setting on again.
 
 ## Call recording
 

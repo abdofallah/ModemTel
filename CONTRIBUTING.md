@@ -17,7 +17,7 @@ ModemTel controls real hardware. A mistake can place a real call, spend a SIM ca
 ## Ways to Contribute
 
 ### 1. Testing Modems
-This is the most useful way to help. The SIM7670, Linux and other firmware versions were not part of our tests. SMS did not work reliably for us, and key presses were tested on only a few calls, so results from other SIM cards and networks help a lot.
+This is the most useful way to help. The SIM7670, Linux and other firmware versions were not part of our tests. Sending SMS failed in our tests, and key presses were tested on only a few calls, so results from other SIM cards and networks help a lot.
 
 Tell us the modem, its firmware and which of these work:
 1.  Outgoing and incoming calls.

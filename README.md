@@ -31,6 +31,9 @@ It is a .NET 8 app that runs on your own computer. ModemTel carries the call. Yo
 
 There is no hosted version, installer or published release yet. You build ModemTel from source and run it yourself.
 
+> [!NOTE]
+> ModemTel is under development. The code in this repository changes often and has no release yet, so test it with your own modem and SIM card before you depend on it.
+
 **Requirements:** Windows, the .NET 8 SDK, MongoDB, a Redis-compatible server, a supported modem and a SIM card without a PIN lock. An EG25-G on community firmware also needs `adb`.
 
 1. Get the source:
@@ -130,7 +133,7 @@ There is a complete example app in [C#](./Documentation/examples/csharp/Program.
 | Call recording | Tested on real calls with both modems, in both directions |
 | Live listening | Tested on two real calls |
 | Mobile data proxy | Tested with one EG25-G on community firmware, also with a pulled cable, a plan without data and an own name server |
-| SMS | Sending failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H, including a message with several lines. It also worked with one message on the EG25-G. Joining the parts of a long SMS and the webhook for received SMS worked on the SIM7600G-H. Splitting a long text to send was not tested. |
+| SMS | Sending failed in our tests, and the cause is not proven. Receiving worked on both modems, also for long SMS, with one webhook for each message. Splitting a long text to send was not tested. |
 | SIM plans | Tested on real calls: counting, refusing, ending a call before an unpaid minute, continuing on credit, and a warning by webhook. Warnings by email were tested only with a local mail server, without TLS and sign-in. |
 | Balance checks | By menu code: tested with one SIM card in each modem. By SMS: not tested. |
 | SIM7670 | In the code, not tested |
