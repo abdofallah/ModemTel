@@ -63,12 +63,14 @@ namespace MTInfrastructure.Repositories.App
             await _notificationsCollection.UpdateManyAsync(n => n.IsRead == false, Builders<NotificationData>.Update.Set(n => n.IsRead, true));
         }
 
-        public async Task SetDeliveryStatus(string id, string webhookStatus, string emailStatus)
+        public Task SetWebhookStatus(string id, string status)
         {
-            var update = Builders<NotificationData>.Update
-                .Set(n => n.WebhookStatus, webhookStatus)
-                .Set(n => n.EmailStatus, emailStatus);
-            await _notificationsCollection.UpdateOneAsync(n => n.Id == id, update);
+            return _notificationsCollection.UpdateOneAsync(n => n.Id == id, Builders<NotificationData>.Update.Set(n => n.WebhookStatus, status));
+        }
+
+        public Task SetEmailStatus(string id, string status)
+        {
+            return _notificationsCollection.UpdateOneAsync(n => n.Id == id, Builders<NotificationData>.Update.Set(n => n.EmailStatus, status));
         }
     }
 }

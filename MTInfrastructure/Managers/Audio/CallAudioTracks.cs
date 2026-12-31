@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MTInfrastructure.Managers.Audio
 {
     public record CallAudioFrame(long Position, byte[] Remote, byte[] App);
@@ -8,6 +10,8 @@ namespace MTInfrastructure.Managers.Audio
         private const int AppLeadMs = 100;
         private const int MaxRemoteAheadMs = 200;
         private const int MinLossMs = 80;
+        private const int SameGapMs = 200;
+        private const int MaxNamedGaps = 5;
 
         private readonly int _samplesPerMs;
         private readonly long _maxAppAhead;
@@ -19,6 +23,10 @@ namespace MTInfrastructure.Managers.Audio
         private readonly ClockDriftCorrector _appDrift;
         private long _receivedEnd;
         private bool _hasRemote;
+        private readonly List<long> _gapStarts = new List<long>();
+        private long _remoteStart;
+        private long _lastGapEnd;
+        private int _gapCount;
 
         public CallAudioTracks(int sampleRate, TimeSpan maxAppAhead)
         {
@@ -95,7 +103,8 @@ namespace MTInfrastructure.Managers.Audio
                 if (start >= frameEnd) return;
 
                 _arrivals.RemoveFirst();
-                if (_hasRemote) MissingRemoteSamples += Math.Min(start + count, Math.Max(start, Position)) - _remote.End;
+                if (_hasRemote) AddGap(_remote.End, Math.Min(start + count, Math.Max(start, Position)));
+                else _remoteStart = start;
                 if (lost > 0) AppendRest(_remote, _remoteDrift);
                 _receivedEnd = _hasRemote ? _receivedEnd + lost + count : start + count;
                 _remote.End = start;
@@ -105,6 +114,25 @@ namespace MTInfrastructure.Managers.Audio
                 samples = _remoteDrift.Correct(samples, start + count - arrivedAt);
                 _remote.Append(samples, samples.Length / 2);
             }
+        }
+
+        private void AddGap(long start, long end)
+        {
+            if (end <= start) return;
+            MissingRemoteSamples += end - start;
+            bool isSameGap = _gapCount > 0 && start - _lastGapEnd <= SameGapMs * _samplesPerMs;
+            _lastGapEnd = end;
+            if (isSameGap) return;
+            if (++_gapCount <= MaxNamedGaps) _gapStarts.Add(start - _remoteStart);
+        }
+
+        public string DescribeGaps()
+        {
+            if (_gapCount == 0) return string.Empty;
+            var times = _gapStarts.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s / (1000.0 * _samplesPerMs):0.0} s")).ToList();
+            string named = times.Count == 1 ? times[0] : $"{string.Join(", ", times.Take(times.Count - 1))} and {times[^1]}";
+            string more = _gapCount > times.Count ? $", and {_gapCount - times.Count} more" : string.Empty;
+            return $" {(_gapCount == 1 ? "Gap" : "Gaps")} at {named} after the sound started{more}.";
         }
 
         private long GetLostSamples()

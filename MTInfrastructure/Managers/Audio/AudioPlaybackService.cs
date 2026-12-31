@@ -12,10 +12,10 @@ namespace MTInfrastructure.Managers.Audio
         private const int MaxAudioSeconds = 600;
         private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(15);
 
-        private readonly ILogger<AudioPlaybackService> _logger;
+        private readonly ILogger _logger;
         private readonly IHttpClientFactory _httpClientFactory;
 
-        public AudioPlaybackService(ILogger<AudioPlaybackService> logger, IHttpClientFactory httpClientFactory)
+        public AudioPlaybackService(ILogger logger, IHttpClientFactory httpClientFactory)
         {
             _logger = logger;
             _httpClientFactory = httpClientFactory;
@@ -36,7 +36,7 @@ namespace MTInfrastructure.Managers.Audio
             }
             catch (Exception ex)
             {
-                _logger.LogWarning($"Play: could not play the audio file from {uri.Host}: {ex.Message}");
+                _logger.LogWarning($"Play: could not play the audio file from {uri.Host} ({(ex is InvalidDataException ? ex.Message : ex.GetType().Name)}).");
                 return Array.Empty<byte>();
             }
         }

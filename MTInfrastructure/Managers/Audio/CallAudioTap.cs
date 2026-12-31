@@ -149,7 +149,7 @@ namespace MTInfrastructure.Managers.Audio
             string clock = isMeasured
                 ? string.Create(CultureInfo.InvariantCulture, $" The modem's sound clock was {Math.Abs(_tracks.ClockDifferencePercent):0.0000} percent {(_tracks.ClockDifferencePercent < 0 ? "slower" : "faster")} than this PC's clock.")
                 : string.Empty;
-            _logger.LogInformation($"Call {CallId}: gaps of {_tracks.MissingRemoteSamples * 1000 / SampleRate} ms in the sound from the modem, {_tracks.DroppedRemoteSamples * 1000 / SampleRate} ms arrived too fast.{clock}");
+            _logger.LogInformation($"Call {CallId}: gaps of {_tracks.MissingRemoteSamples * 1000 / SampleRate} ms in the sound from the modem, {_tracks.DroppedRemoteSamples * 1000 / SampleRate} ms arrived too fast.{clock}{_tracks.DescribeGaps()}");
         }
     }
 }

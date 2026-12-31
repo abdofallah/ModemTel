@@ -30,6 +30,7 @@ namespace MTInfrastructure.Managers.ModemTelML
         private readonly ITTSService _ttsService;
         private readonly AudioPlaybackService _audioPlaybackService;
         private readonly RecordingManager _recordingManager;
+        private readonly CallSoundStart _soundStart = new CallSoundStart();
 
         public ModemTelMLExecutorService(
             ILogger<ModemTelMLExecutorService> logger,
@@ -110,7 +111,7 @@ namespace MTInfrastructure.Managers.ModemTelML
 
                             if (callAnsweredByML)
                             {
-                                await ExecutePlayAsync(modemManager, currentUrl, playVerb);
+                                await ExecutePlayAsync(modemManager, callSession, currentUrl, playVerb);
                             }
                             break;
 
@@ -169,7 +170,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             {
                 _logger.LogError(ex, $"CallSid {callSession.Id}: Error during ModemTelML execution loop.");
 
-                await _callSessionRepository.SetFailedCallSessionStatus(callSession.Id, $"ML execution error: {ex.Message}");
+                await _callSessionRepository.SetFailedCallSessionStatus(callSession.Id, $"ML execution error ({ex.GetType().Name})");
                 if (callAnsweredByML || callSession.Status == CallStatusEnum.CallInProgress)
                 {
                     await modemManager.EndActiveCallAsync();
@@ -258,30 +259,36 @@ namespace MTInfrastructure.Managers.ModemTelML
                 return;
             }
 
-            int looped = 0;
-
             double durationMs = (double)(dataToSpeak.Length * 1000.0) / (double)((modemManager.AudioBitsPerSample / 8) * modemManager.AudioSampleRate);
             int awaitTime = (int)(durationMs + 1000);
 
-            while (looped < sayVerb.Loop)
+            for (int looped = 0; looped < sayVerb.Loop; looped++)
             {
-                await modemManager.SendAudioDataAsync(dataToSpeak);
-                looped++;
+                if (looped > 0) await modemManager.SendAudioDataAsync(dataToSpeak);
+                else if (!await StartSoundAsync(modemManager, callSession, dataToSpeak, "Say")) return;
             }
 
             await Task.Delay(awaitTime * sayVerb.Loop);
         }
 
-        private async Task ExecutePlayAsync(IModemManager modemManager, string? baseUrl, Play playVerb)
+        private async Task<bool> StartSoundAsync(IModemManager modemManager, CallSessionData callSession, byte[] sound, string verb)
+        {
+            string? problem = await _soundStart.SendFirst(modemManager, sound);
+            if (problem != null) await _callSessionRepository.AddLogToCallSession(callSession.Id, $"{verb} was not heard: {problem}");
+            return problem == null;
+        }
+
+        private async Task ExecutePlayAsync(IModemManager modemManager, CallSessionData callSession, string? baseUrl, Play playVerb)
         {
             var dataToPlay = await _audioPlaybackService.PlayUrlAsync(baseUrl, playVerb.Url, modemManager.AudioSampleRate);
             if (dataToPlay.Length == 0) return;
 
-            for (int i = 0; i < 50 && !modemManager.IsInCall; i++) await Task.Delay(100);
-
             int bytesPerSecond = modemManager.AudioSampleRate * 2;
             const int maxAheadMs = 2000;
             double sentMs = 0;
+            byte[] firstPiece = dataToPlay.AsSpan(0, Math.Min(bytesPerSecond, dataToPlay.Length)).ToArray();
+            if (!await StartSoundAsync(modemManager, callSession, firstPiece, "Play")) return;
+            bool isFirstPiece = true;
             var clock = System.Diagnostics.Stopwatch.StartNew();
 
             for (int looped = 0; playVerb.Loop <= 0 || looped < playVerb.Loop; looped++)
@@ -293,7 +300,8 @@ namespace MTInfrastructure.Managers.ModemTelML
                     if (!modemManager.IsInCall) return;
 
                     int size = Math.Min(bytesPerSecond, dataToPlay.Length - offset);
-                    await modemManager.SendAudioDataAsync(dataToPlay.AsSpan(offset, size).ToArray());
+                    if (!isFirstPiece) await modemManager.SendAudioDataAsync(dataToPlay.AsSpan(offset, size).ToArray());
+                    isFirstPiece = false;
                     sentMs += size * 1000.0 / bytesPerSecond;
                 }
             }

@@ -2,6 +2,11 @@ namespace MTInfrastructure.Helpers
 {
     public static class HttpUrl
     {
+        public static string GetHost(string? url)
+        {
+            return Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host : "an invalid address";
+        }
+
         public static bool IsValid(string? url)
         {
             return TryResolve(null, url, out _);

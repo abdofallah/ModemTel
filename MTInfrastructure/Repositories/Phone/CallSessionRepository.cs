@@ -1,6 +1,7 @@
 using MTCore.Entities.Phone.Call;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MTInfrastructure.Helpers;
 
 namespace MTInfrastructure.Repositories.Phone
 {
@@ -54,11 +55,13 @@ namespace MTInfrastructure.Repositories.Phone
             return filter;
         }
 
-        public async Task<List<CallSessionData>> GetCallSessions(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, List<CallStatusEnum>? status = null, int limit = 100)
+        public async Task<List<CallSessionData>> GetCallSessions(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, List<CallStatusEnum>? status = null, CursorQuery? query = null)
         {
-            return await _callSessionsCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, status))
-                .Sort(Builders<CallSessionData>.Sort.Descending(c => c.StartTime))
-                .Limit(limit)
+            query ??= CursorQuery.Default;
+            var newestFirst = Builders<CallSessionData>.Sort.Descending(c => c.StartTime);
+            return await _callSessionsCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, status) & query.CreateFilter<CallSessionData>(c => c.StartTime, c => c.Id))
+                .Sort(query.IsUsed ? newestFirst.Descending(c => c.Id) : newestFirst)
+                .Limit(query.RowsToRead)
                 .ToListAsync();
         }
 

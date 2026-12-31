@@ -158,6 +158,8 @@ namespace ModemTelApp.Controllers.Api.v1
         /// <param name="phoneNumberId">Optional. Filter calls by phone number ID</param>
         /// <param name="status">Optional. Filter calls by status (Ringing, InProgress, Completed, Failed, etc.)</param>
         /// <param name="limit">Optional. Maximum number of records to return (default: 100)</param>
+        /// <param name="since">Optional. Only records created at or after this UTC time. The answer then has data and nextCursor</param>
+        /// <param name="cursor">Optional. The nextCursor of the answer before, for older records</param>
         /// <returns>A list of call records</returns>
         /// <response code="200">Returns the list of calls</response>
         /// <response code="401">If the API key is invalid</response>
@@ -168,7 +170,9 @@ namespace ModemTelApp.Controllers.Api.v1
         public async Task<IActionResult> GetCalls(
             [FromQuery] string phoneNumberId = null,
             [FromQuery] string[] status = null,
-            [FromQuery] int limit = 100
+            [FromQuery] int limit = 100,
+            [FromQuery] string? since = null,
+            [FromQuery] string? cursor = null
         )
         {
             try
@@ -191,13 +195,14 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Get calls
-                var result = await _callManager.GetCalls(AllowedNumberIds, phoneNumberId, status, limit);
+                var result = await _callManager.GetCalls(AllowedNumberIds, phoneNumberId, status, limit, since, cursor);
                 if (!result.Success)
                 {
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
                 }
 
-                return Ok(result.Data);
+                if (!string.IsNullOrWhiteSpace(since) || !string.IsNullOrWhiteSpace(cursor)) return Ok(new { data = result.Data.Items, nextCursor = result.Data.NextCursor });
+                return Ok(result.Data.Items);
             }
             catch (Exception ex)
             {

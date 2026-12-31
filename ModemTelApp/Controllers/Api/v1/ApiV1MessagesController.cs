@@ -156,6 +156,8 @@ namespace ModemTelApp.Controllers.Api.v1
         /// <param name="phoneNumberId">Optional. Filter messages by phone number ID</param>
         /// <param name="direction">Optional. Filter messages by direction (Inbound or Outbound)</param>
         /// <param name="limit">Optional. Maximum number of records to return (default: 100)</param>
+        /// <param name="since">Optional. Only records created at or after this UTC time. The answer then has data and nextCursor</param>
+        /// <param name="cursor">Optional. The nextCursor of the answer before, for older records</param>
         /// <returns>A list of message records</returns>
         /// <response code="200">Returns the list of messages</response>
         /// <response code="401">If the API key is invalid</response>
@@ -166,7 +168,9 @@ namespace ModemTelApp.Controllers.Api.v1
         public async Task<IActionResult> GetMessages(
             [FromQuery] string phoneNumberId = null,
             [FromQuery] string direction = null,
-            [FromQuery] int limit = 100)
+            [FromQuery] int limit = 100,
+            [FromQuery] string? since = null,
+            [FromQuery] string? cursor = null)
         {
             try
             {
@@ -188,13 +192,14 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Get messages
-                var result = await _messageManager.GetMessages(AllowedNumberIds, phoneNumberId, direction, limit);
+                var result = await _messageManager.GetMessages(AllowedNumberIds, phoneNumberId, direction, limit, since, cursor);
                 if (!result.Success)
                 {
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
                 }
 
-                return Ok(new { data = result.Data });
+                if (!string.IsNullOrWhiteSpace(since) || !string.IsNullOrWhiteSpace(cursor)) return Ok(new { data = result.Data.Items, nextCursor = result.Data.NextCursor });
+                return Ok(new { data = result.Data.Items });
             }
             catch (Exception ex)
             {

@@ -1,5 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using MTCore.Entities.Phone.Call;
+using MTInfrastructure.Helpers;
+using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Repositories.Phone;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
@@ -13,13 +15,13 @@ namespace MTInfrastructure.Managers.Phone
     {
         private readonly TimeSpan _connectTimeout;
 
-        private readonly ILogger<ClientStreamConnectorService> _logger;
+        private readonly ILogger _logger;
         private CallManager _callManager;
         private readonly CallSessionRepository _callSessionRepository;
         private readonly ConcurrentDictionary<string, (ClientWebSocket WebSocket, CancellationTokenSource Cts)> _activeStreams;
 
         public ClientStreamConnectorService(
-            ILogger<ClientStreamConnectorService> logger,
+            ILogger logger,
             CallSessionRepository callSessionRepository,
             TimeSpan? connectTimeout = null
         )
@@ -87,7 +89,7 @@ namespace MTInfrastructure.Managers.Phone
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Call {callSession.Id}: Error connecting to client WebSocket {callSession.ClientStreamUrl}.");
+                _logger.LogError($"Call {callSession.Id}: Error connecting to the stream of the app at {HttpUrl.GetHost(callSession.ClientStreamUrl)} ({ex.GetType().Name}).");
 
                 clientWebSocket.Dispose();
                 cts.Dispose();
@@ -182,6 +184,7 @@ namespace MTInfrastructure.Managers.Phone
         private async Task HandleClientToModemMessagesAsync(CallSessionData callSession, ClientWebSocket webSocket, CancellationToken token)
         {
             var buffer = new byte[8192];
+            var lostStart = new LostStreamStart(callSession.AudioSampleRate);
             try
             {
                 while (webSocket.State == WebSocketState.Open && !token.IsCancellationRequested)
@@ -193,7 +196,8 @@ namespace MTInfrastructure.Managers.Phone
                     {
                         var audioData = new byte[result.Count];
                         Array.Copy(buffer, 0, audioData, 0, result.Count);
-                        await _callManager.SendAudioToCallWithModemImei(callSession.ModemIMEI, audioData);
+                        var sent = await _callManager.SendAudioToCallWithModemImei(callSession.ModemIMEI, audioData);
+                        await AddCallLogAsync(callSession.Id, lostStart.Add(audioData.Length, sent.Success && sent.Code == null));
                     }
                     else if (result.MessageType == WebSocketMessageType.Text)
                     {
@@ -223,9 +227,23 @@ namespace MTInfrastructure.Managers.Phone
                 _logger.LogError(ex, $"Call {callSession.Id}: Error receiving from client WebSocket.");
             }
 
+            await AddCallLogAsync(callSession.Id, lostStart.Finish());
             if (!token.IsCancellationRequested)
             {
                 await CloseStreamAsync(callSession.Id, WebSocketCloseStatus.EndpointUnavailable, "Client connection lost", true);
+            }
+        }
+
+        private async Task AddCallLogAsync(string callId, string? line)
+        {
+            if (line == null) return;
+            try
+            {
+                await _callSessionRepository.AddLogToCallSession(callId, line);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Call {callId}: a line could not be added to the call log ({ex.GetType().Name}).");
             }
         }
 

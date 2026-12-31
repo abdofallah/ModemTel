@@ -1,6 +1,7 @@
 using MTCore.Entities.Phone.Message;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MTInfrastructure.Helpers;
 
 namespace MTInfrastructure.Repositories.Phone
 {
@@ -97,11 +98,13 @@ namespace MTInfrastructure.Repositories.Phone
             IReadOnlyCollection<string>? allowedNumberIds,
             string? phoneNumberId = null,
             MessageDirectionEnum? direction = null,
-            int limit = 100)
+            CursorQuery? query = null)
         {
-            return await _messagesCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, direction))
-                .Sort(Builders<MessageData>.Sort.Descending(m => m.CreatedAt))
-                .Limit(limit)
+            query ??= CursorQuery.Default;
+            var newestFirst = Builders<MessageData>.Sort.Descending(m => m.CreatedAt);
+            return await _messagesCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, direction) & query.CreateFilter<MessageData>(m => m.CreatedAt, m => m.Id))
+                .Sort(query.IsUsed ? newestFirst.Descending(m => m.Id) : newestFirst)
+                .Limit(query.RowsToRead)
                 .ToListAsync();
         }
 

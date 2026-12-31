@@ -151,7 +151,8 @@ namespace MTInfrastructure.Managers.App
                 Message = message
             };
             var settings = await _appSettingsManager.GetSettingsData();
-            Deliver(notification, payload, settings.NotificationWebhookUrl, settings.NotificationEmails).FireAndForget(_logger);
+            if (!string.IsNullOrWhiteSpace(settings.NotificationWebhookUrl)) await _webhookManager.AddNotification(notification.Id, payload, false);
+            SendEmails(notification, settings.NotificationEmails).FireAndForget(_logger);
         }
 
         public async Task NotifyPlan(PlanNumber number, PlanData plan, PlanEvent planEvent)
@@ -188,7 +189,8 @@ namespace MTInfrastructure.Managers.App
             string? targetUrl = string.IsNullOrWhiteSpace(plan.Config.WebhookUrl) ? settings.NotificationWebhookUrl : plan.Config.WebhookUrl;
             List<string> recipients = plan.Config.NotifyEmails.Count > 0 ? plan.Config.NotifyEmails : settings.NotificationEmails;
 
-            Deliver(notification, payload, targetUrl, recipients).FireAndForget(_logger);
+            if (!string.IsNullOrWhiteSpace(targetUrl)) await _webhookManager.AddNotification(notification.Id, payload, true);
+            SendEmails(notification, recipients).FireAndForget(_logger);
         }
 
         public async Task<FunctionReturnResult> SendTest(string? channel)
@@ -213,7 +215,7 @@ namespace MTInfrastructure.Managers.App
             }
 
             bool sent = channel == "webhook"
-                ? await _webhookManager.SendPlanEvent(settings.NotificationWebhookUrl!, new PlanWebhookPayload { Event = "test", Message = "Test notification" })
+                ? await _webhookManager.SendTestNotification(settings.NotificationWebhookUrl!, new PlanWebhookPayload { Event = "test", Message = "Test notification" })
                 : await _emailService.SendAsync(settings.NotificationEmails, "ModemTel test notification", "Email notifications from ModemTel are working.");
             if (!sent)
             {
@@ -232,24 +234,11 @@ namespace MTInfrastructure.Managers.App
             _liveEventsManager.Publish("notification.created", MapToModel(notification));
         }
 
-        private async Task Deliver(NotificationData notification, PlanWebhookPayload payload, string? webhookUrl, List<string> recipients)
+        private async Task SendEmails(NotificationData notification, List<string> recipients)
         {
-            string webhookStatus = "none";
-            if (!string.IsNullOrWhiteSpace(webhookUrl))
-            {
-                webhookStatus = await _webhookManager.SendPlanEvent(webhookUrl, payload) ? "sent" : "failed";
-            }
-
-            string emailStatus = "none";
-            if (recipients.Count > 0 && _emailService.IsAvailable)
-            {
-                emailStatus = await _emailService.SendAsync(recipients, $"ModemTel: {notification.Title}", notification.Message) ? "sent" : "failed";
-            }
-
-            if (webhookStatus != "none" || emailStatus != "none")
-            {
-                await _notificationRepository.SetDeliveryStatus(notification.Id, webhookStatus, emailStatus);
-            }
+            if (recipients.Count == 0 || !_emailService.IsAvailable) return;
+            bool isSent = await _emailService.SendAsync(recipients, $"ModemTel: {notification.Title}", notification.Message);
+            await _notificationRepository.SetEmailStatus(notification.Id, isSent ? "sent" : "failed");
         }
 
         private static NotificationModel MapToModel(NotificationData notification)

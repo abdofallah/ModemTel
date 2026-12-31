@@ -4,6 +4,7 @@ using MTInfrastructure.Managers.Modem;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Managers.Recordings;
+using MTInfrastructure.Managers.Webhook;
 using MTInfrastructure.Repositories.Modem;
 
 namespace MTInfrastructure.Managers.App
@@ -21,6 +22,7 @@ namespace MTInfrastructure.Managers.App
         private readonly TelemetryManager _telemetryManager;
         private readonly ModemPortsService _modemPortsService;
         private readonly LongSmsReceiver _longSmsReceiver;
+        private readonly WebhookManager _webhookManager;
         private readonly AppSettingsManager _appSettingsManager;
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ILogger<DashboardBackgroundService> _logger;
@@ -38,6 +40,7 @@ namespace MTInfrastructure.Managers.App
             TelemetryManager telemetryManager,
             ModemPortsService modemPortsService,
             LongSmsReceiver longSmsReceiver,
+            WebhookManager webhookManager,
             AppSettingsManager appSettingsManager,
             ModemLogsRepository modemLogsRepository,
             ILogger<DashboardBackgroundService> logger)
@@ -51,6 +54,7 @@ namespace MTInfrastructure.Managers.App
             _telemetryManager = telemetryManager;
             _modemPortsService = modemPortsService;
             _longSmsReceiver = longSmsReceiver;
+            _webhookManager = webhookManager;
             _appSettingsManager = appSettingsManager;
             _modemLogsRepository = modemLogsRepository;
             _logger = logger;
@@ -70,6 +74,7 @@ namespace MTInfrastructure.Managers.App
                 RunEvery(TimeSpan.FromSeconds(5), "watching the connection to the helpers in the modem", _modemPortsService.WatchHelperLink, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(30), "checking the helpers in the modem", _modemPortsService.RecheckHelpers, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(3), "checking the stored SMS", _modemPortsService.CheckSmsStorages, stoppingToken),
+                RunEvery(TimeSpan.FromSeconds(1), "sending webhooks", _webhookManager.Outbox.Pump, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(10), "storing long SMS", _longSmsReceiver.DeliverDue, stoppingToken),
                 RunEvery(TimeSpan.FromMinutes(1), "sending telemetry", _telemetryManager.SendHeartbeat, stoppingToken),
                 RunEvery(TimeSpan.FromDays(1), "checking for updates", _updateManager.CheckForUpdates, stoppingToken)

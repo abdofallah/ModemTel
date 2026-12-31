@@ -257,9 +257,16 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<MessageResponseModel>>> GetMessages(IReadOnlyCollection<string>? allowedNumberIds, string phoneNumberId = null, string direction = null, int limit = 100)
+        public async Task<FunctionReturnResult<CursorPage<MessageResponseModel>>> GetMessages(IReadOnlyCollection<string>? allowedNumberIds, string phoneNumberId = null, string direction = null, int limit = 100, string? since = null, string? cursor = null)
         {
-            var result = new FunctionReturnResult<List<MessageResponseModel>>();
+            var result = new FunctionReturnResult<CursorPage<MessageResponseModel>>();
+            var (query, queryCode, queryMessage) = CursorQuery.Create(since, cursor, limit);
+            if (query == null)
+            {
+                result.Code = $"GetMessages:{queryCode}";
+                result.Message = queryMessage;
+                return result;
+            }
 
             try
             {
@@ -271,16 +278,10 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get messages from repository
-                var messages = await _messageRepository.GetMessages(allowedNumberIds, phoneNumberId, directionEnum, limit);
-                var response = new List<MessageResponseModel>();
-
-                foreach (var message in messages)
-                {
-                    response.Add(MapMessageToResponseModel(message));
-                }
+                var messages = await _messageRepository.GetMessages(allowedNumberIds, phoneNumberId, directionEnum, query);
 
                 result.Success = true;
-                result.Data = response;
+                result.Data = query.CreatePage(messages, m => m.CreatedAt, m => m.Id, MapMessageToResponseModel);
                 return result;
             }
             catch (Exception ex)
@@ -325,12 +326,7 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 var stored = args.MessageId == null ? null : await _messageRepository.GetMessageById(args.MessageId);
-                if (stored != null && args.IsFromStorage)
-                {
-                    var number = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemImei);
-                    if (number?.Id == stored.PhoneNumberId) await _webhookManager.SendMessageReceivedEvent(number.IncomingSMSEventWebhookUrl, stored);
-                    return true;
-                }
+                if (stored != null && args.IsFromStorage) return true;
                 if (stored != null) return await CompleteMessage(stored, args);
 
                 // Get the phone number associated with this modem
@@ -367,16 +363,12 @@ namespace MTInfrastructure.Managers.Phone
 
                 if (args.MessageId != null) message.Id = args.MessageId;
 
-                // Save to database
-                var inserted = await _messageRepository.InsertMessage(message);
+                var inserted = await _webhookManager.SendMessageReceivedEvent(phoneNumberData.IncomingSMSEventWebhookUrl, message, () => _messageRepository.InsertMessage(message));
                 if (!inserted)
                 {
                     _logger.LogError($"Failed to create message record for incoming message from {phoneNumber}");
                     return false;
                 }
-
-                // Send webhook notification
-                await _webhookManager.SendMessageReceivedEvent(phoneNumberData.IncomingSMSEventWebhookUrl, message);
 
                 _logger.LogInformation($"Processed incoming message from {phoneNumber} to modem {modemImei}");
                 return true;
@@ -396,16 +388,18 @@ namespace MTInfrastructure.Managers.Phone
             message.IsIncomplete = args.IsIncomplete;
             message.PartsReceived = args.PartsReceived;
             message.HasUnreadableText = args.HasUnreadableText;
-            await _messageRepository.UpdateMessage(message.Id,
-                Builders<MessageData>.Update
-                    .Set(m => m.Body, message.Body)
-                    .Set(m => m.IsIncomplete, message.IsIncomplete)
-                    .Set(m => m.PartsReceived, message.PartsReceived)
-                    .Set(m => m.HasUnreadableText, message.HasUnreadableText));
-
             var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(message.ModemIMEI);
-            if (phoneNumber?.Id == message.PhoneNumberId) await _webhookManager.SendMessageReceivedEvent(phoneNumber.IncomingSMSEventWebhookUrl, message);
-            return true;
+            string? webhookUrl = phoneNumber?.Id == message.PhoneNumberId ? phoneNumber.IncomingSMSEventWebhookUrl : null;
+            return await _webhookManager.SendMessageReceivedEvent(webhookUrl, message, async () =>
+            {
+                await _messageRepository.UpdateMessage(message.Id,
+                    Builders<MessageData>.Update
+                        .Set(m => m.Body, message.Body)
+                        .Set(m => m.IsIncomplete, message.IsIncomplete)
+                        .Set(m => m.PartsReceived, message.PartsReceived)
+                        .Set(m => m.HasUnreadableText, message.HasUnreadableText));
+                return true;
+            });
         }
 
         private MessageResponseModel MapMessageToResponseModel(MessageData message)

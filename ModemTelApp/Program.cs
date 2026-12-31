@@ -16,6 +16,7 @@ using MTInfrastructure.Repositories.Modem;
 using MTInfrastructure.Repositories.Phone;
 using MTInfrastructure.Repositories.Proxy;
 using MTInfrastructure.Repositories.User;
+using MTInfrastructure.Repositories.Webhook;
 using Microsoft.OpenApi.Models;
 using ModemTelApp.Middlewares;
 using Serialib_Port;
@@ -46,7 +47,7 @@ namespace ModemTelApp
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
                 client.MaxResponseContentBufferSize = 1024 * 1024;
-            });
+            }).RemoveAllLoggers();
             builder.Services.AddHttpClient("GitHubClient", client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
@@ -64,7 +65,7 @@ namespace ModemTelApp
             {
                 client.Timeout = TimeSpan.FromSeconds(10); 
                 client.DefaultRequestHeaders.Add("User-Agent", $"ModemTel/{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}");
-            });
+            }).RemoveAllLoggers();
 
             await InitalizeBuilder(builder);
 
@@ -269,6 +270,17 @@ namespace ModemTelApp
                 MongoDatabaseName
             );
             builder.Services.AddSingleton<IPlanStore>(planRepository);
+
+            webhookManager.SetDependencies(new WebhookEventRepository(MongoDatabaseConnectionString, MongoDatabaseName), new WebhookSources
+            {
+                GetNumber = async id => await phoneNumberRepository.GetPhoneNumberById(id),
+                GetPlan = planRepository.GetPlan,
+                GetSettings = appRepository.GetAppSettingsData,
+                GetMessage = async id => await messageRepository.GetMessageById(id),
+                AddCallLog = callSessionRepository.AddLogToCallSession,
+                SetNotificationStatus = notificationRepository.SetWebhookStatus
+            });
+            await webhookManager.Outbox.Start();
 
             PlanManager planManager = new PlanManager(
                 planRepository,

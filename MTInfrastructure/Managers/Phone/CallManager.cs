@@ -308,9 +308,16 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, string[]? status = null, int limit = 100)
+        public async Task<FunctionReturnResult<CursorPage<CallResponseModel>>> GetCalls(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, string[]? status = null, int limit = 100, string? since = null, string? cursor = null)
         {
-            var result = new FunctionReturnResult<List<CallResponseModel>>();
+            var result = new FunctionReturnResult<CursorPage<CallResponseModel>>();
+            var (query, queryCode, queryMessage) = CursorQuery.Create(since, cursor, limit);
+            if (query == null)
+            {
+                result.Code = $"GetCalls:{queryCode}";
+                result.Message = queryMessage;
+                return result;
+            }
 
             try
             {
@@ -332,16 +339,10 @@ namespace MTInfrastructure.Managers.Phone
                 
 
                 // Get calls from repository
-                var calls = await _callSessionRepository.GetCallSessions(allowedNumberIds, phoneNumberId, statusEnum, limit);
-                var response = new List<CallResponseModel>();
-
-                foreach (var call in calls)
-                {
-                    response.Add(MapCallSessionToResponseModel(call));
-                }
+                var calls = await _callSessionRepository.GetCallSessions(allowedNumberIds, phoneNumberId, statusEnum, query);
 
                 result.Success = true;
-                result.Data = response;
+                result.Data = query.CreatePage(calls, c => c.StartTime, c => c.Id, MapCallSessionToResponseModel);
                 return result;
             }
             catch (Exception ex)
@@ -543,6 +544,7 @@ namespace MTInfrastructure.Managers.Phone
                 return result;
             }
 
+            result.Code = sent.Code;
             result.Success = true;
             return result;
         }
@@ -969,7 +971,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 // Semd incoming call webhook if webhook url exists
                 if (string.IsNullOrEmpty(callSession.StatusCallbackUrl)) return;
-                var incomingCallResult = await _webhookManager.SendSimpleCallIncomingEvent(callSession);
+                var incomingCallResult = await _webhookManager.SendSimpleCallIncomingEvent(callSession, async () => (await _callSessionRepository.GetCallSessionById(callSession.Id))?.Status == CallStatusEnum.RingingIncoming);
                 if (!incomingCallResult.Success)
                 {
                     await _callSessionRepository.AddLogToCallSession(callSession.Id, $"[{incomingCallResult.Code}] {incomingCallResult.Message}");
