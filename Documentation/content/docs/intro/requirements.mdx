@@ -24,6 +24,7 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 ### Calls
 
 - One call at a time for each modem.
+- Use one EG25-G with community firmware at a time, also for calls. Two of them have the same USB serial number, so ModemTel may not be able to tell their sound devices apart. This was not tested. See [EG25-G](/modems/eg25#use-one-at-a-time).
 - Audio is 16-bit mono PCM at 8000 or 16000 Hz. All modems use the same rate.
 - Receiving key presses was tested on only a few calls. See [Text messages](/build/audio#text-messages).
 - HD voice also needs the network to carry an HD call. See [HD voice](/modems/hd-voice).
