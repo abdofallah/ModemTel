@@ -7,6 +7,7 @@ export default defineConfig({
   site: SITE.url,
   output: 'static',
   trailingSlash: 'always',
+  build: { inlineStylesheets: 'always' },
   devToolbar: { enabled: false },
   i18n: {
     defaultLocale: DEFAULT_LOCALE,
@@ -14,6 +15,6 @@ export default defineConfig({
     routing: { prefixDefaultLocale: false },
   },
   integrations: [
-    sitemap({ filter: (page) => !new URL(page).pathname.startsWith('/404') }),
+    sitemap({ filter: (page) => !/^\/(404|docs)/.test(new URL(page).pathname) }),
   ],
 });

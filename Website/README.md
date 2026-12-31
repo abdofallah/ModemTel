@@ -1,6 +1,6 @@
 # ModemTel website
 
-The public website for ModemTel. It is a static Astro site with self-hosted fonts and no cookies. Visitor statistics are off unless you set an id. The site's own JavaScript is `public/site.js`, for the theme, pause and copy buttons and for resting animations that are off screen.
+The public website for ModemTel. It is a static Astro site with self-hosted fonts and no cookies. Visitor statistics are on only in the production build. The site's own JavaScript is `public/site.js`, for the theme and copy buttons, the GitHub star count and resting animations that are off screen.
 
 ## Requirements
 
@@ -17,7 +17,8 @@ bun run verify
 bun run preview
 ```
 
-- `build` runs `astro check` first and writes the site to `dist`.
+- `build` runs `astro check` first and writes the site to `dist`, without visitor statistics.
+- `bun run build:production` does the same with the addresses and the Umami id of the public site. Publish only this build. The values are in `scripts/build-production.mjs`.
 - `verify` checks the built pages for broken links and anchors, missing titles and descriptions, missing alt text, duplicate ids, heading order, files loaded from other servers, em dashes and phone numbers that are not reserved examples. It does not request links to other sites.
 
 ## Settings
@@ -27,9 +28,8 @@ Set these as environment variables when you build. The defaults are in `src/conf
 | Variable | Default | Use |
 |---|---|---|
 | `SITE_URL` | `https://www.modemtel.com` | Canonical links, sitemap, robots.txt, social links and llms.txt |
-| `DOCS_URL` | empty | Shows a link to the full documentation. Leave it empty until that site exists |
-| `ISSUE_NOTES_URL` | empty | Shows a link to the known modem problems. Leave it empty until those notes are public |
-| `UMAMI_WEBSITE_ID` | empty | Turns on visitor statistics. While it is empty, the site has no statistics script |
+| `DOCS_URL` | `https://docs.modemtel.com` | Every link to the documentation, and the redirect from `/docs/` |
+| `UMAMI_WEBSITE_ID` | empty | Turns on visitor statistics. The production build sets it. While it is empty, the site has no statistics script |
 | `UMAMI_URL` | `https://umami.badal.om/script.js` | Address of the Umami script |
 
 The contact address, repository and operator name are in the same file.
@@ -63,15 +63,23 @@ Code samples must match the API controllers and models in this repository. Check
 | Amber | Running low, or cut off |
 | Grey, dashed | Not there, or not confirmed |
 
-Every animation stops with the pause button in the header and is off for visitors who ask for reduced motion.
+Every animation is off for visitors who ask for reduced motion in their system settings. Signal rings must fit inside their drawing at their largest size, which is 1.14 times the radius.
+
+## Speed
+
+Sections below the first screen use `content-visibility: auto`, so phones draw them only when they come close. Anything that must reach outside its section by more than 1rem is cut off. If the address points to a place on the page, everything is drawn at once, because the jump would otherwise stop at the wrong position.
+
+## GitHub stars
+
+`public/site.js` asks the GitHub API for the star count and keeps it for the browser session. Phones do not show the button, so they do not ask. If the count is missing or zero, the button shows no number. Its space is reserved, so nothing moves. The privacy page describes the request.
 
 ## Statistics
 
 The build adds `stats.js` only when `UMAMI_WEBSITE_ID` is set. It loads Umami only on the host name in `SITE_URL`, so never on localhost or a preview. It counts page views and clicks on elements with `data-umami-event`. The privacy page changes with the same setting.
 
-## Publish a prepared feature
+## Feature sections
 
-`features` in `src/i18n/en.ts` holds the feature sections on the home page. `key-numbers` is published. Drawings also exist for `listen`, `record` and `data`. Add an entry to show one, only after it was tested:
+`features` in `src/i18n/en.ts` holds the feature sections on the home page. Each of `listen`, `record`, `key-numbers` and `data` has its own drawing in `src/components/Feature.astro`. Remove an entry to hide a section. Add one only after the feature was tested:
 
 ```ts
 features: {
@@ -90,6 +98,11 @@ The pages are then built under `/ar/`, with `hreflang` links added automatically
 
 ## Hosting
 
-Upload `dist` to any static host. Serve `404.html` for unknown addresses, and redirect the bare domain to the address in `SITE_URL`.
+Upload the content of `dist` to any static host, with HTTPS. `public/.htaccess` is copied into it. On Apache it adds the 404 page, the redirect from `modemtel.com` to `www.modemtel.com`, the redirect from `/docs`, compression and cache times. Its two addresses are written in the file, so change them there if `SITE_URL` or `DOCS_URL` changes.
 
-Read `OWNER-REVIEW.md` before publishing.
+Other servers ignore that file. The site still works, and `/docs/` forwards through a small page, but you must set up the same things there yourself.
+
+If a page answers with error 500 after the upload, your Apache forbids a directive in that file. Delete `.htaccess` and the site works again. It needs `AllowOverride FileInfo` or `All`.
+
+Styles are part of each page. Scripts get a new address when they change, so a server may cache them for a year. The files in `public/fonts` and `public/brand` do not. Give a changed file a new name.
+

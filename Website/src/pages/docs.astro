@@ -1,0 +1,23 @@
+---
+import { SITE } from '../config';
+import { dictionary } from '../i18n';
+import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales';
+
+const { docsMoved } = dictionary(DEFAULT_LOCALE);
+const settings = LOCALES[DEFAULT_LOCALE];
+---
+
+<!doctype html>
+<html lang={settings.htmlLang} dir={settings.dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content={`0;url=${SITE.docsUrl}`} />
+    <meta name="robots" content="noindex" />
+    <title>{docsMoved.title}</title>
+    <link rel="canonical" href={SITE.docsUrl} />
+  </head>
+  <body>
+    <p><a href={SITE.docsUrl}>{docsMoved.link}</a></p>
+  </body>
+</html>

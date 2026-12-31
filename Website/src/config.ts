@@ -5,9 +5,9 @@ const repo = 'https://github.com/abdofallah/ModemTel';
 export const SITE = {
   name: 'ModemTel',
   url: clean(process.env.SITE_URL) || 'https://www.modemtel.com',
-  docsUrl: clean(process.env.DOCS_URL),
-  issueNotesUrl: clean(process.env.ISSUE_NOTES_URL),
+  docsUrl: clean(process.env.DOCS_URL) || 'https://docs.modemtel.com',
   repo,
+  repoApi: 'https://api.github.com/repos/abdofallah/ModemTel',
   repoIssues: `${repo}/issues`,
   repoCommits: `${repo}/commits/master`,
   securityReport: `${repo}/security/advisories/new`,
@@ -17,6 +17,6 @@ export const SITE = {
   operator: 'Badal Technologies',
   operatorUrl: 'https://badal.om',
   email: 'contact@badal.om',
-  legalUpdated: '2026-12-30',
+  legalUpdated: '2026-12-31',
   copyrightYear: 2026,
 };

@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { cells, rings, wave } from '../data/art';
+import { wave } from '../data/art';
 import type { Dictionary } from '../i18n/en';
 
 interface Props {
@@ -8,59 +8,31 @@ interface Props {
 }
 
 const { labels } = Astro.props;
-const strands = [
-  { height: 62, phase: 0, opacity: 1, width: 4.5 },
-  { height: 46, phase: 0.7, opacity: 0.75, width: 3.5 },
-  { height: 30, phase: 1.5, opacity: 0.55, width: 3 },
-  { height: 74, phase: 2.4, opacity: 0.35, width: 2.5 },
-];
-const path = (strand: (typeof strands)[number], shift: number) =>
-  wave({ width: 960, y: 210, height: strand.height, period: 320, phase: strand.phase + shift });
+const voice = (y: number) => wave({ width: 960, y, height: 15, period: 160, detail: 0 });
 ---
 
 <figure class="live fx">
   <div class="live-stage">
-    <svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="live-out"><stop offset="0.44" stop-color="#fff" /><stop offset="0.86" stop-color="#fff" stop-opacity="0.12" /></linearGradient>
-        <linearGradient id="live-back"><stop offset="0.14" stop-color="#fff" stop-opacity="0.12" /><stop offset="0.56" stop-color="#fff" /></linearGradient>
-        <radialGradient id="live-cells"><stop offset="0.1" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
-        <mask id="live-mask-out"><rect width="640" height="420" fill="url(#live-out)" /></mask>
-        <mask id="live-mask-back"><rect width="640" height="420" fill="url(#live-back)" /></mask>
-        <mask id="live-mask-cells"><rect width="640" height="420" fill="url(#live-cells)" /></mask>
-      </defs>
-      <g class="a-cells" mask="url(#live-mask-cells)">
-        {cells(14, 11, 30).map((d) => <path d={d} />)}
-      </g>
-      <g class="live-rings t-person">
-        {rings(4, 40, 34).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="78" cy="210" r={radius} />)}
-      </g>
-      <g class="live-rings live-rings-app t-app">
-        {rings(4, 40, 34).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="562" cy="210" r={radius} />)}
-      </g>
-      <g mask="url(#live-mask-out)">
+    <svg viewBox="0 0 640 320" aria-hidden="true" focusable="false">
+      <clipPath id="live-line"><rect x="92" y="80" width="456" height="120" /></clipPath>
+      <g clip-path="url(#live-line)">
         <g class="live-voice live-voice-person">
-          <g class="a-flow">
-            {strands.map((strand) => <path class="s-person" d={path(strand, 0)} stroke-width={strand.width} opacity={strand.opacity} />)}
-          </g>
+          <path class="a-flow s-person" d={voice(120)} />
         </g>
-      </g>
-      <g mask="url(#live-mask-back)">
         <g class="live-voice live-voice-app">
-          <g class="a-flow a-flow-back">
-            {strands.map((strand) => <path class="s-app" d={path(strand, 1.2)} stroke-width={strand.width} opacity={strand.opacity} />)}
-          </g>
+          <path class="a-flow a-flow-back s-app" d={voice(160)} />
         </g>
       </g>
-      <circle class="live-hub" cx="320" cy="210" r="66" />
-      <circle class="live-hub-line" cx="320" cy="210" r="66" />
+      <circle class="live-side live-side-person" cx="92" cy="140" r="64" />
+      <circle class="live-side live-side-app" cx="548" cy="140" r="64" />
+      <circle class="live-hub" cx="320" cy="140" r="64" />
       <g class="live-device">
-        <rect x="52" y="160" width="52" height="100" rx="11" />
-        <path d="M70 172h16M73 248h10" />
+        <rect x="70" y="98" width="44" height="84" rx="10" />
+        <path d="M85 109h14M88 171h8" />
       </g>
       <g class="live-device">
-        <rect x="522" y="172" width="80" height="76" rx="9" />
-        <path d="M522 191h80M550 206l-10 13 10 13M574 206l10 13-10 13" />
+        <rect x="509" y="106" width="78" height="68" rx="9" />
+        <path d="M509 124h78M537 138l-9 11 9 11M559 138l9 11-9 11" />
       </g>
     </svg>
     <div class="live-logo"><Logo /></div>

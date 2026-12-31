@@ -58,17 +58,6 @@ export const samples = {
   </Connect>
 </Response>`,
 
-  smsWebhook: `{
-  "MessageId": "68a1f9b3e4b07d3a9c5e1f52",
-  "PhoneNumberId": "68a1f0c2e4b07d3a9c5e1f24",
-  "From": "+12025550123",
-  "To": "+12025550188",
-  "Body": "Is my order ready?",
-  "MessageStatus": "received",
-  "Direction": "inbound",
-  "Timestamp": "2026-12-30T09:20:41.7730126Z"
-}`,
-
   streamHeaders: `X-Audio-Sample-Rate: 8000
 X-Audio-Format: pcm_s16le
 X-Audio-Channels: 1`,
@@ -111,39 +100,9 @@ Bun.serve({
   },
 });`,
 
-  sendSms: `curl -X POST http://localhost:4220/api/v1/messages \\
-  -H "X-API-Key: $MODEMTEL_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "phoneNumberId": "68a1f0c2e4b07d3a9c5e1f24",
-    "to": "+12025550123",
-    "body": "Your order is ready."
-  }'`,
-
   hdSetting: `{
   "ModemAudio": {
     "SampleRate": 16000
-  }
-}`,
-
-  planError: `{
-  "error": {
-    "message": "The minutes of the plan are used up",
-    "code": "PLAN_MINUTES_EXHAUSTED",
-    "details": {
-      "phoneNumberId": "68a1f0c2e4b07d3a9c5e1f24",
-      "remaining": 0,
-      "unit": "seconds",
-      "credit": null,
-      "renewsAt": "2027-01-11T00:00:00Z"
-    }
-  }
-}`,
-
-  error: `{
-  "error": {
-    "message": "Destination number is required",
-    "code": "missing_destination"
   }
 }`,
 } as const;

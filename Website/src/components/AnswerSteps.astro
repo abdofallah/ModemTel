@@ -1,0 +1,50 @@
+---
+import Logo from './Logo.astro';
+import { voice } from '../data/art';
+import type { Dictionary } from '../i18n/en';
+
+interface Props {
+  labels: Dictionary['home']['answer']['steps'];
+}
+
+const { labels } = Astro.props;
+const person = voice(9, 0.8);
+const app = voice(9, 2.6);
+---
+
+<ol class="answer fx">
+  {labels.map((step, index) => (
+    <li class={`answer-step answer-step-${index + 1}`} style={`--i:${index}`}>
+      <div class="answer-art">
+        {index === 1 && <Logo />}
+        {index !== 1 && (
+          <svg viewBox="0 0 96 72" aria-hidden="true" focusable="false">
+            {index === 0 && (
+              <>
+                <rect class="f-person" x="33" y="9" width="30" height="54" rx="7" />
+                <path class="answer-ink" d="M43 17h10M45 56h6" />
+                <path class="s-person" d="M23 24q-7 12 0 24M73 24q7 12 0 24" />
+              </>
+            )}
+            {index === 2 && (
+              <>
+                <rect class="g-app" x="18" y="11" width="60" height="50" rx="7" />
+                <path class="s-app" d="M18 23h60M36 43l8 8 16-17" />
+              </>
+            )}
+            {index === 3 && (
+              <>
+                {person.map((height, bar) => <rect class="f-person" x={12 + bar * 8.4} y={22 - height * 13} width="4.5" height={height * 26} rx="2.25" />)}
+                {app.map((height, bar) => <rect class="f-app" x={12 + bar * 8.4} y={50 - height * 13} width="4.5" height={height * 26} rx="2.25" />)}
+              </>
+            )}
+          </svg>
+        )}
+      </div>
+      <div>
+        <strong>{step.title}</strong>
+        <span>{step.text}</span>
+      </div>
+    </li>
+  ))}
+</ol>

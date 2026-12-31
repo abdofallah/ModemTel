@@ -5,6 +5,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { SITE } from '../config';
 import { wave } from '../data/art';
+import { siteScriptUrl, statsScriptUrl, themeScript } from '../data/scripts';
 import { dictionary, localePath } from '../i18n';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '../i18n/locales';
 
@@ -67,8 +68,9 @@ const structuredData = JSON.stringify({ '@context': 'https://schema.org', '@grap
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="color-scheme" content="dark light" />
-    <script is:inline src="/site.js"></script>
-    {SITE.umamiId && <script is:inline defer src="/stats.js"></script>}
+    <script is:inline set:html={themeScript} />
+    <script is:inline defer src={siteScriptUrl}></script>
+    {SITE.umamiId && <script is:inline defer src={statsScriptUrl}></script>}
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/brand/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
@@ -116,7 +118,7 @@ const structuredData = JSON.stringify({ '@context': 'https://schema.org', '@grap
             <p>{ctaText.body}</p>
             <div class="actions">
               <a class="button" href={SITE.repo} data-umami-event="github-cta">{common.github}</a>
-              <a class="button button-quiet" href={localePath(locale, '/docs/')} data-umami-event="docs-cta">{ctaText.docs}</a>
+              <a class="button button-quiet" href={SITE.docsUrl} data-umami-event="docs-cta">{ctaText.docs}</a>
             </div>
           </div>
           <svg class="cta-art" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true" focusable="false">

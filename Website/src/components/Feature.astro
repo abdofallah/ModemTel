@@ -11,29 +11,39 @@ interface Props {
 }
 
 const { id, text, locale } = Astro.props;
-const bars = voice(24, 0.8);
+const person = voice(22, 0.8);
+const app = voice(22, 2.6);
 ---
 
 <section class="section wrap feature" id={id}>
   <svg class="feature-art fx" viewBox="0 0 400 240" aria-hidden="true" focusable="false">
     {id === 'listen' && (
       <>
-        {bars.map((height, index) => <rect class={index % 2 ? 'f-app' : 'f-person'} x={34 + index * 14} y={120 - height * 60} width="7" height={height * 120} rx="3.5" />)}
-        <path class="s-network" stroke-width="5" d="M60 150v-30a140 100 0 0 1 280 0v30" />
-        <rect class="f-network" x="44" y="140" width="32" height="56" rx="12" />
-        <rect class="f-network" x="324" y="140" width="32" height="56" rx="12" />
+        {[0, 1].map((group) => (
+          <g class="a-voice" style={`--i:${group};transform-origin:0 128px`}>
+            {person.map((height, index) => index % 2 === group && <rect class={group ? 'f-app' : 'f-person'} x={96 + index * 9.6} y={128 - height * 46} width="5" height={height * 92} rx="2.5" />)}
+          </g>
+        ))}
+        <path class="s-app" stroke-width="9" d="M58 142v-14a142 100 0 0 1 284 0v14" />
+        <rect class="f-app" x="38" y="136" width="38" height="68" rx="15" />
+        <rect class="f-app" x="324" y="136" width="38" height="68" rx="15" />
       </>
     )}
     {id === 'record' && (
       <>
-        {bars.map((height, index) => <rect class="f-app" x={34 + index * 14} y={150 - height * 50} width="7" height={height * 100} rx="3.5" />)}
-        <g class="t-person">{rings(3, 26, 16).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="200" cy="54" r={radius} />)}</g>
-        <circle class="f-person" cx="200" cy="54" r="16" />
+        <rect class="g-panel" x="24" y="24" width="352" height="192" rx="16" />
+        <path class="s-off" d="M92 120h260" />
+        <circle class="g-person" cx="62" cy="76" r="17" />
+        <circle class="g-app" cx="62" cy="164" r="17" />
+        <circle class="f-person a-beat" cx="62" cy="76" r="7" />
+        <circle class="f-app a-beat" style="--i:2" cx="62" cy="164" r="7" />
+        {person.map((height, index) => <rect class="f-person" x={96 + index * 11.8} y={76 - height * 34} width="6" height={height * 68} rx="3" />)}
+        {app.map((height, index) => <rect class="f-app" x={96 + index * 11.8} y={164 - height * 34} width="6" height={height * 68} rx="3" />)}
       </>
     )}
     {id === 'key-numbers' && (
       <>
-        <g class="t-app">{rings(3, 52, 14).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="82" cy="120" r={radius} />)}</g>
+        <g class="t-app">{rings(3, 50, 9).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="82" cy="120" r={radius} />)}</g>
         <circle class="g-app" stroke-width="6" cx="82" cy="120" r="38" />
         <circle class="f-app" cx="82" cy="120" r="11" />
         <path class="s-app" stroke-width="10" d="M120 120h130M176 120v26M206 120v18" />
@@ -47,8 +57,20 @@ const bars = voice(24, 0.8);
     )}
     {id === 'data' && (
       <>
-        {[60, 100, 140, 180].map((y, index) => <path class={index % 2 ? 's-network' : 's-app'} stroke-width="5" d={`M30 ${y}h110c60 0 60 ${120 - y} 120 ${120 - y}h110`} />)}
-        <circle class="g-network" cx="250" cy="120" r="34" />
+        {[52, 120, 188].map((y, index) => (
+          <g>
+            <rect class="g-app" x="20" y={y - 21} width="58" height="42" rx="8" />
+            <circle class="f-app a-beat" style={`--i:${index}`} cx="49" cy={y} r="6" />
+            <path class="s-app" stroke-width="4" d={`M78 ${y}C130 ${y} 118 120 168 120`} />
+          </g>
+        ))}
+        <path class="g-network" stroke-width="3" d="M176 78h48l24 22v56a8 8 0 0 1-8 8h-64a8 8 0 0 1-8-8V86a8 8 0 0 1 8-8z" />
+        <rect class="f-network" x="188" y="112" width="38" height="32" rx="5" />
+        <g class="t-network">{rings(4, 22, 15).map((radius, index) => <circle class="a-ring" style={`--i:${index}`} cx="318" cy="120" r={radius} />)}</g>
+        <path class="s-network" stroke-width="4" d="M248 120h52" />
+        <circle class="f-network" cx="318" cy="120" r="13" />
+        <path class="s-off" stroke-width="3" stroke-dasharray="7 9" d="M168 212h128" />
+        <path class="s-amber" stroke-width="5" d="M223 202l20 20M243 202l-20 20" />
       </>
     )}
   </svg>

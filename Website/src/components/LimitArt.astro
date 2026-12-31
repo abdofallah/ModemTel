@@ -1,6 +1,6 @@
 ---
 interface Props {
-  name: 'one-call' | 'unsigned' | 'sms' | 'network';
+  name: 'one-call' | 'unsigned' | 'network';
 }
 
 const { name } = Astro.props;
@@ -22,13 +22,6 @@ const { name } = Astro.props;
       <path class="s-app" d="M38 22l57 42 57-42" />
       <circle class="g-off" cx="170" cy="76" r="24" />
       <path class="s-amber" d="M170 64v14M170 87v.5" />
-    </>
-  )}
-  {name === 'sms' && (
-    <>
-      <path class="g-network" d="M34 18h92a10 10 0 0 1 10 10v32a10 10 0 0 1-10 10H62L42 86V70h-8a10 10 0 0 1-10-10V28a10 10 0 0 1 10-10z" />
-      <path class="s-network" d="M44 36h68M44 52h42" />
-      <path class="s-off" d="M150 46h64M200 32l16 14-16 14" />
     </>
   )}
   {name === 'network' && (

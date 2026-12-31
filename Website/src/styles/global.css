@@ -413,6 +413,19 @@ code {
   padding-block: calc(var(--gap) / 2);
 }
 
+main > :nth-child(n + 3):not(:last-child, :has(.modem, .use)),
+.modem,
+.use {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50rem;
+  overflow-clip-margin: 1rem;
+}
+
+main:has(:target) > :nth-child(n + 3):not(:last-child, :has(.modem, .use)),
+main:has(:target) :is(.modem, .use) {
+  content-visibility: visible;
+}
+
 .section-head {
   max-width: 44rem;
   margin-block-end: clamp(1.75rem, 3vw, 2.75rem);
@@ -450,6 +463,12 @@ code {
   display: inline-block;
   margin-block-start: 1.5rem;
   font-weight: 550;
+}
+
+.more-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
 }
 
 .hero {

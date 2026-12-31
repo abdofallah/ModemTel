@@ -10,6 +10,7 @@
     "dev": "astro dev",
     "check": "astro check",
     "build": "astro check && astro build",
+    "build:production": "node scripts/build-production.mjs",
     "verify": "node scripts/verify-site.mjs",
     "preview": "astro preview"
   },

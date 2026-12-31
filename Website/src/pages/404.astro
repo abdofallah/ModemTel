@@ -1,6 +1,7 @@
 ---
 import HeadArt from '../components/HeadArt.astro';
 import Page from '../layouts/Page.astro';
+import { SITE } from '../config';
 import { dictionary, localePath } from '../i18n';
 import { DEFAULT_LOCALE } from '../i18n/locales';
 
@@ -14,7 +15,7 @@ const { nav, notFound } = dictionary(locale);
     <p class="lead">{notFound.lead}</p>
     <div class="actions">
       <a class="button" href={localePath(locale, '/')}>{notFound.home}</a>
-      <a class="button button-quiet" href={localePath(locale, '/docs/')}>{nav.docs}</a>
+      <a class="button button-quiet" href={SITE.docsUrl}>{nav.docs}</a>
     </div>
     <HeadArt name="lost" />
   </section>

@@ -3,6 +3,7 @@ import HeadArt from '../../components/HeadArt.astro';
 import Page from '../../layouts/Page.astro';
 import ModemArt from '../../components/ModemArt.astro';
 import Table from '../../components/Table.astro';
+import TestMatrix from '../../components/TestMatrix.astro';
 import { dictionary, localeFrom, localePaths, rich } from '../../i18n';
 
 export const getStaticPaths = localePaths;
@@ -17,6 +18,14 @@ const { nav, hardware } = dictionary(locale);
     <p class="lead">{hardware.lead}</p>
     <HeadArt name="hardware" />
   </header>
+
+  <section class="section wrap split" id="tests">
+    <div class="prose">
+      <h2>{hardware.tests.title}</h2>
+      <p>{hardware.tests.body}</p>
+    </div>
+    <TestMatrix labels={hardware.tests} />
+  </section>
 
   <div class="wrap">
     {hardware.modems.map((modem) => (

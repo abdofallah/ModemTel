@@ -19,8 +19,9 @@ const walk = (dir) =>
 
 const files = walk(dist);
 const urlOf = (file) => `/${path.relative(dist, file).replaceAll('\\', '/')}`.replace(/index\.html$/, '');
+const redirects = ['/docs/'];
 const pages = files
-  .filter((file) => file.endsWith('.html'))
+  .filter((file) => file.endsWith('.html') && !redirects.includes(urlOf(file)))
   .map((file) => ({ url: urlOf(file), html: fs.readFileSync(file, 'utf8') }));
 const known = new Set(files.map((file) => urlOf(file)));
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}(?:="([^"]*)"|(?=[\\s>/]))`))?.slice(0, 2);
@@ -34,11 +35,24 @@ const canonicalOf = (html) => value(html.match(/<link rel="canonical"[^>]*>/)?.[
 const origin = new URL(canonicalOf(home?.html ?? '') ?? 'https://missing.invalid').origin;
 const seen = { title: new Map(), description: new Map() };
 const external = new Set();
-const expected = ['/', '/how-it-works/', '/hardware/', '/hd-voice/', '/use-cases/', '/docs/', '/changelog/', '/contact/', '/privacy/', '/terms/', '/404.html'];
+const expected = ['/', '/how-it-works/', '/hardware/', '/hd-voice/', '/use-cases/', '/changelog/', '/contact/', '/privacy/', '/terms/', '/404.html'];
 
 for (const url of expected) if (!known.has(url)) report(url, 'page is missing');
 for (const name of ['/robots.txt', '/llms.txt', '/sitemap-index.xml', '/og.png', '/brand/favicon.ico']) {
   if (!known.has(name)) report(name, 'file is missing');
+}
+
+for (const url of redirects) {
+  const file = files.find((item) => urlOf(item) === url);
+  if (!file) {
+    report(url, 'redirect is missing');
+    continue;
+  }
+  const html = fs.readFileSync(file, 'utf8');
+  const target = value(html.match(/<meta http-equiv="refresh"[^>]*>/)?.[0] ?? '', 'content')?.match(/^0;url=(https:\/\/\S+)$/)?.[1];
+  if (!target) report(url, 'does not redirect');
+  else if (!html.includes(`<a href="${target}"`)) report(url, 'has no link to the new address');
+  if (!html.includes('content="noindex"')) report(url, 'redirect is not marked noindex');
 }
 
 for (const { url, html } of pages) {
@@ -123,9 +137,9 @@ for (const file of files.filter((name) => /\.(html|txt|xml|css|js|svg)$/.test(na
   for (const [number] of text.matchAll(/\+\d{9,15}\b/g)) {
     if (!/^\+120255501\d\d$/.test(number)) report(url, `phone number is not a reserved example: ${number}`);
   }
-  if (file.endsWith('.css')) {
+  if (/\.(css|html)$/.test(file)) {
     for (const [, target] of text.matchAll(/url\(["']?([^"')]+)/g)) {
-      if (!target.startsWith('data:') && !known.has(target)) report(url, `stylesheet asset not found: ${target}`);
+      if (!/^(data:|#)/.test(target) && !known.has(target)) report(url, `stylesheet asset not found: ${target}`);
     }
   }
 }
@@ -133,7 +147,7 @@ for (const file of files.filter((name) => /\.(html|txt|xml|css|js|svg)$/.test(na
 const sitemap = files.filter((file) => /sitemap-\d+\.xml$/.test(file)).map((file) => fs.readFileSync(file, 'utf8')).join('');
 const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);
 for (const url of expected.filter((item) => item !== '/404.html')) if (!listed.includes(url)) report(url, 'not in the sitemap');
-if (listed.some((url) => url.startsWith('/404'))) report('/sitemap', 'lists the 404 page');
+for (const url of listed) if (!expected.includes(url)) report(url, 'does not belong in the sitemap');
 
 console.log(`${pages.length} pages checked, ${listed.length} in the sitemap`);
 console.log(`Links to other sites, not requested:\n${[...external].sort().map((url) => `  ${url}`).join('\n')}`);
