@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
@@ -7,12 +7,14 @@ using MTCore.Interfaces.Modem;
 using MTInfrastructure.Helpers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using SerialPortInternal = Serialib_Port.SerialPort;
 
 namespace MTInfrastructure.Managers.Modem.Simcom7600
 {
     public class Simcom7600AudioProcessor : IAudioProcessor
     {
+        private const int SampleRateReads = 3;
         private static readonly ConcurrentDictionary<string, bool> RateResetAttempts = new ConcurrentDictionary<string, bool>();
 
         private readonly SerialPortInternal _audioSerialPort;
@@ -130,24 +132,28 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             try
             {
                 var transaction = _commandProcessor.CreateTransaction("ConfigureAudio");
+                transaction.StopOnFailure = false;
 
                 // Disable Audio by default (AT+CPCMREG=0)
-                transaction.AddCommand(_commandProcessor.CreateCommand("AT+CPCMREG=0", disableLogging: true));
+                transaction.AddCommand(CreateSingleCommand("AT+CPCMREG=0"));
 
                 // Set sample rate (AT+CPCMFRM)
                 string sampleRateParam = AudioSampleRate == 16000 ? "1" : "0"; // 0=8k, 1=16k
-                transaction.AddCommand(_commandProcessor.CreateCommand($"AT+CPCMFRM={sampleRateParam}", disableLogging: true));
+                transaction.AddCommand(CreateSingleCommand($"AT+CPCMFRM={sampleRateParam}"));
 
                 var (success, _) = await _commandProcessor.ExecuteTransactionAsync(transaction);
                 if (!success)
                 {
-                    await LogEvent(ModemLogTypeEnum.Error, "Audio parameter configuration transaction failed.");
-                    //return false;
+                    await LogEvent(ModemLogTypeEnum.Error, $"The audio settings were not fully confirmed: {string.Join(", ", transaction.FailedCommands)}.");
                 }
 
-                var (_, mode) = await _commandProcessor.SendCommandAsync("AT+CPCMFRM?", isMultiLine: true);
-                string otherRateParam = sampleRateParam == "1" ? "0" : "1";
-                if (mode.Any(line => line.Contains($"+CPCMFRM: {otherRateParam}")))
+                string? currentRateParam = await ReadSampleRateAsync();
+                if (currentRateParam == null)
+                {
+                    await LogEvent(ModemLogTypeEnum.Warning, $"The modem did not say which audio rate it uses, so {AudioSampleRate} Hz could not be confirmed. If calls sound too fast or too slow, unplug the modem and plug it back in.");
+                    return true;
+                }
+                if (currentRateParam != sampleRateParam)
                 {
                     await ResetForSampleRateAsync();
                     return false;
@@ -163,6 +169,25 @@ namespace MTInfrastructure.Managers.Modem.Simcom7600
             }
         }
   
+        private ModemATCommandData CreateSingleCommand(string text)
+        {
+            var command = _commandProcessor.CreateCommand(text, disableLogging: true);
+            command.IsSentOnce = true;
+            return command;
+        }
+
+        private async Task<string?> ReadSampleRateAsync()
+        {
+            for (int attempt = 0; attempt < SampleRateReads; attempt++)
+            {
+                if (attempt > 0) await Task.Delay(200);
+                var (_, response) = await _commandProcessor.SendCommandAsync("AT+CPCMFRM?", isMultiLine: true);
+                var rate = response.Select(line => Regex.Match(line, @"^\+CPCMFRM:\s*([01])$")).FirstOrDefault(match => match.Success);
+                if (rate != null) return rate.Groups[1].Value;
+            }
+            return null;
+        }
+
         private async Task ResetForSampleRateAsync()
         {
             var (callsRead, calls) = await _commandProcessor.SendCommandAsync("AT+CLCC", isMultiLine: true);

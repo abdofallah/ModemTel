@@ -84,6 +84,7 @@ function createPlanHistoryRowHtml(entry) {
 }
 
 function createPlanHistoryTableHtml(entries) {
+	if (PlansList === null) return skeletonHtml(8);
 	return `
 		<table class="mt-table">
 			<thead><tr><th scope="col">What</th><th scope="col">Real use</th><th scope="col">Counted</th><th scope="col">Time</th></tr></thead>
@@ -125,6 +126,7 @@ function bindPlanHistory() {
 	planHistoryList.on("click", '[data-action="clear-filters"]', clearPlanHistoryFilters);
 	planHistoryPager.on("click", "[data-page]", (event) => PlanHistory.load(Number(event.currentTarget.dataset.page)));
 	$(document).on("live:plan.updated", refreshPlanHistory);
+	$(document).on("data:plans", () => PlanHistory.redraw());
 }
 
 /** Init **/

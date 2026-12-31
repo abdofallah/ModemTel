@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Phone.Call;
+using MTCore.Entities.Phone.Call;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -37,10 +37,10 @@ namespace MTInfrastructure.Repositories.Phone
             catch (Exception) { /* Ignore, queries still work without the index */ }
         }
 
-        public async Task<List<CallSessionData>> GetCallSessions(string? phoneNumberId = null, List<CallStatusEnum>? status = null, int limit = 100)
+        public static FilterDefinition<CallSessionData> GetListFilter(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId, List<CallStatusEnum>? status)
         {
             var builder = Builders<CallSessionData>.Filter;
-            var filter = builder.Empty;
+            var filter = allowedNumberIds == null ? builder.Empty : builder.In(c => c.PhoneNumberId, allowedNumberIds);
 
             if (!string.IsNullOrEmpty(phoneNumberId))
             {
@@ -51,8 +51,12 @@ namespace MTInfrastructure.Repositories.Phone
             {
                 filter = filter & builder.In(c => c.Status, status);
             }
+            return filter;
+        }
 
-            return await _callSessionsCollection.Find(filter)
+        public async Task<List<CallSessionData>> GetCallSessions(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, List<CallStatusEnum>? status = null, int limit = 100)
+        {
+            return await _callSessionsCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, status))
                 .Sort(Builders<CallSessionData>.Sort.Descending(c => c.StartTime))
                 .Limit(limit)
                 .ToListAsync();

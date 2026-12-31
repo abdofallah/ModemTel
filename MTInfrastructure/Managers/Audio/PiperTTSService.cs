@@ -1,7 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using MTCore.Interfaces.Audio;
-using NAudio.Wave;
-using NAudio.Wave.SampleProviders;
+using MTCore.Models.Audio;
+using MTInfrastructure.Helpers;
 using PiperSharp;
 using PiperSharp.Models;
 
@@ -24,6 +24,12 @@ namespace MTInfrastructure.Managers.Audio
         }
 
         public async Task Init(bool downloadMissingVoices = true)
+        {
+            await LoadVoicesAsync(downloadMissingVoices);
+            if (GetDefaultProblem(_voiceModels.Keys, _defaultVoice, _defaultLanguage) is string problem) _logger.LogWarning(problem);
+        }
+
+        private async Task LoadVoicesAsync(bool downloadMissingVoices)
         {
             if (!downloadMissingVoices)
             {
@@ -136,6 +142,7 @@ namespace MTInfrastructure.Managers.Audio
             _logger.LogInformation($"Loaded {_voiceModels.Count} installed voices. Voice downloads are disabled.");
         }
 
+        private static readonly string[] substituteQualities = { "medium", "high", "low", "x_low" };
         private static readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };
 
         public static string? SelectVoice(ICollection<string> installed, string? voice, string? language, string? defaultVoice, string? defaultLanguage)
@@ -148,11 +155,51 @@ namespace MTInfrastructure.Managers.Audio
                 .Select(quality => $"{requestedLanguage ?? defaultLanguage}-{requestedVoice ?? defaultVoice}-{quality}")
                 .FirstOrDefault(installed.Contains);
             if (exact != null) return exact;
+            if (requestedVoice == null && requestedLanguage == null) return SelectSubstitute(installed, defaultLanguage);
 
             var sorted = installed.OrderBy(key => key, StringComparer.Ordinal);
             if (requestedVoice == null && requestedLanguage != null) return sorted.FirstOrDefault(key => key.StartsWith($"{requestedLanguage}-"));
             if (requestedVoice != null && requestedLanguage == null) return sorted.FirstOrDefault(key => key.Contains($"-{requestedVoice}-"));
             return null;
+        }
+
+        private static string? SelectSubstitute(ICollection<string> installed, string? language)
+        {
+            if (string.IsNullOrWhiteSpace(language)) return null;
+            return substituteQualities
+                .SelectMany(quality => installed.Where(key => key.StartsWith($"{language}-") && key.EndsWith($"-{quality}")).OrderBy(key => key, StringComparer.Ordinal))
+                .FirstOrDefault();
+        }
+
+        public static string? GetDefaultProblem(ICollection<string> installed, string? defaultVoice, string? defaultLanguage)
+        {
+            string? selected = SelectVoice(installed, null, null, defaultVoice, defaultLanguage);
+            if (selected == null) return $"The default voice {defaultLanguage}-{defaultVoice} is not installed, and there is no other voice of its language. Speech without a named voice is silent.";
+            return selected.StartsWith($"{defaultLanguage}-{defaultVoice}-") ? null : $"The default voice {defaultLanguage}-{defaultVoice} is not installed. {selected} is used instead.";
+        }
+
+        public List<SpeechVoiceModel> GetVoices()
+        {
+            return DescribeVoices(_voiceModels.Keys, _defaultVoice, _defaultLanguage);
+        }
+
+        public static List<SpeechVoiceModel> DescribeVoices(ICollection<string> installed, string? defaultVoice, string? defaultLanguage)
+        {
+            string? defaultKey = SelectVoice(installed, null, null, defaultVoice, defaultLanguage);
+            return installed.OrderBy(key => key, StringComparer.Ordinal).Select(key =>
+            {
+                int first = key.IndexOf('-');
+                int last = key.LastIndexOf('-');
+                bool hasParts = first > 0 && last > first;
+                return new SpeechVoiceModel
+                {
+                    Id = key,
+                    Name = hasParts ? key.Substring(first + 1, last - first - 1) : key,
+                    Language = hasParts ? key.Substring(0, first) : string.Empty,
+                    Quality = hasParts ? key.Substring(last + 1) : string.Empty,
+                    IsDefault = key == defaultKey
+                };
+            }).ToList();
         }
 
         public async Task<byte[]> SpeakAsync(string text, int audioSampleRate, int audioBitrate, string? voice, string? language)
@@ -194,63 +241,12 @@ namespace MTInfrastructure.Managers.Audio
 
         public static byte[] ResamplePcm(byte[] data, int sourceSampleRate, int targetSampleRate, int targetBitrate)
         {
-            using var output = new MemoryStream();
-            using var resampler = CreateResampledStream(new RawSourceWaveStream(data, 0, data.Length, new WaveFormat(sourceSampleRate, 16, 1)), targetSampleRate, targetBitrate);
+            var sound = SampleRateConverter.Convert(SampleRateConverter.FromPcm16(data), sourceSampleRate, targetSampleRate);
+            if (targetBitrate == 16) return SampleRateConverter.ToPcm16(sound);
 
-            byte[] buffer = new byte[4096];
-            int bytesRead;
-            while ((bytesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                output.Write(buffer, 0, bytesRead);
-            }
-
-            return output.ToArray();
-        }
-
-        private static WaveStream CreateResampledStream(IWaveProvider sourceProvider, int targetSampleRate, int targetBitrate = 16)
-        {
-            var sourceSampleProvider = sourceProvider.ToSampleProvider();
-            var resampler = new WdlResamplingSampleProvider(sourceSampleProvider, targetSampleRate);
-            IWaveProvider resampledProvider;
-            if (targetBitrate == 16)
-            {
-                resampledProvider = new SampleToWaveProvider16(resampler);
-            }
-            else
-            {
-                resampledProvider = new SampleToWaveProvider(resampler);
-            }
-            
-            return new WaveProviderToWaveStream(resampledProvider);
-        }
-    }
-
-    public class WaveProviderToWaveStream : WaveStream
-    {
-        private readonly IWaveProvider _source;
-        private long _position;
-
-        public WaveProviderToWaveStream(IWaveProvider source)
-        {
-            _source = source;
-            _position = 0;
-        }
-
-        public override WaveFormat WaveFormat => _source.WaveFormat;
-
-        public override long Length => long.MaxValue;
-
-        public override long Position
-        {
-            get => _position;
-            set => _position = value;
-        }
-
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            int bytesRead = _source.Read(buffer, offset, count);
-            _position += bytesRead;
-            return bytesRead;
+            var output = new byte[sound.Length * sizeof(float)];
+            Buffer.BlockCopy(sound, 0, output, 0, output.Length);
+            return output;
         }
     }
 }

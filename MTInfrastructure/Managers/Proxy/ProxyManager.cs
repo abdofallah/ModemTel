@@ -124,13 +124,14 @@ namespace MTInfrastructure.Managers.Proxy
             await _lock.WaitAsync();
             try
             {
-                var modem = await FindModem(imei);
+                var modems = await _modems.GetModems();
+                var modem = modems.FirstOrDefault(m => m.IMEI == imei);
                 if (modem == null) return SaveError("NOT_FOUND", "Modem not found");
 
                 var configs = await _store.GetConfigs();
                 var old = configs.FirstOrDefault(c => c.IMEI == imei);
 
-                var created = CreateConfig(imei, model, old, configs);
+                var created = CreateConfig(imei, model, old, configs, modems);
                 if (!created.Success) return new FunctionReturnResult<ProxyModel> { Code = created.Code, Message = created.Message };
 
                 if (model.IsEnabled)
@@ -333,11 +334,12 @@ namespace MTInfrastructure.Managers.Proxy
                 MaxConnections = config.MaxConnections,
                 IdleTimeoutSeconds = config.IdleTimeoutSeconds,
                 AllowedClients = config.AllowedClients,
-                AllowPrivateAddresses = config.AllowPrivateAddresses
+                AllowPrivateAddresses = config.AllowPrivateAddresses,
+                NameServer = config.NameServer
             };
         }
 
-        private static FunctionReturnResult<ProxyConfigData> CreateConfig(string imei, ProxySaveModel model, ProxyConfigData? old, List<ProxyConfigData> configs)
+        private static FunctionReturnResult<ProxyConfigData> CreateConfig(string imei, ProxySaveModel model, ProxyConfigData? old, List<ProxyConfigData> configs, List<ProxyModemInfo> modems)
         {
             if (!Enum.IsDefined(model.Type)) return ConfigError("INVALID_TYPE", "Choose HTTP, SOCKS5 or both");
 
@@ -348,9 +350,11 @@ namespace MTInfrastructure.Managers.Proxy
             }
 
             if (model.Port is < 1 or > 65535) return ConfigError("INVALID_PORT", "The port must be between 1 and 65535");
-            if (configs.Any(c => c.IMEI != imei && c.Port == model.Port && (c.IsEnabled || model.IsEnabled)))
+            var portOwner = !model.IsEnabled ? null : modems.FirstOrDefault(m => m.IMEI != imei && configs.Any(c => c.IMEI == m.IMEI && c.IsEnabled && c.Port == model.Port));
+            if (portOwner != null)
             {
-                return ConfigError("PORT_IN_USE", "The proxy of another modem already has this port");
+                string owner = string.IsNullOrWhiteSpace(portOwner.Name) ? "another modem" : $"\"{portOwner.Name}\"";
+                return ConfigError("PORT_IN_USE", $"Port {model.Port} is used by the proxy of {owner}, which is switched on. Choose another port");
             }
 
             if (model.MaxConnections is < 1 or > 1000) return ConfigError("INVALID_LIMITS", "Allow between 1 and 1000 connections");
@@ -394,6 +398,13 @@ namespace MTInfrastructure.Managers.Proxy
                 return ConfigError("INVALID_CLIENTS", $"Enter up to {MaxAllowedClients} addresses or networks, for example 192.168.1.20 or 192.168.1.0/24");
             }
 
+            string? nameServer = string.IsNullOrWhiteSpace(model.NameServer) ? null : model.NameServer.Trim();
+            if (nameServer != null && (!IPAddress.TryParse(nameServer, out var server) || server.AddressFamily != AddressFamily.InterNetwork ||
+                server.ToString() != nameServer || !ProxyAddress.IsPublic(server)))
+            {
+                return ConfigError("INVALID_NAME_SERVER", "Enter the public IPv4 address of a name server, or leave it empty to use the operator's");
+            }
+
             return new FunctionReturnResult<ProxyConfigData>
             {
                 Success = true,
@@ -410,6 +421,7 @@ namespace MTInfrastructure.Managers.Proxy
                     IdleTimeoutSeconds = model.IdleTimeoutSeconds,
                     AllowedClients = clients,
                     AllowPrivateAddresses = model.AllowPrivateAddresses,
+                    NameServer = nameServer,
                     UpdatedAt = GetSaveTime()
                 }
             };

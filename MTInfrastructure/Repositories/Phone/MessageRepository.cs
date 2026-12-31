@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Phone.Message;
+using MTCore.Entities.Phone.Message;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -76,13 +76,10 @@ namespace MTInfrastructure.Repositories.Phone
             return (items, groups);
         }
 
-        public async Task<List<MessageData>> GetMessages(
-            string phoneNumberId = null,
-            MessageDirectionEnum? direction = null,
-            int limit = 100)
+        public static FilterDefinition<MessageData> GetListFilter(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId, MessageDirectionEnum? direction)
         {
             var builder = Builders<MessageData>.Filter;
-            var filter = builder.Empty;
+            var filter = allowedNumberIds == null ? builder.Empty : builder.In(m => m.PhoneNumberId, allowedNumberIds);
 
             if (!string.IsNullOrEmpty(phoneNumberId))
             {
@@ -93,8 +90,16 @@ namespace MTInfrastructure.Repositories.Phone
             {
                 filter = filter & builder.Eq(m => m.Direction, direction.Value);
             }
+            return filter;
+        }
 
-            return await _messagesCollection.Find(filter)
+        public async Task<List<MessageData>> GetMessages(
+            IReadOnlyCollection<string>? allowedNumberIds,
+            string? phoneNumberId = null,
+            MessageDirectionEnum? direction = null,
+            int limit = 100)
+        {
+            return await _messagesCollection.Find(GetListFilter(allowedNumberIds, phoneNumberId, direction))
                 .Sort(Builders<MessageData>.Sort.Descending(m => m.CreatedAt))
                 .Limit(limit)
                 .ToListAsync();

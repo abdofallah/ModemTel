@@ -20,11 +20,28 @@
                 <div id="overviewModems"></div>
             </section>
         </div>
-        <section class="mt-card" aria-labelledby="overviewWarningsTitle">
-            <div class="mt-card-head">
-                <h2 class="mt-card-title" id="overviewWarningsTitle">Needs attention</h2>
-            </div>
-            <div id="overviewWarnings"></div>
-        </section>
+        <div class="mt-stack">
+            <section class="mt-card" aria-labelledby="overviewWarningsTitle">
+                <div class="mt-card-head">
+                    <h2 class="mt-card-title" id="overviewWarningsTitle">Needs attention</h2>
+                </div>
+                <div id="overviewWarnings"></div>
+            </section>
+            <section class="mt-card" id="overviewProxiesCard" aria-labelledby="overviewProxiesTitle" hidden>
+                <div class="mt-card-head">
+                    <h2 class="mt-card-title" id="overviewProxiesTitle">Data proxy</h2>
+                </div>
+                <div id="overviewProxies"></div>
+            </section>
+            <section class="mt-card" id="overviewRecordingsCard" aria-labelledby="overviewRecordingsTitle" hidden>
+                <div class="mt-card-head">
+                    <h2 class="mt-card-title" id="overviewRecordingsTitle">Recordings</h2>
+                    <div class="mt-card-end"><a href="#settings/recordings">Settings</a></div>
+                </div>
+                <div class="mt-card-body">
+                    <dl class="mt-facts mb-0" id="overviewRecordings"></dl>
+                </div>
+            </section>
+        </div>
     </div>
 </section>

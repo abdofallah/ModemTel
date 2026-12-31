@@ -4,6 +4,7 @@ using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem;
+using MTCore.Models.Modem;
 
 namespace MTCore.Interfaces.Modem
 {
@@ -21,6 +22,8 @@ namespace MTCore.Interfaces.Modem
         int AudioBitsPerSample { get; }
         int AudioChannels { get; }
         bool IsInitialized { get; }
+        VoiceHelperStateEnum VoiceHelperState { get; }
+        KeyPressesModel KeyPresses { get; }
         ModemTypeEnum ModemType { get; }
         bool IsUssdSessionActive { get; }
         bool IsUssdReplyExpected { get; }
@@ -37,6 +40,9 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<ModemStateEventArgs>? OnStateChanged;
         event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
         event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
+        event EventHandler<AudioDataEventArgs>? OnAppAudioSent;
+        event EventHandler? OnAppAudioCleared;
+        event EventHandler<string>? OnCallWarning;
         event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         event EventHandler<UssdEventArgs>? OnUssdResponse;
 

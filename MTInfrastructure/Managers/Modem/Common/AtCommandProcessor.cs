@@ -37,6 +37,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         private readonly ConcurrentQueue<ModemATCommandData> _commandQueue;
         private readonly ConcurrentQueue<ModemCommandTransaction> _transactionQueue;
         private readonly CancellationTokenSource _cts;
+        private readonly CancellationToken _stopToken;
         private Task? _processingTask;
         private bool _disposed;
         private bool _isProcessingTransaction;
@@ -72,6 +73,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _commandQueue = new ConcurrentQueue<ModemATCommandData>();
             _transactionQueue = new ConcurrentQueue<ModemCommandTransaction>();
             _cts = new CancellationTokenSource();
+            _stopToken = _cts.Token;
         }
 
         public void SetModemLogger(IModemLogger modemLogger)
@@ -114,7 +116,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             if (_processingTask == null || _processingTask.IsCompleted)
             {
-                WatchForStallsAsync(_cts.Token).FireAndForget(_systemLogger);
+                WatchForStallsAsync(_stopToken).FireAndForget(_systemLogger);
                 _processingTask = Task.Run(async () =>
                 {
                     try { await ProcessCommandQueueAsync(); }
@@ -270,6 +272,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             // No logging if command requests it or no command
             if (command?.DisableLogging ?? false) return;
+            message = KeyPressMask.Hide(message);
 
             if (_modemLogger != null)
             {
@@ -291,7 +294,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public readonly ModemATCommandData KeepAliveCommand = new ModemATCommandData("AT", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 500, false, true);
         private async Task ProcessCommandQueueAsync()
         {
-            while (!_cts.Token.IsCancellationRequested)
+            while (!_stopToken.IsCancellationRequested)
             {
                 try
                 {
@@ -302,7 +305,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                         {
                             await LogEvent(ModemLogTypeEnum.Error, "Failed to reopen AT Port. Retrying in 5s.");
                             FailPendingWork();
-                            await Task.Delay(5000, _cts.Token);
+                            await Task.Delay(5000, _stopToken);
                             continue;
                         }
                         else
@@ -331,7 +334,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
 
                     // Small delay to prevent busy-waiting when idle
-                    await Task.Delay(50, _cts.Token);
+                    await Task.Delay(50, _stopToken);
 
                 }
                 catch (OperationCanceledException)
@@ -341,7 +344,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 catch (Exception ex)
                 {
                     await LogEvent(ModemLogTypeEnum.Error, $"Unhandled error in command processing loop: {ex.Message} {ex.StackTrace}");
-                    await Task.Delay(1000, _cts.Token);
+                    await Task.Delay(1000, _stopToken);
                 }
             }
             await LogEvent(ModemLogTypeEnum.Information, "Command processing task finished.");
@@ -356,7 +359,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 foreach (var command in transaction.Commands)
                 {
-                    if (_cts.Token.IsCancellationRequested)
+                    if (_stopToken.IsCancellationRequested)
                     {
                         await LogEvent(ModemLogTypeEnum.Warning, $"Transaction {transaction.Name} cancelled during execution.");
                         transactionSuccess = false;
@@ -377,7 +380,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     }
 
                     // Small delay between commands in a transaction
-                    await Task.Delay(50, _cts.Token);
+                    await Task.Delay(50, _stopToken);
                 }
 
                 transaction.SetResult(transactionSuccess);
@@ -400,7 +403,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task ExecuteCommandAsync(ModemATCommandData command)
         {
-            _currentWork = command.Command;
+            _currentWork = KeyPressMask.Hide(command.Command);
             command.ResetResult();// in case we try to resuse ModemATCommandData
             var (success, response) = await ExecuteCommandInternalAsync(command);
             command.SetResult(success, response);
@@ -417,7 +420,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             List<string> responseLines = new List<string>();
             bool success = false;
             var ctsTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(command.Timeout + 99999)); // Add buffer to timeout
-            var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ctsTimeout.Token);
+            var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_stopToken, ctsTimeout.Token);
 
             try
             {
@@ -562,11 +565,11 @@ namespace MTInfrastructure.Managers.Modem.Common
                     // Check if it was our timeout or external cancellation
                     if (ctsTimeout.IsCancellationRequested)
                     {
-                        await LogEvent(ModemLogTypeEnum.Error, $"Command '{command.Command}' timed out. Response so far:\n{string.Join("\n", responseLines)}", command);
+                        await LogEvent(ModemLogTypeEnum.Error, $"Command '{command.Command}' timed out. Response so far:\n{KeyPressMask.DescribeResponse(responseLines, command.IsPrivate)}", command);
                     }
                     else
                     {
-                        await LogEvent(ModemLogTypeEnum.Warning, $"Command '{command.Command}' cancelled externally. Response so far:\n{string.Join("\n", responseLines)}", command);
+                        await LogEvent(ModemLogTypeEnum.Warning, $"Command '{command.Command}' cancelled externally. Response so far:\n{KeyPressMask.DescribeResponse(responseLines, command.IsPrivate)}", command);
                     }
                     // Ensure success is false if cancelled before completion
                     success = false;
@@ -575,11 +578,11 @@ namespace MTInfrastructure.Managers.Modem.Common
                 // Log final result
                 if (success)
                 {
-                    await LogEvent(ModemLogTypeEnum.ATResponseSuccess, $"Success. Response:\n{string.Join("\n", responseLines)}", command);
+                    await LogEvent(ModemLogTypeEnum.ATResponseSuccess, $"Success. Response:\n{KeyPressMask.DescribeResponse(responseLines, command.IsPrivate)}", command);
                 }
                 else
                 {
-                    await LogEvent(ModemLogTypeEnum.ATResponseFailed, $"Failed. Response:\n{string.Join("\n", responseLines)}", command);
+                    await LogEvent(ModemLogTypeEnum.ATResponseFailed, $"Failed. Response:\n{KeyPressMask.DescribeResponse(responseLines, command.IsPrivate)}", command);
                 }
 
                 return (success, responseLines);
@@ -961,7 +964,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         private async Task HandleRingAsync(string line)
         {
             OnRing?.Invoke(this, EventArgs.Empty);
-            await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: Incoming Call {line}");
+            var caller = Regex.Match(line, "^\\+CLIP:\\s*\"([^\"]*)\"");
+            string text = caller.Success ? $"from {(caller.Groups[1].Length > 0 ? caller.Groups[1].Value : "a hidden number")}" : line;
+            await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: Incoming Call {text}");
         }
 
         private async Task HandleSmsNotificationAsync(string line)
@@ -1012,13 +1017,13 @@ namespace MTInfrastructure.Managers.Modem.Common
                     if (!string.IsNullOrEmpty(digit))
                     {
                         OnDtmfReceived?.Invoke(this, new DtmfEventArgs(digit));
-                        await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: DTMF Received: {digit}");
+                        await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: {KeyPressMask.Count(digit.Length)} received");
                     }
                 }
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Error handling DTMF URC: {ex.Message} (Line: {line})");
+                await LogEvent(ModemLogTypeEnum.Error, $"A received key press could not be handled: {ex.GetType().Name}");
             }
         }
 
@@ -1034,13 +1039,13 @@ namespace MTInfrastructure.Managers.Modem.Common
                     if (!string.IsNullOrEmpty(asciiToText))
                     {
                         OnDtmfReceived?.Invoke(this, new DtmfEventArgs(asciiToText));
-                        await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: DTMF Received: {asciiToText}");
+                        await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: {KeyPressMask.Count(1)} received");
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Error handling Quectel DTMF URC: {line}");
+                await LogEvent(ModemLogTypeEnum.Error, $"A received key press could not be handled: {ex.GetType().Name}");
             }
         }
 

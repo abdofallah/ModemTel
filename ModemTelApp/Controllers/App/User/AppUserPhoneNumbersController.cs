@@ -1,4 +1,5 @@
-﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.Helpers;
+using MTCore.Entities.PhoneNumber;
 using MTCore.Models.Phone.PhoneNumber;
 using MTInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
@@ -37,6 +38,12 @@ namespace ModemTelApp.Controllers.App.User
         public async Task<FunctionReturnResult<PhoneNumberResponseModel>> UpdatePhoneNumber(string id, [FromBody] PhoneNumberUpdateModel model)
         {
             return await _phoneNumberManager.UpdatePhoneNumber(id, model);
+        }
+
+        [HttpPut("/app/phone-numbers/{id}/recording")]
+        public async Task<FunctionReturnResult<PhoneNumberResponseModel>> SaveRecordingSettings(string id, [FromBody] PhoneNumberRecordingData model)
+        {
+            return await _phoneNumberManager.SaveRecordingSettings(id, model);
         }
 
         [HttpDelete("/app/phone-numbers/{id}")]

@@ -2,6 +2,7 @@ using MTCore.Entities.Api;
 using MTCore.Models.Phone.Message;
 using MTCore.Entities.Phone.Message;
 using MTCore.Entities.Phone.Plan;
+using MTInfrastructure.Managers.Api;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Plans;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace ModemTelApp.Controllers.Api.v1
     /// </summary>
     [ApiController]
     [Route("api/v1/messages")]
-    public class ApiV1MessagesController : ControllerBase
+    public class ApiV1MessagesController : ApiV1ControllerBase
     {
         private readonly MessageManager _messageManager;
         private readonly PhoneNumberManager _phoneNumberManager;
@@ -70,6 +71,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.NewResource)]
         public async Task<IActionResult> SendMessage([FromBody] MessageSendModel model)
         {
             try
@@ -160,6 +162,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ApiNumberScope(ApiNumberScopeEnum.ResourceList)]
         public async Task<IActionResult> GetMessages(
             [FromQuery] string phoneNumberId = null,
             [FromQuery] string direction = null,
@@ -185,7 +188,7 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Get messages
-                var result = await _messageManager.GetMessages(phoneNumberId, direction, limit);
+                var result = await _messageManager.GetMessages(AllowedNumberIds, phoneNumberId, direction, limit);
                 if (!result.Success)
                 {
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
@@ -231,6 +234,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Message)]
         public async Task<IActionResult> GetMessageById(string id)
         {
             try

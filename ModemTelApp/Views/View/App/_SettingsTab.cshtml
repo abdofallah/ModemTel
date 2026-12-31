@@ -5,8 +5,10 @@
     <nav class="mt-tabs" aria-label="Settings">
         <a class="nav-link" href="#settings" data-settings-view="api-keys">API keys</a>
         <a class="nav-link" href="#settings/notifications" data-settings-view="notifications">Notifications</a>
+        <a class="nav-link" href="#settings/recordings" data-settings-view="recordings">Recordings</a>
         <a class="nav-link" href="#settings/logs" data-settings-view="logs">Modem logs</a>
         <a class="nav-link" href="#settings/updates" data-settings-view="updates">Updates</a>
+        <a class="nav-link" href="#settings/telemetry" data-settings-view="telemetry">Telemetry</a>
     </nav>
 
     <div class="mt-pane" data-settings-pane="api-keys" hidden>
@@ -70,6 +72,29 @@
         </form>
     </div>
 
+    <form class="mt-card mt-pane" id="recordingSettingsForm" data-settings-pane="recordings" novalidate hidden>
+        <div class="mt-card-body">
+            <div data-settings-message></div>
+            <fieldset class="mt-fieldset mt-form-grid" data-settings-fields>
+                <div class="mt-switch form-switch p-0 mt-form-wide">
+                    <input type="checkbox" class="form-check-input" role="switch" id="recordingRetentionCheck" aria-describedby="recordingRetentionHelp">
+                    <div>
+                        <label for="recordingRetentionCheck">Delete old recordings</label>
+                        <div class="form-text" id="recordingRetentionHelp">For all numbers. When this is off, recordings are kept until you delete them.</div>
+                    </div>
+                </div>
+                <div id="recordingRetentionDaysField">
+                    <label for="recordingRetentionDaysInput" class="form-label">Keep them for this many days</label>
+                    <input type="number" class="form-control" id="recordingRetentionDaysInput" min="1" max="3650" step="1" inputmode="numeric" aria-describedby="recordingRetentionDaysInputError">
+                    <div class="invalid-feedback" id="recordingRetentionDaysInputError"></div>
+                </div>
+            </fieldset>
+        </div>
+        <div class="mt-card-foot">
+            <button type="submit" class="btn btn-primary" id="saveRecordingSettingsButton" disabled>Save changes</button>
+        </div>
+    </form>
+
     <form class="mt-card mt-pane" id="logSettingsForm" data-settings-pane="logs" novalidate hidden>
         <div class="mt-card-body">
             <div data-settings-message></div>
@@ -93,6 +118,36 @@
         </div>
     </form>
 
+    <form class="mt-card mt-pane" id="telemetryForm" data-settings-pane="telemetry" novalidate hidden>
+        <div class="mt-card-body">
+            <div id="telemetryMessage"></div>
+            <fieldset class="mt-fieldset mt-stack" id="telemetryFields" hidden>
+                <div id="telemetryState" role="status"></div>
+                <div class="mt-switch form-switch p-0">
+                    <input type="checkbox" class="form-check-input" role="switch" id="telemetryCheck" aria-describedby="telemetryCheckHelp">
+                    <div>
+                        <label for="telemetryCheck">Share telemetry to help improve ModemTel</label>
+                        <div class="form-text" id="telemetryCheckHelp">Your choice. It stays off until you turn it on.</div>
+                    </div>
+                </div>
+                <div class="mt-form-grid">
+                    <div>
+                        <h2 class="mt-card-title mb-2" id="telemetrySentTitle">What is sent</h2>
+                        <ul class="mt-plain-list" id="telemetrySentList"></ul>
+                        <p class="form-text mt-2 mb-0">Like every web request, a message also shows your public IP address to the server that receives it.</p>
+                    </div>
+                    <div>
+                        <h2 class="mt-card-title mb-2">What is never sent</h2>
+                        <ul class="mt-plain-list" id="telemetryNeverSentList"></ul>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
+        <div class="mt-card-foot">
+            <button type="submit" class="btn btn-primary" id="saveTelemetryButton" disabled>Save changes</button>
+        </div>
+    </form>
+
     <section class="mt-card mt-pane" data-settings-pane="updates" aria-label="Updates" hidden>
         <div class="mt-card-body" id="updateStatus"></div>
         <div class="mt-card-foot">
@@ -103,7 +158,7 @@
 </section>
 
 <div class="modal fade" id="createApiKeyModal" tabindex="-1" aria-labelledby="createApiKeyTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" id="createApiKeyForm" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title" id="createApiKeyTitle">Create API key</h2>
@@ -128,8 +183,31 @@
                     </div>
                     <div class="mt-switch form-switch p-0">
                         <input type="checkbox" class="form-check-input" role="switch" id="apiKeyCanManageNumbersCheck">
-                        <label for="apiKeyCanManageNumbersCheck">Manage phone numbers</label>
+                        <label for="apiKeyCanManageNumbersCheck">Start balance checks</label>
                     </div>
+                    <div class="mt-switch form-switch p-0">
+                        <input type="checkbox" class="form-check-input" role="switch" id="apiKeyCanManageRecordingsCheck" aria-describedby="apiKeyCanManageRecordingsHelp">
+                        <div>
+                            <label for="apiKeyCanManageRecordingsCheck">Use recordings</label>
+                            <div class="form-text" id="apiKeyCanManageRecordingsHelp">List, download and delete them.</div>
+                        </div>
+                    </div>
+                </fieldset>
+                <fieldset class="mt-fieldset mt-stack mt-4" id="apiKeyNumbersFields" aria-describedby="apiKeyNumbersError">
+                    <legend class="mb-0">With these phone numbers</legend>
+                    <div class="mt-switch">
+                        <input type="radio" class="form-check-input" name="apiKeyNumberAccess" id="apiKeyAllNumbersRadio" value="All" aria-describedby="apiKeyAllNumbersHelp">
+                        <div>
+                            <label for="apiKeyAllNumbersRadio">All numbers</label>
+                            <div class="form-text" id="apiKeyAllNumbersHelp">Also numbers that you add later.</div>
+                        </div>
+                    </div>
+                    <div class="mt-switch">
+                        <input type="radio" class="form-check-input" name="apiKeyNumberAccess" id="apiKeySelectedNumbersRadio" value="Selected">
+                        <label for="apiKeySelectedNumbersRadio">Only the numbers I pick</label>
+                    </div>
+                    <div class="mt-picks" id="apiKeyNumbersList" hidden></div>
+                    <div class="invalid-feedback mt-0" id="apiKeyNumbersError"></div>
                 </fieldset>
             </div>
             <div class="modal-footer">

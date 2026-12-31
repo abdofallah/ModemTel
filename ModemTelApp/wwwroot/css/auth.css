@@ -47,6 +47,10 @@
     gap: 18px;
 }
 
+.visually-hidden + .mt-auth-form {
+    margin-top: 36px;
+}
+
 .mt-auth-form .form-control {
     min-height: 44px;
 }

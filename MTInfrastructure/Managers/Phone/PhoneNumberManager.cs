@@ -1,5 +1,7 @@
-﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.Helpers;
 using MTCore.Entities.PhoneNumber;
+using MTCore.Interfaces.Audio;
+using MTCore.Models.Audio;
 using MTCore.Models.Phone.PhoneNumber;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Helpers;
@@ -14,11 +16,14 @@ namespace MTInfrastructure.Managers.Phone
 {
     public class PhoneNumberManager
     {
+        private const int MaxAnnouncementLength = 500;
+
         private readonly PhoneNumberRepository _phoneNumberRepository;
         private readonly ModemPortsManager _modemPortsManager;
         private readonly ModemRepository _modemRepository;
         private readonly IPlanStore _planStore;
         private readonly LiveEventsManager _liveEventsManager;
+        private readonly ITTSService _ttsService;
         private readonly ILogger<PhoneNumberManager> _logger;
 
         public PhoneNumberManager(
@@ -27,6 +32,7 @@ namespace MTInfrastructure.Managers.Phone
             ModemRepository modemRepository,
             IPlanStore planStore,
             LiveEventsManager liveEventsManager,
+            ITTSService ttsService,
             ILogger<PhoneNumberManager> logger)
         {
             _phoneNumberRepository = phoneNumberRepository;
@@ -34,6 +40,7 @@ namespace MTInfrastructure.Managers.Phone
             _modemRepository = modemRepository;
             _planStore = planStore;
             _liveEventsManager = liveEventsManager;
+            _ttsService = ttsService;
             _logger = logger;
         }
 
@@ -293,6 +300,75 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
+        public async Task<FunctionReturnResult<PhoneNumberResponseModel>> SaveRecordingSettings(string id, PhoneNumberRecordingData model)
+        {
+            var result = new FunctionReturnResult<PhoneNumberResponseModel>();
+            var settings = NormalizeRecordingSettings(model);
+            if (GetAnnouncementError(settings.Announcement, _ttsService.GetVoices()) is { } error)
+            {
+                result.Code = $"SaveRecordingSettings:{error.Code}";
+                result.Message = error.Message;
+                return result;
+            }
+
+            try
+            {
+                if (await _phoneNumberRepository.GetPhoneNumberById(id) == null)
+                {
+                    result.Code = "SaveRecordingSettings:NOT_FOUND";
+                    result.Message = "Phone number not found";
+                    return result;
+                }
+
+                var update = Builders<PhoneNumberData>.Update.Set(p => p.Recording, settings).Set(p => p.UpdatedAt, DateTime.UtcNow);
+                if (!await _phoneNumberRepository.UpdatePhoneNumber(id, update))
+                {
+                    result.Code = "SaveRecordingSettings:FAILED";
+                    result.Message = "Could not save the recording settings";
+                    return result;
+                }
+
+                result.Success = true;
+                result.Data = PublishUpdated(await _phoneNumberRepository.GetPhoneNumberById(id));
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error saving recording settings");
+                result.Code = "SaveRecordingSettings:FAILED";
+                result.Message = "Could not save the recording settings";
+                return result;
+            }
+        }
+
+        public static (string Code, string Message)? GetAnnouncementError(RecordingAnnouncementData announcement, List<SpeechVoiceModel> voices)
+        {
+            if (announcement.Text.Length > MaxAnnouncementLength || (announcement.IsEnabled && announcement.Text.Length == 0))
+            {
+                return ("INVALID_TEXT", $"Enter an announcement of 1 to {MaxAnnouncementLength} characters");
+            }
+            if (announcement.IsEnabled && !voices.Any(v => announcement.Voice == null ? v.IsDefault : v.Id == announcement.Voice))
+            {
+                return ("VOICE_NOT_INSTALLED", announcement.Voice == null ? "The default voice is not installed. Choose another voice" : "This voice is not installed");
+            }
+            return null;
+        }
+
+        public static PhoneNumberRecordingData NormalizeRecordingSettings(PhoneNumberRecordingData model)
+        {
+            return new PhoneNumberRecordingData
+            {
+                Incoming = model.Incoming,
+                Outgoing = model.Outgoing,
+                Announcement = new RecordingAnnouncementData
+                {
+                    IsEnabled = model.Announcement?.IsEnabled ?? false,
+                    Text = model.Announcement?.Text?.Trim() ?? string.Empty,
+                    Voice = string.IsNullOrWhiteSpace(model.Announcement?.Voice) ? null : model.Announcement.Voice.Trim()
+                }
+            };
+        }
+
         public async Task<FunctionReturnResult> DeletePhoneNumber(string id)
         {
             var result = new FunctionReturnResult();
@@ -428,6 +504,7 @@ namespace MTInfrastructure.Managers.Phone
                 CanSendSms = phoneNumber.CanSendSms,
                 CanReceiveCalls = phoneNumber.CanReceiveCalls,
                 CanReceiveSms = phoneNumber.CanReceiveSms,
+                Recording = phoneNumber.Recording,
                 CreatedAt = phoneNumber.CreatedAt.ToString("o")
             };
 

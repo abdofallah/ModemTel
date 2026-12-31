@@ -1,8 +1,9 @@
-﻿using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson;
 
 namespace MTCore.Entities.Api
 {
+    [BsonIgnoreExtraElements]
     public class ApiKeyData
     {
         [BsonId]
@@ -18,6 +19,10 @@ namespace MTCore.Entities.Api
         public bool CanManagePhoneNumbers { get; set; } = false;
         public bool CanMakeCalls { get; set; } = false;
         public bool CanSendSms { get; set; } = false;
+        public bool CanManageRecordings { get; set; } = false;
+
+        public ApiNumberAccessEnum NumberAccess { get; set; } = ApiNumberAccessEnum.All;
+        public List<string> PhoneNumberIds { get; set; } = new List<string>();
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? LastUsed { get; set; } = null;

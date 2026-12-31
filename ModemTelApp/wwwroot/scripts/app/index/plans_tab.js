@@ -147,9 +147,12 @@ function getPlanNoticeHtml(item) {
 
 function getSyncProblemHtml({ plan, state }) {
 	if (state.sync.code === null || state.sync.isRunning || plan.syncMethods.length === 0) return "";
-	const reason = toSentence(state.sync.message || PlanRunCodeTexts[state.sync.code]);
-	if (state.sync.failures === 0) return noticeHtml("info", "info", `The last balance check stopped early, so nothing was changed. ${escapeHtml(reason)}`);
-	return noticeHtml("warning", "warning", `The last balance check did not work, so nothing was changed. ${escapeHtml(reason)}`);
+	const { code, message, failures, isPartial } = state.sync;
+	const reason = escapeHtml(toSentence(message || PlanRunCodeTexts[code]));
+	const result = isPartial === false ? ", so nothing was changed" : "";
+	if (isPartial) return noticeHtml("warning", "warning", `The last balance check worked only partly. ${reason}`);
+	if (failures === 0) return noticeHtml("info", "info", `The last balance check stopped early${result}. ${reason}`);
+	return noticeHtml("warning", "warning", `The last balance check did not work${result}. ${reason}`);
 }
 
 function createBundleDetailsHtml(bundle, plan) {

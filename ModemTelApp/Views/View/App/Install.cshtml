@@ -57,8 +57,11 @@
                     </div>
                 </div>
                 <div class="mt-switch form-switch p-0">
-                    <input type="checkbox" class="form-check-input" role="switch" id="installShareTelemetryCheck" checked>
-                    <label for="installShareTelemetryCheck">Share telemetry to help improve ModemTel</label>
+                    <input type="checkbox" class="form-check-input" role="switch" id="installShareTelemetryCheck" autocomplete="off" aria-describedby="installShareTelemetryHelp">
+                    <div>
+                        <label for="installShareTelemetryCheck">Share telemetry to help improve ModemTel</label>
+                        <div class="form-text" id="installShareTelemetryHelp">Your choice. It stays off until you turn it on, and you can change it later in Settings. It sends the ModemTel version, the operating system, the types of your modems, and how many modems and phone numbers you have. It never sends names, phone numbers, calls or messages. The receiving server sees your public IP address.</div>
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary" id="installButton">Create account</button>
             </form>

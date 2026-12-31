@@ -57,6 +57,13 @@ namespace MTInfrastructure.Managers.App
                 return result;
             }
 
+            if (model.RecordingRetentionDays < 0 || model.RecordingRetentionDays > MaxRetentionDays)
+            {
+                result.Code = "SaveSettings:INVALID_RECORDING_RETENTION";
+                result.Message = $"Keep recordings for 1 to {MaxRetentionDays} days, or enter 0 to keep them";
+                return result;
+            }
+
             if (!string.IsNullOrWhiteSpace(model.NotificationWebhookUrl) && !HttpUrl.IsValid(model.NotificationWebhookUrl))
             {
                 result.Code = "SaveSettings:INVALID_WEBHOOK";
@@ -74,8 +81,10 @@ namespace MTInfrastructure.Managers.App
 
             try
             {
+                int? recordingRetentionDays = model.RecordingRetentionDays ?? (await _appRepository.GetAppSettingsData()).RecordingRetentionDays;
                 var settings = new AppSettingsData
                 {
+                    RecordingRetentionDays = recordingRetentionDays > 0 ? recordingRetentionDays : null,
                     ModemLogRetentionDays = model.ModemLogRetentionDays > 0 ? model.ModemLogRetentionDays : null,
                     NotificationWebhookUrl = string.IsNullOrWhiteSpace(model.NotificationWebhookUrl) ? null : model.NotificationWebhookUrl.Trim(),
                     NotificationEmails = emails
@@ -117,6 +126,7 @@ namespace MTInfrastructure.Managers.App
             return new AppSettingsModel
             {
                 ModemLogRetentionDays = settings.ModemLogRetentionDays,
+                RecordingRetentionDays = settings.RecordingRetentionDays ?? 0,
                 NotificationWebhookUrl = settings.NotificationWebhookUrl,
                 NotificationEmails = settings.NotificationEmails,
                 IsEmailAvailable = _emailService.IsAvailable

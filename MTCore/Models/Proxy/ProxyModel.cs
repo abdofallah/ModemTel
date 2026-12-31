@@ -26,6 +26,7 @@ namespace MTCore.Models.Proxy
         public int IdleTimeoutSeconds { get; set; } = 300;
         public List<string> AllowedClients { get; set; } = new List<string>();
         public bool AllowPrivateAddresses { get; set; } = false;
+        public string? NameServer { get; set; } = null;
     }
 
     public class ProxySaveModel
@@ -40,6 +41,7 @@ namespace MTCore.Models.Proxy
         public int IdleTimeoutSeconds { get; set; } = 300;
         public List<string>? AllowedClients { get; set; } = null;
         public bool AllowPrivateAddresses { get; set; } = false;
+        public string? NameServer { get; set; } = null;
     }
 
     public class ProxyStatusModel

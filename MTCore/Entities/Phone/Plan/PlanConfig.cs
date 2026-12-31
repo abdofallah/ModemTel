@@ -27,6 +27,9 @@ namespace MTCore.Entities.Phone.Plan
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PlanRuleTargetEnum { BundleLeft, BundleUsed, Credit, Expiry, NothingActive }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum PlanRuleMissingEnum { Error, Zero }
+
     [BsonIgnoreExtraElements]
     public class PlanConfig
     {
@@ -165,5 +168,6 @@ namespace MTCore.Entities.Phone.Plan
         public PlanUnitEnum? Unit { get; set; } = null;
         public string? DateFormat { get; set; } = null;
         public bool IsRequired { get; set; } = true;
+        public PlanRuleMissingEnum WhenMissing { get; set; } = PlanRuleMissingEnum.Error;
     }
 }

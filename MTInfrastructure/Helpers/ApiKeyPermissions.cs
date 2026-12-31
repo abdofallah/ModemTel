@@ -8,7 +8,7 @@ namespace MTInfrastructure.Helpers
         {
             if (IsUnder(path, "/api/v1/numbers") && !method.Equals("GET", StringComparison.OrdinalIgnoreCase) && !apiKey.CanManagePhoneNumbers)
             {
-                return "This API key doesn't have permission to manage phone numbers";
+                return "This API key doesn't have permission to start balance checks";
             }
 
             if (IsUnder(path, "/api/v1/calls") && !apiKey.CanMakeCalls)
@@ -19,6 +19,11 @@ namespace MTInfrastructure.Helpers
             if (IsUnder(path, "/api/v1/messages") && !apiKey.CanSendSms)
             {
                 return "This API key doesn't have permission to send messages";
+            }
+
+            if (IsUnder(path, "/api/v1/recordings") && !apiKey.CanManageRecordings)
+            {
+                return "This API key doesn't have permission to use recordings";
             }
 
             return null;

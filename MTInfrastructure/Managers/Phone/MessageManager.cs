@@ -255,7 +255,7 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<MessageResponseModel>>> GetMessages(string phoneNumberId = null, string direction = null, int limit = 100)
+        public async Task<FunctionReturnResult<List<MessageResponseModel>>> GetMessages(IReadOnlyCollection<string>? allowedNumberIds, string phoneNumberId = null, string direction = null, int limit = 100)
         {
             var result = new FunctionReturnResult<List<MessageResponseModel>>();
 
@@ -269,7 +269,7 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 // Get messages from repository
-                var messages = await _messageRepository.GetMessages(phoneNumberId, directionEnum, limit);
+                var messages = await _messageRepository.GetMessages(allowedNumberIds, phoneNumberId, directionEnum, limit);
                 var response = new List<MessageResponseModel>();
 
                 foreach (var message in messages)

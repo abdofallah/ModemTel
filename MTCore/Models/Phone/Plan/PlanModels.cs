@@ -68,6 +68,7 @@ namespace MTCore.Models.Phone.Plan
         public string? Code { get; set; }
         public string? Message { get; set; }
         public int Failures { get; set; }
+        public bool IsPartial { get; set; }
     }
 
     public class PlanCorrectionModel
@@ -159,6 +160,8 @@ namespace MTCore.Models.Phone.Plan
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string Status { get; set; } = "Running";
+        public string? Code { get; set; }
+        public string? Message { get; set; }
         public List<PlanRunPageModel> Pages { get; set; } = new List<PlanRunPageModel>();
         public string? Text { get; set; }
         public List<PlanRuleResultModel> Rules { get; set; } = new List<PlanRuleResultModel>();
@@ -181,6 +184,7 @@ namespace MTCore.Models.Phone.Plan
     {
         public string RuleId { get; set; } = string.Empty;
         public bool IsFound { get; set; }
+        public bool IsZeroConcluded { get; set; }
         public string? Value { get; set; }
         public int? Start { get; set; }
         public int? Length { get; set; }

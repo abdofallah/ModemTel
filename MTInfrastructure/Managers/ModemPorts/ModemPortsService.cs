@@ -1,5 +1,6 @@
 using MTCore.Entities.ModemPorts;
 using MTCore.Interfaces.Modem;
+using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Managers.Live;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Repositories.Modem;
@@ -8,6 +9,7 @@ using System.Runtime.InteropServices;
 using MTCore.Entities.Modem;
 using MTCore.Entities.Modem.Log;
 using System.Collections.Concurrent;
+using MTInfrastructure.Helpers;
 using MTInfrastructure.Helpers.FindModemModules;
 using MTCore.Entities.Enums;
 using MTInfrastructure.Managers.Modem.Simcom7600;
@@ -25,6 +27,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private readonly ModemRepository _modemRepository;
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly QuectelVoiceBridge? _quectelVoiceBridge;
+        private readonly QuectelKeyHelper? _quectelKeyHelper;
         private readonly int _audioSampleRate;
 
         private PhoneNumberManager? _phoneNumberManager;
@@ -32,6 +35,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private MessageManager? _messageManager;
         private LiveEventsManager? _liveEventsManager;
         private NetworkModeSwitcher? _networkModeSwitcher;
+        private CallAudioManager? _callAudioManager;
 
         private List<string> _detectedModemsImei;
         private readonly ConcurrentDictionary<string, ModemPortInfo> _detectedModemsInfo;
@@ -47,7 +51,8 @@ namespace MTInfrastructure.Managers.ModemPorts
             ModemRepository modemRepository,
             ModemLogsRepository modemLogsRepository,
             QuectelVoiceBridge? quectelVoiceBridge = null,
-            int audioSampleRate = 8000
+            int audioSampleRate = 8000,
+            QuectelKeyHelper? quectelKeyHelper = null
         )
         {
             if (audioSampleRate != 8000 && audioSampleRate != 16000)
@@ -57,6 +62,12 @@ namespace MTInfrastructure.Managers.ModemPorts
             _modemRepository = modemRepository;
             _modemLogsRepository = modemLogsRepository;
             _quectelVoiceBridge = quectelVoiceBridge;
+            if (_quectelVoiceBridge != null)
+            {
+                _quectelVoiceBridge.OnLinkLost += () => LogHelperLink(ModemLogTypeEnum.Warning, "The connection to the helpers in the modem (adb) was lost. Calls go on. ModemTel repairs it.");
+                _quectelVoiceBridge.OnLinkBack += time => LogHelperLink(ModemLogTypeEnum.Information, $"The connection to the helpers in the modem (adb) is back after about {Math.Max(1, (int)Math.Round(time.TotalSeconds))} s.");
+            }
+            _quectelKeyHelper = quectelKeyHelper;
             _audioSampleRate = audioSampleRate;
 
             _detectedModemsImei = new List<string>();
@@ -71,13 +82,41 @@ namespace MTInfrastructure.Managers.ModemPorts
         public IReadOnlyDictionary<string, ModemPortInfo> DetectedModems => _detectedModemsInfo;
         public IReadOnlyDictionary<string, IModemManager> DetectedModemManagers => _detectedModemManagers;
 
-        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher)
+        public async Task WatchHelperLink()
+        {
+            var modems = GetQuectelModems();
+            if (_quectelVoiceBridge == null || modems.Count == 0) return;
+            if (await _quectelVoiceBridge.WatchLinkAsync(modems.Any(m => m.IsInCall))) await RecheckHelpers();
+        }
+
+        private List<IModemManager> GetQuectelModems()
+        {
+            return _detectedModemManagers.Values.Where(m => m.ModemType == ModemTypeEnum.QuectelEG25).ToList();
+        }
+
+        private void LogHelperLink(ModemLogTypeEnum type, string message)
+        {
+            foreach (var modem in GetQuectelModems()) modem.LogEvent(type, message).FireAndForget(_logger);
+        }
+
+        public async Task RecheckHelpers()
+        {
+            var modems = GetQuectelModems();
+            if (_quectelVoiceBridge == null || modems.Count == 0) return;
+
+            await _quectelVoiceBridge.RecheckAsync(modems.Any(m => m.IsInCall));
+            bool isSeen = _quectelVoiceBridge.State is VoiceHelperStateEnum.Running or VoiceHelperStateEnum.NotRunning or VoiceHelperStateEnum.Unknown;
+            if (isSeen && _quectelKeyHelper != null) await _quectelKeyHelper.RecheckAsync();
+        }
+
+        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher, CallAudioManager callAudioManager)
         {
             _phoneNumberManager = phoneNumberManager;
             _callManager = callManager;
             _messageManager = messageManager;
             _liveEventsManager = liveEventsManager;
             _networkModeSwitcher = networkModeSwitcher;
+            _callAudioManager = callAudioManager;
         }
 
         private async Task SetAllModemsOfflineOnStartupAsync()
@@ -129,6 +168,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                             await modemManager.LogEvent(ModemLogTypeEnum.Information, "Modem hardware disconnected.");
                             modemManager.Dispose();
                         }
+                        _callAudioManager?.StopCall(imei);
                         _detectedModemsInfo.TryRemove(imei, out _);
                         _detectedModemsImei.RemoveAll(k => k == imei);
                         await UpdateModemStatusInDbAsync(imei, isConnected: false, isReady: false);
@@ -252,7 +292,7 @@ namespace MTInfrastructure.Managers.ModemPorts
                         modemManager = new Simcom7600ModemManager(commandProcessor, null, settings, _logger);
                         break;
                     case ModemTypeEnum.QuectelEG25:
-                        modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo, _quectelVoiceBridge);
+                        modemManager = new QuectelEG25ModemManager(commandProcessor, null, settings, _logger, hardwareInfo.UacInfo, _quectelVoiceBridge, _quectelKeyHelper);
                         break;
                     default:
                         _logger.LogError($"Unsupported modem type detected: {hardwareInfo.ModemType}");
@@ -420,6 +460,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnIncomingMessage += HandleModemIncomingMessage;
             modemManager.OnStateChanged += HandleModemStateChanged;
             modemManager.OnUssdResponse += HandleModemUssdResponse;
+            modemManager.OnCallWarning += HandleCallWarning;
         }
         private void UnregisterModemEvents(IModemManager modemManager)
         {
@@ -432,6 +473,7 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnIncomingMessage -= HandleModemIncomingMessage;
             modemManager.OnStateChanged -= HandleModemStateChanged;
             modemManager.OnUssdResponse -= HandleModemUssdResponse;
+            modemManager.OnCallWarning -= HandleCallWarning;
         }
 
 
@@ -470,8 +512,15 @@ namespace MTInfrastructure.Managers.ModemPorts
 
             if (sender is IModemManager modemManager)
             {
+                _callAudioManager?.StartCall(modemManager);
                 await _callManager.HandleCallAnswered(modemManager.IMEI);
             }
+        }
+
+        private async void HandleCallWarning(object? sender, string warning)
+        {
+            if (_callManager == null || sender is not IModemManager modemManager) return;
+            await _callManager.AddLogToActiveCall(modemManager.IMEI, warning);
         }
 
         private async void HandleModemCallEnded(object? sender, CallEventArgs args)

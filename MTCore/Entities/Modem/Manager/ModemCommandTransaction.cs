@@ -1,15 +1,17 @@
-﻿namespace MTCore.Entities.Modem.Manager
+namespace MTCore.Entities.Modem.Manager
 {
     public class ModemCommandTransaction
     {
         private readonly TaskCompletionSource<(bool success, List<List<string>> responses)> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<ModemATCommandData> _commands = new();
         private readonly List<List<string>> _responses = new();
+        private readonly List<string> _failedCommands = new();
 
         public Guid Id { get; } = Guid.NewGuid();
         public string Name { get; }
         public bool StopOnFailure { get; set; } = true;
         public IReadOnlyList<ModemATCommandData> Commands => _commands;
+        public IReadOnlyList<string> FailedCommands => _failedCommands;
 
         public ModemCommandTransaction(string name)
         {
@@ -46,6 +48,7 @@
 
         public void AddCommandResponse(bool success, List<string> response)
         {
+            if (!success) _failedCommands.Add(_commands[_responses.Count].Command);
             _responses.Add(response);
 
             // If any command failed and we're set to stop on failure, complete the transaction

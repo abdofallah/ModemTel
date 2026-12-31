@@ -12,11 +12,13 @@ namespace ModemTelApp.Controllers
     {
         private readonly AppManager _appManager;
         private readonly UserManager _userManager;
+        private readonly TelemetryManager _telemetryManager;
 
-        public AppController(AppManager appManager, UserManager userManager)
+        public AppController(AppManager appManager, UserManager userManager, TelemetryManager telemetryManager)
         {
             _appManager = appManager;
             _userManager = userManager;
+            _telemetryManager = telemetryManager;
         }
 
         [HttpPost("/install")]
@@ -102,6 +104,7 @@ namespace ModemTelApp.Controllers
             // Update app information
             appInformationData.IsInitalized = true;
             appInformationData.ShareTelemetry = model.ShareTelemetry;
+            appInformationData.TelemetryChosenAt = DateTime.UtcNow;
 
             bool updateSuccess = await _appManager.UpdateAppInformation(appInformationData);
             if (!updateSuccess)
@@ -110,6 +113,8 @@ namespace ModemTelApp.Controllers
                 result.Message = "Failed to update app information.";
                 return result;
             }
+
+            _ = _telemetryManager.SendInstalled();
 
             result.Success = true;
             return result;

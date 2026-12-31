@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Notification;
 using MTCore.Entities.Phone.Plan;
+using MTCore.Entities.PhoneNumber;
 using MTCore.Entities.Webhook;
 using MTCore.Models.App;
 using MTInfrastructure.Helpers;
@@ -115,6 +116,29 @@ namespace MTInfrastructure.Managers.App
                 Title = "Modem may still be on 2G",
                 Message = $"{modemName} could not be switched back after a balance check. ModemTel keeps trying."
             });
+        }
+
+        public async Task NotifyRecording(string type, string title, string message, PhoneNumberData? number)
+        {
+            var notification = new NotificationData
+            {
+                Type = type,
+                Severity = "warning",
+                Title = title,
+                Message = message,
+                PhoneNumberId = number?.Id
+            };
+            await AddNotification(notification);
+
+            var payload = new PlanWebhookPayload
+            {
+                Event = type,
+                PhoneNumberId = number?.Id ?? string.Empty,
+                PhoneNumberName = number?.FriendlyName ?? string.Empty,
+                Message = message
+            };
+            var settings = await _appSettingsManager.GetSettingsData();
+            Deliver(notification, payload, settings.NotificationWebhookUrl, settings.NotificationEmails).FireAndForget(_logger);
         }
 
         public async Task NotifyPlan(PlanNumber number, PlanData plan, PlanEvent planEvent)

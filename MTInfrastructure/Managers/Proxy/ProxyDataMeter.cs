@@ -108,6 +108,23 @@ namespace MTInfrastructure.Managers.Proxy
             Interlocked.Add(ref _totalReceived, received);
         }
 
+        public void CountDevice(long sent, long received)
+        {
+            lock (_sync)
+            {
+                long extraSent = Math.Max(0, sent - TotalSent);
+                long extraReceived = Math.Max(0, received - TotalReceived);
+                if (extraSent == 0 && extraReceived == 0) return;
+
+                _period ??= new Period();
+                _period.Used += extraSent + extraReceived;
+                _pendingSent += extraSent;
+                _pendingReceived += extraReceived;
+                Interlocked.Add(ref _totalSent, extraSent);
+                Interlocked.Add(ref _totalReceived, extraReceived);
+            }
+        }
+
         public async Task<bool> Flush(bool closePeriod)
         {
             await _flushLock.WaitAsync();
@@ -176,7 +193,11 @@ namespace MTInfrastructure.Managers.Proxy
                 lock (_sync)
                 {
                     period.Reserved = Math.Max(period.Reserved, total);
-                    if (isNew) _period = period;
+                    if (isNew)
+                    {
+                        period.Used += _period?.Used ?? 0;
+                        _period = period;
+                    }
                 }
                 return result;
             }

@@ -1,5 +1,6 @@
-﻿using MTCore.Entities.Modem.Log;
+using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
+using MTInfrastructure.Helpers;
 using MTInfrastructure.Repositories.Modem;
 using Microsoft.Extensions.Logging;
 using MTCore.Interfaces.Modem;
@@ -24,20 +25,10 @@ namespace MTInfrastructure.Managers.Modem
             if (string.IsNullOrWhiteSpace(_imei)) return;
             if (relatedCommand != null && relatedCommand.DisableLogging) return;
 
+            message = KeyPressMask.Hide(message);
             try
             {
-                var log = new ModemLogData
-                {
-                    Id = Guid.NewGuid().ToString() + DateTime.UtcNow.Ticks.ToString(),
-                    ModemIMEI = _imei,
-                    Type = type,
-                    Message = message,
-                    Timestamp = DateTime.UtcNow,
-                    RelatedCommand = relatedCommand?.Command ?? "SYSTEM",
-                    IsUserGenerated = isUserGenerated
-                };
-
-                await _logsRepository.InsertLog(log);
+                await _logsRepository.InsertLog(CreateLog(_imei, type, message, relatedCommand, isUserGenerated));
 
                 // Also log to system logger
                 LogToSystemLogger(type, message);
@@ -47,6 +38,20 @@ namespace MTInfrastructure.Managers.Modem
                 // Fallback to system logger if repository logging fails
                 _logger.LogError(ex, $"Failed to log modem event: {message}");
             }
+        }
+
+        public static ModemLogData CreateLog(string imei, ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand, bool isUserGenerated)
+        {
+            return new ModemLogData
+            {
+                Id = Guid.NewGuid().ToString() + DateTime.UtcNow.Ticks.ToString(),
+                ModemIMEI = imei,
+                Type = type,
+                Message = KeyPressMask.Hide(message),
+                Timestamp = DateTime.UtcNow,
+                RelatedCommand = relatedCommand == null ? "SYSTEM" : KeyPressMask.Hide(relatedCommand.Command),
+                IsUserGenerated = isUserGenerated
+            };
         }
 
         private void LogToSystemLogger(ModemLogTypeEnum type, string message)

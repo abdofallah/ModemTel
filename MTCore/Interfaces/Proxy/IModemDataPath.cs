@@ -10,6 +10,9 @@ namespace MTCore.Interfaces.Proxy
         Task<FunctionReturnResult<ModemNameLookup>> LookupName(string host, CancellationToken cancellationToken);
         Task<FunctionReturnResult<IModemDataConnection>> OpenConnection(IPAddress address, int port, CancellationToken cancellationToken);
         bool OwnsAddress(IPAddress address);
+        void Start(string? nameServer) { }
+        Task Stop() => Task.CompletedTask;
+        Task<ProxyDataAmount?> ReadCounters(CancellationToken cancellationToken) => Task.FromResult<ProxyDataAmount?>(null);
     }
 
     public interface IModemDataConnection : IDisposable

@@ -160,6 +160,22 @@ samp {
     box-shadow: 0 0 0 1px var(--mt-accent), 0 0 0 4px var(--mt-ring);
 }
 
+.form-control:is(:autofill, :-webkit-autofill),
+.form-select:is(:autofill, :-webkit-autofill) {
+    --mt-autofill: inset 0 0 0 100px var(--mt-input);
+    filter: none;
+    background-color: var(--mt-input);
+    color: var(--mt-text);
+    caret-color: var(--mt-text);
+    box-shadow: var(--mt-autofill);
+    -webkit-text-fill-color: var(--mt-text);
+}
+
+.form-control:is(:autofill, :-webkit-autofill):focus,
+.form-select:is(:autofill, :-webkit-autofill):focus {
+    box-shadow: var(--mt-autofill), 0 0 0 1px var(--mt-accent), 0 0 0 4px var(--mt-ring);
+}
+
 .form-control:disabled,
 .form-control[readonly],
 .form-select:disabled {
@@ -176,6 +192,11 @@ samp {
 .form-control.is-invalid:focus,
 .form-select.is-invalid:focus {
     box-shadow: 0 0 0 1px var(--mt-danger), 0 0 0 4px rgba(var(--mt-danger-rgb), 0.25);
+}
+
+.form-control.is-invalid:is(:autofill, :-webkit-autofill):focus,
+.form-select.is-invalid:is(:autofill, :-webkit-autofill):focus {
+    box-shadow: var(--mt-autofill), 0 0 0 1px var(--mt-danger), 0 0 0 4px rgba(var(--mt-danger-rgb), 0.25);
 }
 
 .form-text {
@@ -219,6 +240,27 @@ samp {
     --bs-form-switch-bg: var(--mt-knob);
 }
 
+.form-range::-webkit-slider-thumb {
+    background-color: var(--mt-accent);
+}
+
+.form-range::-moz-range-thumb {
+    background-color: var(--mt-accent);
+}
+
+.form-range::-webkit-slider-runnable-track {
+    background-color: var(--mt-raise);
+}
+
+.form-range::-moz-range-track {
+    background-color: var(--mt-raise);
+}
+
+.form-range:focus-visible {
+    border-radius: var(--mt-radius);
+    box-shadow: 0 0 0 4px var(--mt-ring);
+}
+
 .form-check-label {
     font-size: 0.875rem;
 }
@@ -243,6 +285,10 @@ samp {
 
 .mt-switch .form-text {
     margin-top: 2px;
+}
+
+.mt-switch > .form-check-input {
+    flex: 0 0 auto;
 }
 
 .mt-search {

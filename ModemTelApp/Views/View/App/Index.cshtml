@@ -125,7 +125,9 @@
     <script src="~/js/dashboard_core.js" asp-append-version="true"></script>
     <script src="~/js/dashboard_live.js" asp-append-version="true"></script>
     <script src="~/js/history_list.js" asp-append-version="true"></script>
+    <script src="~/js/call_listener.js" asp-append-version="true"></script>
     <script src="~/js/plan_helpers.js" asp-append-version="true"></script>
+    <script src="~/js/voice_picker.js" asp-append-version="true"></script>
     <script src="~/js/script.js" asp-append-version="true"></script>
 
     <script src="~/scripts/app/index/overview_tab.js" asp-append-version="true"></script>
@@ -133,14 +135,19 @@
     <script src="~/scripts/app/index/modem_proxy_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/modems_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/phone_numbers_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/number_recording_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/plan_setup_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/plan_balance_check_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/plans_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/calls_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/call_listen_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/call_recording_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/plan_history_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/messages_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/settings_api_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/settings_notifications_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/settings_recordings_tab.js" asp-append-version="true"></script>
+    <script src="~/scripts/app/index/settings_telemetry_tab.js" asp-append-version="true"></script>
     <script src="~/scripts/app/index/settings_tab.js" asp-append-version="true"></script>
 
     <script>
@@ -152,14 +159,19 @@
             initModemProxyTab();
             initModemsTab();
             initPhoneNumbersTab();
+            initNumberRecordingTab();
             initPlanSetupTab();
             initPlanBalanceCheckTab();
             initPlansTab();
             initCallsTab();
+            initCallListenTab();
+            initCallRecordingTab();
             initPlanHistoryTab();
             initMessagesTab();
             initApiKeysTab();
             initNotificationsTab();
+            initRecordingSettingsTab();
+            initTelemetryTab();
             initSettingsTab();
             startDashboard();
             initLiveUpdates();

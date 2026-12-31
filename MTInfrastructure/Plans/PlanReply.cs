@@ -29,6 +29,11 @@ namespace MTInfrastructure.Plans
             return string.IsNullOrWhiteSpace(pageText) || Normalize(page).Contains(Normalize(pageText));
         }
 
+        public static bool HasMorePages(string page, string? nextAnswer)
+        {
+            return GetOptions(page).Any(o => o.Answer == "*" || o.Answer == nextAnswer);
+        }
+
         public static bool IsSamePage(string a, string b)
         {
             return Normalize(a) == Normalize(b);

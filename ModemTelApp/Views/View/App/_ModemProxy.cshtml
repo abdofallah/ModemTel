@@ -76,6 +76,19 @@
                             <div class="invalid-feedback" id="proxyClientsInputError"></div>
                             <div class="form-text" id="proxyClientsInputHelp">Leave it empty to allow every device that can reach the listen address.</div>
                         </div>
+                        <div>
+                            <label for="proxyNameServerSelect" class="form-label">Name server</label>
+                            <select class="form-select" id="proxyNameServerSelect" aria-describedby="proxyNameServerHelp">
+                                <option value="operator">From the operator</option>
+                                <option value="own">Your own</option>
+                            </select>
+                            <div class="form-text" id="proxyNameServerHelp">The name server sees which sites are looked up.</div>
+                        </div>
+                        <div id="proxyNameServerField" hidden>
+                            <label for="proxyNameServerInput" class="form-label">Address of your name server</label>
+                            <input type="text" class="form-control" id="proxyNameServerInput" autocomplete="off" spellcheck="false" inputmode="decimal" placeholder="1.1.1.1" aria-describedby="proxyNameServerInputError">
+                            <div class="invalid-feedback" id="proxyNameServerInputError"></div>
+                        </div>
                         <div class="mt-switch form-switch p-0 mt-form-wide">
                             <input type="checkbox" class="form-check-input" role="switch" id="proxyPrivateAddressesCheck" aria-describedby="proxyPrivateAddressesHelp">
                             <div>

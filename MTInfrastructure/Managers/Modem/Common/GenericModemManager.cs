@@ -6,6 +6,7 @@ using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Interfaces.Modem;
+using MTCore.Models.Modem;
 using MTInfrastructure.Helpers;
 using System;
 using System.Globalization;
@@ -20,6 +21,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         protected readonly ICommandProcessor _commandProcessor;
         protected readonly ModemSettings _settings;
         internal readonly CancellationTokenSource _instanceCts;
+        protected readonly CancellationToken _stopToken;
         private bool _disposed;
 
         // State Tracking
@@ -83,6 +85,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         public abstract Task<bool> ClearBufferedAudioAsync();
         protected abstract Task<FunctionReturnResult> SendModemAudioDataAsync(byte[] data);
         public abstract bool IsAudioEnabled { get; }
+        public virtual VoiceHelperStateEnum VoiceHelperState => VoiceHelperStateEnum.NotUsed;
+        public virtual KeyPressesModel KeyPresses => KeyPressStatus.Get(ModemType, Information.Model);
+        protected virtual bool AreModemKeysUsed => true;
 
 
         // Properties
@@ -112,6 +117,9 @@ namespace MTInfrastructure.Managers.Modem.Common
         public event EventHandler<ModemStateEventArgs>? OnStateChanged;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived; // To be forwarded by derived class
+        public event EventHandler<AudioDataEventArgs>? OnAppAudioSent;
+        public event EventHandler? OnAppAudioCleared;
+        public event EventHandler<string>? OnCallWarning;
         public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
 
@@ -127,6 +135,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             _settings = settings;
             _systemLogger = systemLogger;
             _instanceCts = new CancellationTokenSource();
+            _stopToken = _instanceCts.Token;
 
             RegisterCommandProcessorEvents();
         }
@@ -171,16 +180,11 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Warning, "Failed basic disable SMS text mode.");
             }
 
+            // Enable echo for reliable parsing
+            await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
+
             // Hang up any residual calls
-            var endCallTransaction = _commandProcessor.CreateTransaction("EndCall");
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CVHU=0", disableLogging: true));
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CHUP", disableLogging: true));
-            endCallTransaction.AddCommand(_commandProcessor.CreateCommand("ATH", disableLogging: true));
-            var (endCallTransactionOk, _) = await _commandProcessor.ExecuteTransactionAsync(endCallTransaction);
-            if (!endCallTransactionOk)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic kill any ongoing/ringing calls if any.");
-            }
+            await SendIndependentCommandsAsync("EndCall", "Hanging up calls that may be left over was not fully confirmed", "AT+CVHU=0", "AT+CHUP", "ATH");
 
             // Basic AT communication test
             var (atOk, _) = await _commandProcessor.SendCommandAsync("AT", disableLogging: true);
@@ -189,9 +193,6 @@ namespace MTInfrastructure.Managers.Modem.Common
                 UpdateStateInternal(ModemStateEnum.Error);
                 return false;
             }
-
-            // Enable echo for reliable parsing
-            await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);   
 
             // Get IMEI
             if (!await UpdateModemInformationAsync(true))
@@ -203,26 +204,12 @@ namespace MTInfrastructure.Managers.Modem.Common
             if (BeforeReady != null) await BeforeReady(this);
 
             // SMS Configuration
-            var smsInitTransaction = _commandProcessor.CreateTransaction("SmsInitialization");
-            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CMGF=1", disableLogging: true)); // Set SMS to Text Mode
-            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CNMI=1,2,0,0,0", disableLogging: true)); // Route SMS URCs (+CMT) directly to TE
-            smsInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CSDH=1", disableLogging: true));
-            var (smsInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(smsInitTransaction);
-            if (!smsInitOk)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic SMS configuration (AT+CMGF=1 / AT+CNMI=1,2...).");
-            }
+            await SendIndependentCommandsAsync("SmsInitialization", "The SMS settings were not fully confirmed", "AT+CMGF=1", "AT+CNMI=1,2,0,0,0", "AT+CSDH=1");
 
             // Call Configuration
-            var callInitTransaction = _commandProcessor.CreateTransaction("CallInitialization");
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CRC=1", disableLogging: true)); // Enable Cellular result codes
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+CLIP=1", disableLogging: true)); // Enable Calling Line Identification Presentation
-            callInitTransaction.AddCommand(_commandProcessor.CreateCommand("AT+MORING=1", disableLogging: true)); // Enable report MO ring URC
-            var (callInitOk, _) = await _commandProcessor.ExecuteTransactionAsync(callInitTransaction);
-            if (!callInitOk)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic call configuration (AT+CLIP=1 / AT+COLP=1 / AT+MORING=1).");
-            }
+            var callCommands = new List<string> { "AT+CRC=1", "AT+CLIP=1" };
+            if (ModemType != ModemTypeEnum.QuectelEG25) callCommands.Add("AT+MORING=1");
+            await SendIndependentCommandsAsync("CallInitialization", "The call settings were not fully confirmed", callCommands.ToArray());
 
             // Start monitoring tasks
             StartStatusMonitoring();
@@ -238,12 +225,27 @@ namespace MTInfrastructure.Managers.Modem.Common
             return true;
         }
 
+        private async Task SendIndependentCommandsAsync(string name, string problem, params string[] commands)
+        {
+            var transaction = _commandProcessor.CreateTransaction(name);
+            transaction.StopOnFailure = false;
+            foreach (string text in commands)
+            {
+                var command = _commandProcessor.CreateCommand(text, disableLogging: true);
+                command.IsSentOnce = true;
+                transaction.AddCommand(command);
+            }
+
+            var (success, _) = await _commandProcessor.ExecuteTransactionAsync(transaction);
+            if (!success) await LogEvent(ModemLogTypeEnum.Warning, $"{problem}: {string.Join(", ", transaction.FailedCommands)}.");
+        }
+
         public Task LogEvent(ModemLogTypeEnum type, string message, ModemATCommandData? relatedCommand = null, bool isUserGenerated = false)
         {
             if (_modemLogger == null) return Task.CompletedTask;
             if (relatedCommand != null && relatedCommand.DisableLogging) return Task.CompletedTask;
 
-            return _modemLogger.LogEvent(type, message, relatedCommand, isUserGenerated);
+            return _modemLogger.LogEvent(type, KeyPressMask.Hide(message), relatedCommand, isUserGenerated);
         }
 
         public virtual async Task<bool> UpdateModemInformationAsync(bool disableLogging = true)
@@ -316,7 +318,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             Task.Run(async () =>
             {
-                while (!_instanceCts.Token.IsCancellationRequested)
+                while (!_stopToken.IsCancellationRequested)
                 {
                     try
                     {
@@ -326,16 +328,16 @@ namespace MTInfrastructure.Managers.Modem.Common
                             await UpdateSignalStrengthAsync();
                             await UpdateNetworkOperatorAsync();
                         }
-                        await Task.Delay(_settings.MonitoringIntervalMs, _instanceCts.Token);
+                        await Task.Delay(_settings.MonitoringIntervalMs, _stopToken);
                     }
                     catch (OperationCanceledException) { break; }
                     catch (Exception ex)
                     {
                         await LogEvent(ModemLogTypeEnum.Error, $"Error in status monitoring loop: {ex.Message}");
-                        await Task.Delay(5000, _instanceCts.Token); // Longer delay on error
+                        await Task.Delay(5000, _stopToken); // Longer delay on error
                     }
                 }
-            }, _instanceCts.Token).FireAndForget(_systemLogger);
+            }, _stopToken).FireAndForget(_systemLogger);
         }
 
         private readonly ModemATCommandData SimStatusATCommand = new ModemATCommandData("AT+CPIN?", ICommandProcessor.DefaultSuccessResponses, ICommandProcessor.DefaultFailureResponses, 5000, true, true);
@@ -493,11 +495,14 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
+        protected virtual void HandleInCallChanged(bool isInCall) { }
+
         protected void SetInCallState(bool inCall)
         {
             if (_isInCall != inCall)
             {
                 _isInCall = inCall;
+                HandleInCallChanged(inCall);
                 // Potentially update overall state if needed? e.g., ModemStateEnum.InCall
                 // Or just rely on IsInCall property.
                 LogEvent(ModemLogTypeEnum.Information, $"Call state changed: {(inCall ? "Active" : "Inactive")}").FireAndForget(_systemLogger);
@@ -514,20 +519,19 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private void StartCallMonitoring()
         {
-            _callMonitorTask = Task.Run(MonitorCallStatusAsync, _instanceCts.Token);
+            _callMonitorTask = Task.Run(MonitorCallStatusAsync, _stopToken);
             _callMonitorTask.FireAndForget(_systemLogger);
         }
 
         private async Task MonitorCallStatusAsync()
         {
-            CancellationToken stopToken = _instanceCts.Token;
-            while (!stopToken.IsCancellationRequested)
+            while (!_stopToken.IsCancellationRequested)
             {
                 try
                 {
                     if (_callMonitorPaused || _currentState != ModemStateEnum.Ready || !_isRadioEnabled)
                     {
-                        await Task.Delay(50, stopToken);
+                        await Task.Delay(50, _stopToken);
                         continue;
                     }
 
@@ -544,7 +548,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     _callMonitorProcessing = false;
                 }
 
-                try { await Task.Delay(50, stopToken); }
+                try { await Task.Delay(50, _stopToken); }
                 catch (OperationCanceledException) { break; }
             }
             await LogEvent(ModemLogTypeEnum.Information, "Call monitoring task finished.");
@@ -552,7 +556,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
         private async Task<bool> UpdateCallStatusInternalAsync()
         {
-            await _callStatusLock.WaitAsync(_instanceCts.Token);
+            await _callStatusLock.WaitAsync(_stopToken);
             try
             {
                 return await ReadCallStatusAsync();
@@ -796,7 +800,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             try
             {
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+                while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
                 var command = _commandProcessor.CreateCommand($"ATD{phoneNumber};", timeout: _settings.DialTimeoutMs);
                 command.IsSentOnce = true;
@@ -874,7 +878,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             int readsWithoutCall = 0;
             for (int attempt = 0; attempt < DialCheckAttempts; attempt++)
             {
-                if (attempt > 0) await Task.Delay(DialCheckDelayMs, _instanceCts.Token);
+                if (attempt > 0) await Task.Delay(DialCheckDelayMs, _stopToken);
                 if (_isDialCanceled) return DialState.Unknown;
 
                 var (success, response) = await _commandProcessor.SendCommandAsync("AT+CLCC", timeout: 2000, isMultiLine: true);
@@ -909,7 +913,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             for (int attempt = 0; attempt < HangUpAttempts; attempt++)
             {
-                if (attempt > 0) await Task.Delay(300, _instanceCts.Token);
+                if (attempt > 0) await Task.Delay(300, _stopToken);
                 if ((await _commandProcessor.SendCommandAsync("AT+CHUP")).success || (await _commandProcessor.SendCommandAsync("ATH")).success) return true;
             }
             await LogEvent(ModemLogTypeEnum.Error, "The modem did not confirm the hang-up. ModemTel will check again.");
@@ -957,7 +961,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 if (hasRingLine) await WaitForRingAsync(number, callSeenAt - RingBeforeCall, ringWaitEnd);
 
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+                while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
                 DateTime lastTryAt = DateTime.MinValue;
                 for (int attempt = 0; attempt < AnswerAttempts || (!hasRingLine && lastTryAt < ringWaitEnd); attempt++)
@@ -981,7 +985,7 @@ namespace MTInfrastructure.Managers.Modem.Common
 
                     if (!await UpdateCallStatusInternalAsync())
                     {
-                        await Task.Delay(300, _instanceCts.Token);
+                        await Task.Delay(300, _stopToken);
                         await UpdateCallStatusInternalAsync();
                     }
                     if (_callAnswered) return CallAnswerResultEnum.Answered;
@@ -1011,7 +1015,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             while (DateTime.UtcNow < until && Interlocked.Read(ref _lastRingTicks) < since.Ticks
                 && !_isAnswerCanceled && !_callAnswered && _currentIncomingNumber == number)
             {
-                await Task.Delay(50, _instanceCts.Token);
+                await Task.Delay(50, _stopToken);
             }
         }
 
@@ -1026,7 +1030,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             try
             {
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+                while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
                 _ignoreCurrentCallEndEvent = disableEndCallEventForNext;
 
@@ -1092,7 +1096,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             try
             {
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+                while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
                 _ignoreCurrentCallMissEvent = disableMissCallEventForNext && _currentIncomingNumber != null;
 
@@ -1158,7 +1162,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             try
             {
                 _callMonitorPaused = true;
-                while (_callMonitorProcessing) await Task.Delay(50, _instanceCts.Token);
+                while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
                 var (modeOk, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=1");
                 if (!modeOk)
@@ -1409,7 +1413,16 @@ namespace MTInfrastructure.Managers.Modem.Common
             {
                 return new FunctionReturnResult { Code = "AudioNotActive", Message = "Cannot send audio data: Not in call or audio not enabled." };
             }
-            return await SendModemAudioDataAsync(data); // Call derived class implementation
+            var result = await SendModemAudioDataAsync(data); // Call derived class implementation
+            if (result.Success && result.Code == null) OnAppAudioSent?.Invoke(this, new AudioDataEventArgs(data, AudioSampleRate, AudioBitsPerSample, AudioChannels));
+            return result;
+        }
+
+        async Task<bool> IModemManager.ClearBufferedAudioAsync()
+        {
+            bool isCleared = await ClearBufferedAudioAsync(); // Call derived class implementation
+            if (isCleared) OnAppAudioCleared?.Invoke(this, EventArgs.Empty);
+            return isCleared;
         }
 
         public virtual async Task<bool> SetAudioVolumeAsync(int volume)
@@ -1441,6 +1454,17 @@ namespace MTInfrastructure.Managers.Modem.Common
             OnAudioDataReceived?.Invoke(this, args);
         }
 
+        protected void RaiseCallWarning(string warning)
+        {
+            OnCallWarning?.Invoke(this, warning);
+        }
+
+        protected void RaiseDtmfReceived(string digit)
+        {
+            OnDtmfReceived?.Invoke(this, new DtmfEventArgs(digit));
+            LogEvent(ModemLogTypeEnum.Unsolicited, $"{KeyPressMask.Count(1)} received").FireAndForget(_systemLogger);
+        }
+
         // --- DTMF Management Implementation ---
         public virtual async Task<bool> SendDtmfAsync(string digits)
         {
@@ -1453,33 +1477,36 @@ namespace MTInfrastructure.Managers.Modem.Common
             // Basic validation
             if (!digits.All(c => "0123456789*#ABCD".Contains(c)))
             {
-                await LogEvent(ModemLogTypeEnum.Warning, $"Invalid DTMF characters: {digits}");
+                await LogEvent(ModemLogTypeEnum.Warning, "Key presses not sent: at least one character is not a valid key.");
                 return false;
             }
 
             try
             {
                 bool success = true;
+                int sent = 0;
                 foreach (char digit in digits)
                 {
                     var command = _commandProcessor.CreateCommand($"AT+VTS=\"{digit}\"", timeout: DigitTimeoutMs);
                     command.IsSentOnce = true;
+                    command.IsPrivate = true;
                     (success, _) = await _commandProcessor.SendCommandAsync(command);
                     if (!success) break;
+                    sent++;
                 }
                 if (success)
                 {
-                    await LogEvent(ModemLogTypeEnum.Information, $"DTMF tones sent: {digits}");
+                    await LogEvent(ModemLogTypeEnum.Information, $"{KeyPressMask.Count(sent)} sent");
                 }
                 else
                 {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Not all DTMF tones were confirmed: {digits}");
+                    await LogEvent(ModemLogTypeEnum.Warning, $"Not all key presses were confirmed: {sent} of {digits.Length}");
                 }
                 return success;
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception sending DTMF tones {digits}: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Key presses could not be sent: {ex.GetType().Name}");
                 return false;
             }
         }
@@ -1556,7 +1583,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 version = ++_ussdVersion;
             }
 
-            if (state != UssdState.None) EndUssdAfterTimeoutAsync(state, version, _instanceCts.Token).FireAndForget(_systemLogger);
+            if (state != UssdState.None) EndUssdAfterTimeoutAsync(state, version, _stopToken).FireAndForget(_systemLogger);
             return version;
         }
 
@@ -1661,7 +1688,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         }
         private void HandleDtmfFromProcessor(object? sender, DtmfEventArgs e)
         {
-            OnDtmfReceived?.Invoke(this, e);
+            if (AreModemKeysUsed) OnDtmfReceived?.Invoke(this, e);
         }
         private void HandleUssdFromProcessor(object? sender, UssdEventArgs e)
         {
@@ -1688,6 +1715,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     _instanceCts.Cancel(); // Signal all background tasks to stop
 
                     UnregisterCommandProcessorEvents();
+                    HandleInCallChanged(false);
 
                     // Wait briefly for monitor tasks
                     try { _callMonitorTask?.Wait(TimeSpan.FromMilliseconds(500)); } catch { }

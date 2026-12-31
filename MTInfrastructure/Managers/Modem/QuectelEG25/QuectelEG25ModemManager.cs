@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using MTCore.Entities.Enums;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem;
@@ -6,6 +6,8 @@ using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem.Quectel;
 using MTCore.Interfaces.Modem;
+using MTCore.Models.Modem;
+using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.Modem.Common;
 
 namespace MTInfrastructure.Managers.Modem.Quectel
@@ -15,9 +17,15 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         private readonly QuectelEG25AudioProcessor? _quectelAudioProcessor;
         private readonly QuectelUacInfo? _uacInfo;
         private readonly QuectelVoiceBridge? _voiceBridge;
+        private readonly QuectelKeyHelper? _keyHelper;
+        private readonly QuectelKeySource? _keySource;
+        private static readonly TimeSpan MaxKeyHelperWait = TimeSpan.FromSeconds(10);
 
         public override ModemTypeEnum ModemType => ModemTypeEnum.QuectelEG25;
         public override bool IsAudioEnabled => _quectelAudioProcessor.IsAudioEnabled;
+        public override VoiceHelperStateEnum VoiceHelperState => _voiceBridge?.State ?? VoiceHelperStateEnum.NotUsed;
+        public override KeyPressesModel KeyPresses => KeyPressStatus.Get(_keyHelper?.GetStatus(IMEI) ?? (KeyPressStateEnum.NotUsed, null, null), _voiceBridge?.IsLinkLost == true);
+        protected override bool AreModemKeysUsed => _keySource?.IsUsed != true;
 
         public QuectelEG25ModemManager(
             ICommandProcessor commandProcessor,
@@ -25,12 +33,15 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             ModemSettings settings,
             ILogger systemLogger,
             QuectelUacInfo? uacInfo,
-            QuectelVoiceBridge? voiceBridge = null
+            QuectelVoiceBridge? voiceBridge = null,
+            QuectelKeyHelper? keyHelper = null
         )
             : base(commandProcessor, modemLogger, settings, systemLogger)
         {
             _uacInfo = uacInfo;
             _voiceBridge = voiceBridge;
+            _keyHelper = keyHelper;
+            if (keyHelper != null) _keySource = new QuectelKeySource(keyHelper, () => IMEI, RaiseDtmfReceived, RaiseCallWarning);
 
             // Uac info could be null as it may require initalization
             if (_uacInfo != null)
@@ -41,9 +52,17 @@ namespace MTInfrastructure.Managers.Modem.Quectel
                     RaiseAudioDataReceived(args);
                 };
 
+                _quectelAudioProcessor.OnVoiceHelperWarning += (sender, warning) => RaiseCallWarning(warning);
+
                 OnCallAnswered += async (sender, args) => await _quectelAudioProcessor?.StartAudioProcessingAsync();
                 OnCallEnded += async (sender, args) => await _quectelAudioProcessor?.StopAudioProcessingAsync();
             }
+        }
+
+        protected override void HandleInCallChanged(bool isInCall)
+        {
+            if (isInCall) _keySource?.StartCall();
+            else _keySource?.EndCall();
         }
 
         public override async Task<bool> InitializeAsync(bool setInitalizeSuccessStatus)
@@ -68,6 +87,9 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
 
             if (_voiceBridge != null) await _voiceBridge.EnsureRunningAsync(AudioSampleRate);
+            if (_keyHelper != null) await Task.WhenAny(_keyHelper.EnsureRunningAsync(_stopToken), Task.Delay(MaxKeyHelperWait));
+
+            await QuectelNoticePort.EnsureAllPorts(_commandProcessor, (type, message) => LogEvent(type, message));
 
             // Enable DTMF
             var dtmfEnableResult = await _commandProcessor.SendCommandAsync("AT+QTONEDET=1", disableLogging: true);

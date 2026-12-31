@@ -1,4 +1,5 @@
 using MTCore.Entities.Api;
+using MTInfrastructure.Managers.Api;
 using MTInfrastructure.Managers.Phone;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ namespace ModemTelApp.Controllers.Api.v1
     /// </summary>
     [ApiController]
     [Route("api/v1/numbers")]
-    public class ApiV1PhoneNumbersController : ControllerBase
+    public class ApiV1PhoneNumbersController : ApiV1ControllerBase
     {
         private readonly PhoneNumberManager _phoneNumberManager;
         private readonly PlanManager _planManager;
@@ -32,6 +33,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Number)]
         public async Task<IActionResult> GetPlan(string id)
         {
             var result = await _planManager.GetPlan(id);
@@ -57,6 +59,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Number)]
         public async Task<IActionResult> StartPlanSync(string id)
         {
             var result = await _balanceCheckManager.StartSync(id, true);
@@ -95,6 +98,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ApiNumberScope(ApiNumberScopeEnum.NumberList)]
         public async Task<IActionResult> GetPhoneNumbers()
         {
             try
@@ -114,7 +118,7 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Filter out inactive numbers
-                var activeNumbers = result.Data.Where(n => n.IsActive).ToList();
+                var activeNumbers = result.Data.Where(n => n.IsActive && ApiNumberGuard.CanUse(apiKeyData, n.Id)).ToList();
 
                 return Ok(new { data = activeNumbers });
             }
@@ -140,7 +144,8 @@ namespace ModemTelApp.Controllers.Api.v1
         ///         "friendlyName": "Office Line",
         ///         "canMakeCalls": true,
         ///         "canSendSms": true,
-        ///         "webhookUrl": "https://example.com/webhooks",
+        ///         "incomingCallEventWebhookUrl": "https://example.com/webhooks/calls",
+        ///         "incomingSMSEventWebhookUrl": "https://example.com/webhooks/messages",
         ///         "isActive": true,
         ///         "isInUse": false
         ///       }
@@ -155,6 +160,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Number)]
         public async Task<IActionResult> GetPhoneNumberById(string id)
         {
             try
@@ -203,7 +209,8 @@ namespace ModemTelApp.Controllers.Api.v1
         ///         "friendlyName": "Office Line",
         ///         "canMakeCalls": true,
         ///         "canSendSms": true,
-        ///         "webhookUrl": "https://example.com/webhooks",
+        ///         "incomingCallEventWebhookUrl": "https://example.com/webhooks/calls",
+        ///         "incomingSMSEventWebhookUrl": "https://example.com/webhooks/messages",
         ///         "isActive": true,
         ///         "isInUse": false
         ///       }
@@ -219,6 +226,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.NumberAddress)]
         public async Task<IActionResult> GetPhoneNumberByCountryCodeAndNumber(string countryCode, string number)
         {
             try

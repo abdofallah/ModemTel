@@ -16,6 +16,10 @@ const PlanRuleUnitOptions = [
 	{ value: "GB", label: "GB" },
 	{ value: "Messages", label: "Messages" },
 ];
+const PlanRuleMissingOptions = [
+	{ value: "Error", label: "Show an error" },
+	{ value: "Zero", label: "Count it as 0 left" },
+];
 const PlanRuleTargets = {
 	BundleLeft: "left",
 	BundleUsed: "used",
@@ -26,6 +30,7 @@ const PlanRunStatusLabels = {
 	Waiting: { label: "Not started", tone: "" },
 	Running: { label: "Running", tone: "info" },
 	Succeeded: { label: "Worked", tone: "success" },
+	Partial: { label: "Partly worked", tone: "warning" },
 	Failed: { label: "Did not work", tone: "danger" },
 	Canceled: { label: "Stopped", tone: "" },
 };
@@ -55,13 +60,20 @@ function planRunPageHtml(page) {
 		</li>`;
 }
 
-function planRunMethodHtml(method) {
+function getPlanZeroText(rule) {
+	return `${rule.value}, because the line is missing`;
+}
+
+function planRunMethodHtml(method, showsProblem) {
 	const found = method.rules.filter((rule) => rule.isFound).map((rule) => rule.value);
+	const zeros = method.rules.filter((rule) => rule.isZeroConcluded).map(getPlanZeroText);
 	return `
 		<div>
 			<div class="mt-part-head"><strong class="mt-break">${escapeHtml(method.name)}</strong>${statusBadgeHtml(PlanRunStatusLabels, method.status)}</div>
 			${method.pages.length === 0 ? "" : `<ol class="mt-replies">${method.pages.map(planRunPageHtml).join("")}</ol>`}
 			${found.length === 0 ? "" : `<div class="mt-small">Found: <strong class="mt-num">${escapeHtml(found.join(", "))}</strong></div>`}
+			${zeros.map((text) => `<div class="mt-small">Counted as <strong class="mt-num">${escapeHtml(text)}</strong></div>`).join("")}
+			${showsProblem && method.message ? `<div class="mt-small mt-text-warning mt-break">${escapeHtml(toSentence(method.message))}</div>` : ""}
 		</div>`;
 }
 
@@ -71,10 +83,12 @@ function planRunHtml(run) {
 			? `<div role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${escapeHtml(run.step || "Running")}</div>`
 			: run.status === "Failed"
 				? noticeHtml("danger", "warning", `${escapeHtml(getPlanRunMessage(run))} Nothing was changed.${run.code === "NO_REPLY" ? planNetworkHintHtml() : ""}`)
-				: run.status === "Canceled"
-					? noticeHtml("info", "info", "The check was stopped. Nothing was changed.")
-					: "";
-	return `<div class="mt-stack">${notice}${run.methods.map(planRunMethodHtml).join("")}</div>`;
+				: run.status === "Partial"
+					? noticeHtml("warning", "warning", `${escapeHtml(getPlanRunMessage(run))}${run.code === "NO_REPLY" ? planNetworkHintHtml() : ""}`)
+					: run.status === "Canceled"
+						? noticeHtml("info", "info", "The check was stopped. Nothing was changed.")
+						: "";
+	return `<div class="mt-stack">${notice}${run.methods.map((method) => planRunMethodHtml(method, run.methods.length > 1)).join("")}</div>`;
 }
 
 function planNetworkHintHtml() {
@@ -121,12 +135,14 @@ function planSmsHtml(path) {
 
 function planRuleHtml(rule, methodIndex, ruleIndex) {
 	const path = `syncMethods.${methodIndex}.rules.${ruleIndex}`;
+	const canCountAsZero = rule.target === "BundleLeft" && PlanDraft.syncMethods[methodIndex].type === "Ussd";
+	const missing = canCountAsZero ? planSelectHtml({ path: `${path}.whenMissing`, label: "If this line is missing", options: PlanRuleMissingOptions, isStructural: true, help: "Choose 0 only if your operator hides a bundle when it is used up." }) : "";
 	const advanced = [
 		planTextHtml({ path: `${path}.pattern`, label: "Regular expression", isWide: true }),
 		rule.target === "Expiry"
 			? planTextHtml({ path: `${path}.dateFormat`, label: "Date format", type: "optional", placeholder: "dd/MM/yyyy", help: "Only needed for unusual dates." })
 			: planSelectHtml({ path: `${path}.unit`, label: "Unit", type: "optional", options: PlanRuleUnitOptions }),
-		planSwitchHtml({ path: `${path}.isRequired`, label: "The check fails when this is not found", isWide: true }),
+		planSwitchHtml({ path: `${path}.isRequired`, label: rule.whenMissing === "Zero" ? "The check fails when this line cannot be read" : "The check fails when this is not found", isWide: true }),
 	].join("");
 	return `
 		<li class="mt-part">
@@ -134,7 +150,7 @@ function planRuleHtml(rule, methodIndex, ruleIndex) {
 				<div class="min-w-0"><strong class="mt-break">${escapeHtml(getPlanRuleTitle(rule))}</strong> <span data-rule-result="${escapeHtml(rule.id)}"></span></div>
 				<button type="button" class="btn btn-danger btn-sm" data-remove-rule="${ruleIndex}" data-method="${methodIndex}" data-key="remove-rule-${escapeHtml(rule.id)}">Remove</button>
 			</div>
-			<div class="mt-form-grid">${planDetailsHtml(`rule-${rule.id}`, "Advanced", advanced)}</div>
+			<div class="mt-form-grid">${missing}${planDetailsHtml(`rule-${rule.id}`, "Advanced", advanced)}</div>
 		</li>`;
 }
 
@@ -159,7 +175,7 @@ function planCheckStepHtml() {
 	const add = [planButtonHtml("add-ussd", "Dial a code", { isDisabled: isFull }), planButtonHtml("add-sms", "Send a message", { isDisabled: isFull })].join("");
 	const intro = `
 		${noticeHtml("warning", "warning", "Operator menus can also sell plans. Choose only answers that show a balance. ModemTel stores the text of every answer you choose, and stops without sending anything if that text has changed.")}
-		<p class="mt-soft mb-0 mt-3">This is optional. Without it, ModemTel uses its own count. ${PlanDraft.syncMethods.length > 1 ? "A check runs all of these, and changes something only when all of them work." : ""}</p>`;
+		<p class="mt-soft mb-0 mt-3">This is optional. Without it, ModemTel uses its own count. ${PlanDraft.syncMethods.length > 1 ? "A check runs all of these. When one does not work, the values from the others are still saved." : ""}</p>`;
 	return [
 		planCardHtml("Ask the operator for the balance", intro, { endHtml: add }),
 		...PlanDraft.syncMethods.map(planMethodHtml),
@@ -309,7 +325,9 @@ function planApplyHtml(run) {
 function getPlanRuleResultHtml(ruleId) {
 	const result = CurrentPlanTest?.run?.methods[0]?.rules.find((rule) => rule.ruleId === ruleId);
 	if (!result || CurrentPlanTest.run.status === "Running") return "";
-	return result.isFound ? badgeHtml(`Found ${result.value}`, "success") : badgeHtml(result.message || "Not found", "danger");
+	if (result.isFound) return badgeHtml(`Found ${result.value}`, "success");
+	if (result.isZeroConcluded) return `<span class="d-block mt-small mt-text-warning mt-break">${escapeHtml(getPlanZeroText(result))}</span>`;
+	return `${badgeHtml("Not found", "danger")}${result.message ? `<span class="d-block mt-small mt-break">${escapeHtml(toSentence(result.message))}</span>` : ""}`;
 }
 
 function renderPlanTest() {
@@ -423,8 +441,9 @@ async function addPlanRule(area) {
 	try {
 		const suggestion = await SuggestPlanRuleToAPI({ text: reply.value, start: start, length: length, target: target, kind: bundle?.kind ?? null });
 		if (!PlanDraft?.syncMethods.includes(method)) return;
+		const replaced = method.rules.find((rule) => rule.target === target && rule.bundleId === (bundleId || null));
 		method.rules = method.rules.filter((rule) => rule.target !== target || rule.bundleId !== (bundleId || null));
-		method.rules.push({ id: createPlanPartId("rule"), target: target, bundleId: bundleId || null, pattern: suggestion.pattern, unit: suggestion.unit, dateFormat: suggestion.dateFormat, isRequired: target !== "NothingActive" });
+		method.rules.push({ id: createPlanPartId("rule"), target: target, bundleId: bundleId || null, pattern: suggestion.pattern, unit: suggestion.unit, dateFormat: suggestion.dateFormat, isRequired: target !== "NothingActive", whenMissing: replaced?.whenMissing ?? "Error" });
 		renderPlanStep();
 		showSuccess(suggestion.preview ? `ModemTel will read "${suggestion.preview}". Test again to check it.` : "Value added. Test again to check it.");
 	} catch (error) {

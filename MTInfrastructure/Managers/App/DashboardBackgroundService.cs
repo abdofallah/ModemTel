@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MTInfrastructure.Managers.Modem;
+using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Managers.Recordings;
 using MTInfrastructure.Repositories.Modem;
 
 namespace MTInfrastructure.Managers.App
@@ -15,6 +17,9 @@ namespace MTInfrastructure.Managers.App
         private readonly PlanUsageTracker _planUsageTracker;
         private readonly BalanceCheckManager _balanceCheckManager;
         private readonly UpdateManager _updateManager;
+        private readonly RecordingManager _recordingManager;
+        private readonly TelemetryManager _telemetryManager;
+        private readonly ModemPortsService _modemPortsService;
         private readonly AppSettingsManager _appSettingsManager;
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ILogger<DashboardBackgroundService> _logger;
@@ -28,6 +33,9 @@ namespace MTInfrastructure.Managers.App
             PlanUsageTracker planUsageTracker,
             BalanceCheckManager balanceCheckManager,
             UpdateManager updateManager,
+            RecordingManager recordingManager,
+            TelemetryManager telemetryManager,
+            ModemPortsService modemPortsService,
             AppSettingsManager appSettingsManager,
             ModemLogsRepository modemLogsRepository,
             ILogger<DashboardBackgroundService> logger)
@@ -37,6 +45,9 @@ namespace MTInfrastructure.Managers.App
             _planUsageTracker = planUsageTracker;
             _balanceCheckManager = balanceCheckManager;
             _updateManager = updateManager;
+            _recordingManager = recordingManager;
+            _telemetryManager = telemetryManager;
+            _modemPortsService = modemPortsService;
             _appSettingsManager = appSettingsManager;
             _modemLogsRepository = modemLogsRepository;
             _logger = logger;
@@ -51,6 +62,11 @@ namespace MTInfrastructure.Managers.App
                 RunEvery(TimeSpan.FromMinutes(1), "starting balance checks", _balanceCheckManager.StartDueChecks, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(5), "restoring network modes", _balanceCheckManager.RestoreNetworks, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(30), "deleting old modem logs", DeleteOldLogs, stoppingToken),
+                RunEvery(TimeSpan.FromMinutes(1), "deleting old recordings", _recordingManager.DeleteOldRecordings, stoppingToken),
+                RunEvery(TimeSpan.FromMinutes(1), "checking the disk for recordings", _recordingManager.CheckDisk, stoppingToken),
+                RunEvery(TimeSpan.FromSeconds(5), "watching the connection to the helpers in the modem", _modemPortsService.WatchHelperLink, stoppingToken),
+                RunEvery(TimeSpan.FromSeconds(30), "checking the helpers in the modem", _modemPortsService.RecheckHelpers, stoppingToken),
+                RunEvery(TimeSpan.FromMinutes(1), "sending telemetry", _telemetryManager.SendHeartbeat, stoppingToken),
                 RunEvery(TimeSpan.FromDays(1), "checking for updates", _updateManager.CheckForUpdates, stoppingToken)
             );
         }

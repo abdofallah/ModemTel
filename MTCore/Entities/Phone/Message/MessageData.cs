@@ -1,8 +1,9 @@
-﻿using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson;
 
 namespace MTCore.Entities.Phone.Message
 {
+    [BsonIgnoreExtraElements]
     public class MessageData
     {
         [BsonId]

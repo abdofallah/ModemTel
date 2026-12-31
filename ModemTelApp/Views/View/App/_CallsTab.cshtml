@@ -43,5 +43,55 @@
         <h2 class="offcanvas-title" id="callDetailsTitle">Call</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
-    <div class="offcanvas-body" id="callDetailsBody"></div>
+    <div class="offcanvas-body">
+        <section class="mt-listen" id="callListen" aria-label="Listen to this call" hidden>
+            <div class="mt-listen-head">
+                <div class="min-w-0"><span id="listenStateText" role="status"></span> <span id="listenTime" hidden></span></div>
+                <button type="button" class="btn btn-primary btn-sm" id="startListenButton" hidden><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#listen"></use></svg> Listen</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="stopListenButton" hidden>Stop listening</button>
+            </div>
+            <p class="mt-soft mt-small mb-0">Nobody in the call can hear you.</p>
+            <div class="mt-stack" id="listenControls" hidden>
+                <div class="mt-listen-side">
+                    <div><strong>Other person</strong><div class="mt-soft mt-small">The phone on the other side</div></div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-listen-mute="remote" aria-label="Mute other person"></button>
+                    <div class="mt-meter" aria-hidden="true"><span data-listen-level="remote"></span></div>
+                </div>
+                <div class="mt-listen-side">
+                    <div><strong>ModemTel</strong><div class="mt-soft mt-small">Your app or spoken text</div></div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-listen-mute="app" aria-label="Mute modemtel"></button>
+                    <div class="mt-meter" aria-hidden="true"><span data-listen-level="app"></span></div>
+                </div>
+                <div>
+                    <label for="listenVolumeInput" class="form-label">Volume</label>
+                    <input type="range" class="form-range" id="listenVolumeInput" min="0" max="100" step="5" value="100">
+                </div>
+            </div>
+        </section>
+        <section class="mt-listen" id="callRecording" aria-labelledby="callRecordingTitle" hidden>
+            <div class="mt-listen-head">
+                <h3 class="mt-card-title" id="callRecordingTitle">Recording</h3>
+                <span class="mt-soft mt-small" id="recordingInfo"></span>
+            </div>
+            <div id="recordingMessage"></div>
+            <div class="mt-stack" id="recordingPlayer" hidden>
+                <audio class="mt-audio" id="recordingAudio" controls controlslist="nodownload" preload="none" aria-label="Recording of this call"></audio>
+                <div class="mt-stack">
+                    <div class="mt-listen-side">
+                        <strong>Other person</strong>
+                        <button type="button" class="btn btn-secondary btn-sm" data-recording-mute="remote" aria-label="Mute other person in the recording"></button>
+                    </div>
+                    <div class="mt-listen-side">
+                        <strong>ModemTel</strong>
+                        <button type="button" class="btn btn-secondary btn-sm" data-recording-mute="app" aria-label="Mute modemtel in the recording"></button>
+                    </div>
+                </div>
+                <div class="mt-chips">
+                    <a class="btn btn-secondary btn-sm" id="downloadRecordingLink" download><svg class="mt-icon" aria-hidden="true"><use href="/img/icons.svg#download"></use></svg> Download</a>
+                    <button type="button" class="btn btn-danger btn-sm" id="deleteRecordingButton">Delete</button>
+                </div>
+            </div>
+        </section>
+        <div id="callDetailsBody"></div>
+    </div>
 </div>

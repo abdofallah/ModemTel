@@ -43,6 +43,7 @@ namespace MTInfrastructure.Managers.Proxy
         private string? _message = "The modem's data connection is being checked";
         private bool _wasRefused = false;
         private DateTime? _startedAt = null;
+        private ProxyDataAmount? _countersAtStart = null;
 
         public ProxyServer(ProxyConfigData config, IModemDataPath dataPath, ProxyDataMeter meter, Func<IPAddress, bool> isModemAddress, ProxyTimings timings, ILogger logger)
         {
@@ -95,6 +96,7 @@ namespace MTInfrastructure.Managers.Proxy
 
             _listener = listener;
             _startedAt = DateTime.UtcNow;
+            _countersAtStart = await _dataPath.ReadCounters(_stop.Token);
             await UpdateState();
             _acceptTask = Task.Run(AcceptConnections);
             _monitorTask = Task.Run(Monitor);
@@ -116,6 +118,8 @@ namespace MTInfrastructure.Managers.Proxy
             lock (_sync) open = _connections.ToArray();
             await Task.WhenAny(Task.WhenAll(open), Task.Delay(_timings.Stop));
 
+            await _dataPath.Stop();
+            await CountDevice(CancellationToken.None);
             if (!await _meter.Flush(true)) _logger.LogWarning("The last data use of the proxy could not be saved completely");
         }
 
@@ -224,6 +228,7 @@ namespace MTInfrastructure.Managers.Proxy
                     {
                         bool isStopped;
                         lock (_sync) isStopped = _state == ProxyStateEnum.StoppedByPlan;
+                        await CountDevice(_stop.Token);
                         await _meter.Flush(isStopped);
                         await UpdateState();
                     }
@@ -236,8 +241,30 @@ namespace MTInfrastructure.Managers.Proxy
             catch (OperationCanceledException) { /* Ignore */ }
         }
 
+        private async Task CountDevice(CancellationToken cancellationToken)
+        {
+            var counters = await _dataPath.ReadCounters(cancellationToken);
+            if (counters != null && _countersAtStart != null) _meter.CountDevice(counters.Sent - _countersAtStart.Sent, counters.Received - _countersAtStart.Received);
+        }
+
         private async Task UpdateState()
         {
+            bool isRunning;
+            bool wasRefused;
+            lock (_sync) (isRunning, wasRefused) = (_state == ProxyStateEnum.Running, _wasRefused);
+            if (!isRunning)
+            {
+                var plan = await _meter.Check();
+                if (plan.Success && wasRefused) plan = await _meter.Prepare();
+                if (!plan.Success)
+                {
+                    StopByPlan(plan);
+                    await _dataPath.Stop();
+                    return;
+                }
+                _dataPath.Start(_config.NameServer);
+            }
+
             FunctionReturnResult available;
             try
             {
@@ -254,19 +281,7 @@ namespace MTInfrastructure.Managers.Proxy
                 return;
             }
 
-            bool isRunning;
-            bool wasRefused;
-            lock (_sync) (isRunning, wasRefused) = (_state == ProxyStateEnum.Running, _wasRefused);
             if (isRunning) return;
-
-            var plan = await _meter.Check();
-            if (plan.Success && wasRefused) plan = await _meter.Prepare();
-            if (!plan.Success)
-            {
-                StopByPlan(plan);
-                return;
-            }
-
             lock (_sync)
             {
                 _wasRefused = false;

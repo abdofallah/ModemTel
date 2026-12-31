@@ -99,18 +99,16 @@ namespace MTInfrastructure.Managers.Audio
             }
 
             if (format.Channels == 2) samples = new StereoToMonoSampleProvider(samples);
-            if (format.SampleRate != sampleRate) samples = new WdlResamplingSampleProvider(samples, sampleRate);
 
-            var pcm = new SampleToWaveProvider16(samples);
-            int maxBytes = MaxAudioSeconds * sampleRate * 2;
-            using var output = new MemoryStream();
-            var buffer = new byte[8192];
+            int maxSamples = MaxAudioSeconds * format.SampleRate;
+            var sound = new List<float>();
+            var buffer = new float[8192];
             int read;
-            while (output.Length < maxBytes && (read = pcm.Read(buffer, 0, buffer.Length)) > 0)
+            while (sound.Count < maxSamples && (read = samples.Read(buffer, 0, Math.Min(buffer.Length, maxSamples - sound.Count))) > 0)
             {
-                output.Write(buffer, 0, read);
+                sound.AddRange(new ArraySegment<float>(buffer, 0, read));
             }
-            return output.ToArray();
+            return SampleRateConverter.ToPcm16(SampleRateConverter.Convert(sound.ToArray(), format.SampleRate, sampleRate));
         }
     }
 }

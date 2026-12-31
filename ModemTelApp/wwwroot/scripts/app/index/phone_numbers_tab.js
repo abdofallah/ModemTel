@@ -290,7 +290,7 @@ async function deleteNumber() {
 	if (phoneNumber === null || IsSavingNumber) return;
 	const isConfirmed = await new BootstrapConfirmDialog({
 		title: `Delete ${getPhoneNumberTitle(phoneNumber)}?`,
-		message: "The number and its plan are removed. Its call and message history stays.",
+		message: "The number and its plan are removed. Its call and message history and its recordings stay.",
 		confirmText: "Delete",
 		confirmButtonClass: "btn-danger",
 	}).show();
@@ -318,7 +318,7 @@ function updateNumberDeleteCard() {
 	const hasModem = Boolean(phoneNumber?.modemIMEI);
 	numberDeleteCard.prop("hidden", phoneNumber === null);
 	deleteNumberButton.prop("disabled", hasModem || IsSavingNumber);
-	numberDeleteNote.text(hasModem ? "First remove it from its modem." : "Its call and message history stays.");
+	numberDeleteNote.text(hasModem ? "First remove it from its modem." : "Its call and message history and its recordings stay.");
 }
 
 function showNumberManagerMessage(html) {
@@ -358,6 +358,7 @@ function fillNumberManager() {
 	numberPermissionsCard.prop("hidden", isNewNumber());
 	updateNumberModemField(phoneNumber);
 	updateNumberDeleteCard();
+	fillNumberRecording(phoneNumber);
 
 	const data = isNewNumber() ? NewNumberData : getNumberFormData(phoneNumber);
 	if (CurrentEditNumberData === null) {
@@ -378,7 +379,10 @@ function renderNumbersPage() {
 }
 
 function showNumbersPage([id = null]) {
-	if (id !== CurrentEditNumberId) CurrentEditNumberData = null;
+	if (id !== CurrentEditNumberId) {
+		CurrentEditNumberData = null;
+		CurrentNumberRecordingData = null;
+	}
 	CurrentEditNumberId = id;
 	numbersListView.prop("hidden", id !== null);
 	numberManagerView.prop("hidden", id === null);
@@ -388,11 +392,12 @@ function showNumbersPage([id = null]) {
 function hideNumbersPage() {
 	CurrentEditNumberId = null;
 	CurrentEditNumberData = null;
+	CurrentNumberRecordingData = null;
 }
 
 function hasUnsavedNumberChanges(nextRoute) {
 	if (nextRoute?.name === "numbers" && nextRoute.params[0] === CurrentEditNumberId) return false;
-	return checkNumberHasChanges().hasChanges;
+	return checkNumberHasChanges().hasChanges || checkNumberRecordingHasChanges().hasChanges;
 }
 
 function fillCountryOptions() {

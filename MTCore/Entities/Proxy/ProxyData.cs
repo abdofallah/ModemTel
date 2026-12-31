@@ -19,6 +19,7 @@ namespace MTCore.Entities.Proxy
         public const string AdapterMissing = "PROXY_ADAPTER_MISSING";
         public const string AdapterDisabled = "PROXY_ADAPTER_DISABLED";
         public const string NoConnection = "PROXY_NO_CONNECTION";
+        public const string LinkLost = "PROXY_LINK_LOST";
         public const string ListenFailed = "PROXY_LISTEN_FAILED";
         public const string PlanCheckFailed = "PROXY_PLAN_CHECK_FAILED";
         public const string AddressRefused = "PROXY_ADDRESS_REFUSED";
@@ -52,6 +53,7 @@ namespace MTCore.Entities.Proxy
         public int IdleTimeoutSeconds { get; set; } = 300;
         public List<string> AllowedClients { get; set; } = new List<string>();
         public bool AllowPrivateAddresses { get; set; } = false;
+        public string? NameServer { get; set; } = null;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 

@@ -24,6 +24,9 @@ namespace MTCore.Models.Modem
         public ModemStateEnum State { get; set; } = ModemStateEnum.Unknown;
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public ModemSimStateEnum SimState { get; set; } = ModemSimStateEnum.Unknown;
+        [JsonConverter(typeof(JsonStringEnumConverter))]
+        public VoiceHelperStateEnum VoiceHelperState { get; set; } = VoiceHelperStateEnum.NotUsed;
+        public KeyPressesModel? KeyPresses { get; set; } = null;
         public string? OperatorName { get; set; } = null;
         public int? SignalStrength { get; set; } = null;
         public bool IsInCall { get; set; } = false;

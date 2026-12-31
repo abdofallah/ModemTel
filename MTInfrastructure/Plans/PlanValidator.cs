@@ -99,6 +99,11 @@ namespace MTInfrastructure.Plans
                 var bundle = bundles.FirstOrDefault(b => b.Id == rule.BundleId);
                 if ((needsBundle || rule.BundleId != null) && rule.Target != PlanRuleTargetEnum.Credit && bundle == null) return "A rule points to a bundle that is not in the plan";
                 if (needsBundle && bundle!.IsUnlimited) return $"{bundle.Name} is unlimited, so it cannot have an amount rule";
+                if (!Enum.IsDefined(rule.WhenMissing)) return "Choose what a missing line means";
+                if (rule.WhenMissing == PlanRuleMissingEnum.Zero && (rule.Target != PlanRuleTargetEnum.BundleLeft || method.Type != PlanSyncTypeEnum.Ussd))
+                {
+                    return "Only the amount left of a bundle in a USSD menu can count as 0 when its line is missing";
+                }
                 string? problem = PlanRules.GetPatternError(rule);
                 if (problem != null) return problem;
             }

@@ -34,6 +34,7 @@ const ProxyChanges = ChangesHelper.define({
 	idleTimeoutSeconds: "number",
 	allowedClients: "set",
 	allowPrivateAddresses: "boolean",
+	nameServer: "text",
 });
 
 /** Element Selectors **/
@@ -57,6 +58,9 @@ const proxyAdvanced = proxyBody.find("#proxyAdvanced");
 const proxyMaxConnectionsInput = proxyBody.find("#proxyMaxConnectionsInput");
 const proxyIdleTimeoutInput = proxyBody.find("#proxyIdleTimeoutInput");
 const proxyClientsInput = proxyBody.find("#proxyClientsInput");
+const proxyNameServerSelect = proxyBody.find("#proxyNameServerSelect");
+const proxyNameServerField = proxyBody.find("#proxyNameServerField");
+const proxyNameServerInput = proxyBody.find("#proxyNameServerInput");
 const proxyPrivateAddressesCheck = proxyBody.find("#proxyPrivateAddressesCheck");
 const proxySaveNote = proxyBody.find("#proxySaveNote");
 const saveProxyButton = proxyBody.find("#saveProxyButton");
@@ -128,10 +132,20 @@ function getProxyFormData(settings) {
 		idleTimeoutSeconds: settings.idleTimeoutSeconds,
 		allowedClients: settings.allowedClients,
 		allowPrivateAddresses: settings.allowPrivateAddresses,
+		nameServer: settings.nameServer ?? "",
 	};
 }
 
+function isOwnNameServer() {
+	return proxyNameServerSelect.val() === "own";
+}
+
+function isIPv4Address(value) {
+	return /^\d{1,3}(\.\d{1,3}){3}$/.test(value) && value.split(".").every((part) => Number(part) <= 255);
+}
+
 function updateProxyFormHints() {
+	proxyNameServerField.prop("hidden", !isOwnNameServer());
 	const address = proxyAddressInput.val().trim();
 	const isShared = address !== "" && !isLoopbackAddress(address);
 	const hasPassword = CurrentProxyData.settings.hasPassword;
@@ -142,7 +156,7 @@ function updateProxyFormHints() {
 	proxyNetworkWarning.prop("hidden", !isShared);
 	proxyPasswordInput.attr("placeholder", hasPassword ? "Saved" : "");
 	proxyPasswordInputHelp.text(hasPassword ? "Leave it empty to keep the saved password." : `At least ${MinProxyPasswordLength} characters.`);
-	proxyIsEnabledCheck.prop("disabled", CurrentProxyData.status.state === "Unavailable" && !proxyIsEnabledCheck.prop("checked"));
+	proxyIsEnabledCheck.prop("disabled", CurrentProxyData.status.state === "Unavailable" && !CurrentProxyData.settings.isEnabled);
 }
 
 function fillProxyForm() {
@@ -158,7 +172,9 @@ function fillProxyForm() {
 	proxyIdleTimeoutInput.val(data.idleTimeoutSeconds);
 	proxyClientsInput.val(data.allowedClients.join(", "));
 	proxyPrivateAddressesCheck.prop("checked", data.allowPrivateAddresses);
-	for (const input of [proxyPortInput, proxyAddressInput, proxyUsernameInput, proxyPasswordInput, proxyMaxConnectionsInput, proxyIdleTimeoutInput, proxyClientsInput]) setFieldError(input, null);
+	proxyNameServerSelect.val(data.nameServer === "" ? "operator" : "own");
+	proxyNameServerInput.val(data.nameServer);
+	for (const input of [proxyNameServerInput, proxyPortInput, proxyAddressInput, proxyUsernameInput, proxyPasswordInput, proxyMaxConnectionsInput, proxyIdleTimeoutInput, proxyClientsInput]) setFieldError(input, null);
 	checkProxyHasChanges();
 }
 
@@ -181,11 +197,13 @@ function checkProxyHasChanges() {
 			idleTimeoutSeconds: () => readNumberInput(proxyIdleTimeoutInput),
 			allowedClients: () => splitListInput(proxyClientsInput),
 			allowPrivateAddresses: () => proxyPrivateAddressesCheck.prop("checked"),
+			nameServer: () => (isOwnNameServer() ? proxyNameServerInput.val().trim() : ""),
 		},
 		{ build: true },
 	);
-	if (!IsSavingProxy) saveProxyButton.prop("disabled", !result.hasChanges);
-	return result;
+	const hasChanges = result.hasChanges || (isOwnNameServer() && result.changes.nameServer === "");
+	if (!IsSavingProxy) saveProxyButton.prop("disabled", !hasChanges);
+	return { ...result, hasChanges };
 }
 
 function getProxyLoginProblems({ listenAddress, username, password }) {
@@ -203,6 +221,7 @@ function validateProxyForm(changes) {
 	const areAdvancedValid = [
 		setFieldError(proxyMaxConnectionsInput, isWholeNumber(changes.maxConnections, 1, 1000) ? null : "Enter a whole number from 1 to 1,000."),
 		setFieldError(proxyIdleTimeoutInput, isWholeNumber(changes.idleTimeoutSeconds, 10, 3600) ? null : "Enter a whole number from 10 to 3,600."),
+		setFieldError(proxyNameServerInput, !isOwnNameServer() || isIPv4Address(changes.nameServer) ? null : "Enter an IPv4 address, for example 1.1.1.1."),
 		setFieldError(proxyClientsInput, changes.allowedClients.length > MaxProxyClients ? `Use at most ${MaxProxyClients}.` : null),
 	].every((isValid) => isValid);
 	const checks = [
@@ -229,7 +248,7 @@ async function saveModemProxy() {
 	proxyFields.prop("disabled", true);
 	setButtonBusy(saveProxyButton, true);
 	try {
-		const proxy = await SaveModemProxyToAPI(imei, { ...changes, username: changes.username || null, password: changes.password || null });
+		const proxy = await SaveModemProxyToAPI(imei, { ...changes, username: changes.username || null, password: changes.password || null, nameServer: changes.nameServer || null });
 		showSuccess("Proxy settings saved.");
 		if (imei === CurrentProxyIMEI) {
 			CurrentProxyFormData = null;

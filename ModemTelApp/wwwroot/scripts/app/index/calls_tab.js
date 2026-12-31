@@ -86,7 +86,7 @@ function createCallRowHtml(call) {
 				<button type="button" class="mt-cell-main mt-num" data-open-trigger data-call-id="${escapeHtml(call.id)}" data-key="${escapeHtml(call.id)}">${escapeHtml(getRemoteNumberLabel(call))}</button>
 				<span class="mt-cell-sub">${directionHtml(call)}</span>
 			</div></td>
-			<td data-label="Result">${callStatusBadgeHtml(call)}</td>
+			<td data-label="Result"><div class="mt-chips">${callStatusBadgeHtml(call)}${recordingBadgeHtml(call.recording)}${listenButtonHtml(call.id, call.listenState)}</div></td>
 			<td data-label="Your number"><div><span class="mt-break">${escapeHtml(getHistoryNumberTitle(call))}</span></div></td>
 			<td data-label="Started" class="mt-cell-nowrap">${escapeHtml(formatListTime(call.startTime))}</td>
 			<td data-label="Talk time" class="mt-num">${call.isActive && call.answeredTime ? sinceHtml(call.answeredTime) : call.isAnswered ? formatDuration(call.durationSeconds) : "-"}</td>
@@ -112,10 +112,16 @@ function createCallStatsHtml(totals) {
 	].join("");
 }
 
+function getNotRecordedHtml(call) {
+	const reason = call.recording ? null : call.logs?.find((line) => line.startsWith("Not recorded:"));
+	return reason ? `<div class="mb-3">${noticeHtml("warning", "warning", escapeHtml(toSentence(reason)))}</div>` : "";
+}
+
 function renderCallDetails(call) {
 	setHtml(
 		callDetailsBody,
-		`<dl class="mt-facts">
+		`${getNotRecordedHtml(call)}
+		<dl class="mt-facts">
 			${factHtml("Other side", `<span class="mt-num">${escapeHtml(getRemoteNumberLabel(call))}</span>`)}
 			${factHtml("Result", callStatusBadgeHtml(call))}
 			${factHtml("Direction", call.direction === "Inbound" ? "Incoming" : "Outgoing")}
@@ -135,10 +141,16 @@ function renderCallDetails(call) {
 
 async function loadCallDetails(isBackground = false) {
 	const id = CurrentCallId;
-	if (!isBackground) setHtml(callDetailsBody, skeletonHtml(8));
+	if (!isBackground) {
+		setHtml(callDetailsBody, skeletonHtml(8));
+		setCallRecording(null);
+	}
 	try {
 		const call = await FetchCallDetailsFromAPI(id);
-		if (id === CurrentCallId) renderCallDetails(call);
+		if (id !== CurrentCallId) return;
+		renderCallDetails(call);
+		setCallListenState(call.listenState);
+		setCallRecording(call.recording ?? null);
 	} catch (error) {
 		if (id === CurrentCallId && !isBackground) setHtml(callDetailsBody, errorStateHtml("The call could not be loaded", error));
 	}
@@ -151,8 +163,7 @@ function showCallDetails(id) {
 }
 
 function refreshCallsPage() {
-	if (CurrentRoute?.name !== "calls") return;
-	CallsHistory.refresh();
+	if (CurrentRoute?.name === "calls") CallsHistory.refresh();
 	if (CurrentCallId !== null) loadCallDetails(true);
 }
 

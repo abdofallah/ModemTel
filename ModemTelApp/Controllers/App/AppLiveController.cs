@@ -46,7 +46,7 @@ namespace ModemTelApp.Controllers.App
             {
                 var session = await _userManager.ValidateDashboardSession(userEmail, sessionId, authKey);
                 if (session.Success) return 0;
-                return session.Code == "Session:4" ? LiveEventsManager.CloseNotAdmin : LiveEventsManager.CloseSessionInvalid;
+                return session.Code == "Session:4" ? DashboardSocket.CloseNotAdmin : DashboardSocket.CloseSessionInvalid;
             }, cts.Token);
         }
     }

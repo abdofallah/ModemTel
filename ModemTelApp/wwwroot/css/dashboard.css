@@ -203,10 +203,63 @@ a.mt-cell-main:hover {
     margin-left: auto;
 }
 
+.mt-listen {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 14px;
+    border: 1px solid var(--mt-line);
+    border-radius: var(--mt-radius);
+}
+
+.mt-listen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    font-weight: 550;
+}
+
+.mt-plain-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.mt-audio {
+    display: block;
+    width: 100%;
+}
+
+.mt-listen-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.mt-listen-side > .mt-meter {
+    grid-column: 1 / -1;
+}
+
+.mt-listen-side > .mt-meter > span {
+    width: 0;
+    transition: width 0.08s linear;
+}
+
 .mt-field-action {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
+}
+
+.mt-field-action > .form-select {
+    min-width: 0;
 }
 
 .mt-field-action > .form-control {
@@ -534,6 +587,16 @@ a.mt-cell-main:hover {
 
 .form-select + .mt-chips:not(:empty) {
     margin-top: 10px;
+}
+
+.mt-picks {
+    display: grid;
+    gap: 10px;
+    max-height: 220px;
+    padding: 12px;
+    overflow-y: auto;
+    border: 1px solid var(--mt-line);
+    border-radius: var(--mt-radius);
 }
 
 .mt-option {

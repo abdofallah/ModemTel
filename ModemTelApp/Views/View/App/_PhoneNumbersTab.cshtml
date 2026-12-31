@@ -124,6 +124,58 @@
                     </section>
                 </form>
 
+                <form class="mt-card" id="numberRecordingForm" aria-labelledby="numberRecordingTitle" novalidate hidden>
+                    <div class="mt-card-head">
+                        <div>
+                            <h2 class="mt-card-title" id="numberRecordingTitle">Call recording</h2>
+                            <p class="mt-card-note">Counts from the next call. How long recordings are kept is in <a href="#settings/recordings">Settings</a>.</p>
+                        </div>
+                    </div>
+                    <div class="mt-card-body">
+                        <fieldset class="mt-fieldset mt-form-grid" id="numberRecordingFields">
+                            <div class="mt-switch form-switch p-0">
+                                <input type="checkbox" class="form-check-input" role="switch" id="recordIncomingCheck">
+                                <div>
+                                    <label for="recordIncomingCheck">Record incoming calls</label>
+                                </div>
+                            </div>
+                            <div class="mt-switch form-switch p-0">
+                                <input type="checkbox" class="form-check-input" role="switch" id="recordOutgoingCheck">
+                                <div>
+                                    <label for="recordOutgoingCheck">Record outgoing calls</label>
+                                </div>
+                            </div>
+                            <div class="mt-switch form-switch p-0 mt-form-wide">
+                                <input type="checkbox" class="form-check-input" role="switch" id="announcementCheck" aria-describedby="announcementCheckHelp">
+                                <div>
+                                    <label for="announcementCheck">Tell the other person first</label>
+                                    <div class="form-text" id="announcementCheckHelp">Many countries require this. It is spoken after the answer, before the recording starts. If it cannot be spoken, the call is not recorded. Calls to emergency numbers get no announcement, so they are not recorded either.</div>
+                                </div>
+                            </div>
+                            <div class="mt-text-warning mt-small mt-form-wide" id="announcementVoiceNote" hidden></div>
+                            <div class="mt-form-grid mt-form-wide" id="announcementFields" hidden>
+                                <div class="mt-form-wide">
+                                    <label for="announcementTextInput" class="form-label">What is spoken</label>
+                                    <textarea class="form-control" id="announcementTextInput" rows="3" maxlength="500" dir="auto" placeholder="This call is recorded." aria-describedby="announcementTextInputError"></textarea>
+                                    <div class="invalid-feedback" id="announcementTextInputError"></div>
+                                </div>
+                                <div>
+                                    <label for="announcementLanguageSelect" class="form-label">Language</label>
+                                    <select class="form-select" id="announcementLanguageSelect"></select>
+                                </div>
+                                <div>
+                                    <label for="announcementVoiceSelect" class="form-label">Voice</label>
+                                    <select class="form-select" id="announcementVoiceSelect" aria-describedby="announcementVoiceWarning"></select>
+                                </div>
+                                <div class="mt-text-warning mt-small mt-form-wide" id="announcementVoiceWarning" role="status" hidden></div>
+                            </div>
+                        </fieldset>
+                    </div>
+                    <div class="mt-card-foot">
+                        <button type="submit" class="btn btn-primary" id="saveNumberRecordingButton" disabled>Save changes</button>
+                    </div>
+                </form>
+
                 <section class="mt-card" id="numberDeleteCard" aria-labelledby="numberDeleteTitle">
                     <div class="mt-card-head">
                         <div>

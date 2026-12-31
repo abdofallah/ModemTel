@@ -31,12 +31,10 @@ namespace MTInfrastructure.Managers.Proxy.DataPath
         private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(5);
 
         private readonly Func<ModemRelayEndpoint?> _getRelay;
-        private readonly IAdapterIsolation _isolation;
 
-        public ModemRelayDataPath(Func<ModemRelayEndpoint?> getRelay, IAdapterIsolation isolation)
+        public ModemRelayDataPath(Func<ModemRelayEndpoint?> getRelay)
         {
             _getRelay = getRelay;
-            _isolation = isolation;
         }
 
         public async Task<FunctionReturnResult> CheckAvailable(CancellationToken cancellationToken)
@@ -166,9 +164,6 @@ namespace MTInfrastructure.Managers.Proxy.DataPath
 
         private async Task<FunctionReturnResult<SocketDataConnection>> Ask(Operation operation, byte[] body, CancellationToken cancellationToken)
         {
-            var isolation = _isolation.Check();
-            if (!isolation.Success) return new FunctionReturnResult<SocketDataConnection> { Code = isolation.Code, Message = isolation.Message };
-
             var relay = _getRelay();
             if (relay == null || relay.Token.Length != TokenLength || !IPAddress.IsLoopback(relay.Address.Address)) return NotRunning<SocketDataConnection>();
 

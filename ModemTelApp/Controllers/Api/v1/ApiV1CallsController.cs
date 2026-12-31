@@ -1,6 +1,7 @@
 using MTCore.Entities.Api;
 using MTCore.Models.Phone.Call;
 using MTCore.Entities.Phone.Plan;
+using MTInfrastructure.Managers.Api;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Plans;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace ModemTelApp.Controllers.Api.v1
     /// </summary>
     [ApiController]
     [Route("api/v1/calls")]
-    public class ApiV1CallsController : ControllerBase
+    public class ApiV1CallsController : ApiV1ControllerBase
     {
         private readonly CallManager _callManager;
         private readonly PhoneNumberManager _phoneNumberManager;
@@ -70,6 +71,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.NewResource)]
         public async Task<IActionResult> InitiateCall([FromBody] CallInitiateModel model)
         {
             try
@@ -162,6 +164,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ApiNumberScope(ApiNumberScopeEnum.ResourceList)]
         public async Task<IActionResult> GetCalls(
             [FromQuery] string phoneNumberId = null,
             [FromQuery] string[] status = null,
@@ -188,7 +191,7 @@ namespace ModemTelApp.Controllers.Api.v1
                 }
 
                 // Get calls
-                var result = await _callManager.GetCalls(phoneNumberId, status, limit);
+                var result = await _callManager.GetCalls(AllowedNumberIds, phoneNumberId, status, limit);
                 if (!result.Success)
                 {
                     return BadRequest(new { error = new { message = result.Message, code = result.Code } });
@@ -237,6 +240,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Call)]
         public async Task<IActionResult> GetCallById(string id)
         {
             try
@@ -286,6 +290,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Call)]
         public async Task<IActionResult> AnswerCall(string id)
         {
             try
@@ -336,6 +341,7 @@ namespace ModemTelApp.Controllers.Api.v1
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ApiNumberScope(ApiNumberScopeEnum.Call)]
         public async Task<IActionResult> EndCall(string id)
         {
             try

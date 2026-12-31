@@ -37,6 +37,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\Firmware\eg25-openqti\voice-bridge\prebuilt\modemtel-voice-bridge" LogicalName="modemtel-voice-bridge" />
+    <EmbeddedResource Include="..\Firmware\eg25-openqti\data-helper\prebuilt\modemtel-data" LogicalName="modemtel-data-helper" />
+    <EmbeddedResource Include="..\Firmware\eg25-openqti\key-helper\prebuilt\modemtel-keys" LogicalName="modemtel-key-helper" />
   </ItemGroup>
 
   <ItemGroup>

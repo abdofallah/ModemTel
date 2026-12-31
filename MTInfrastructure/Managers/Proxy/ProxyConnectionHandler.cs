@@ -184,7 +184,7 @@ namespace MTInfrastructure.Managers.Proxy
                     ProxyCodes.HostUnreachable or ProxyCodes.NameNotFound or ProxyCodes.NameLookupFailed => 4,
                     ProxyCodes.Timeout => 6,
                     ProxyCodes.ConnectionFailed => 1,
-                    ProxyCodes.NetworkUnreachable or ProxyCodes.NoConnection or ProxyCodes.AdapterMissing or ProxyCodes.AdapterDisabled or ProxyCodes.ModemDisconnected => 3,
+                    ProxyCodes.NetworkUnreachable or ProxyCodes.NoConnection or ProxyCodes.LinkLost or ProxyCodes.AdapterMissing or ProxyCodes.AdapterDisabled or ProxyCodes.ModemDisconnected => 3,
                     _ => 2
                 }, session);
                 return;

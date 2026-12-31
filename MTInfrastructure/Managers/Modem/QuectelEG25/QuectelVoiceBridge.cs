@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
-using System.Text.RegularExpressions;
+using MTCore.Entities.Modem;
+using MTInfrastructure.Managers.Proxy.DataPath;
 
 namespace MTInfrastructure.Managers.Modem.Quectel
 {
@@ -15,59 +15,184 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         private const string ResourceName = "modemtel-voice-bridge";
         private const string RemotePath = "/run/modemtel-voice-bridge";
         private const string HelperVersion = "1.1.0";
-
-        private static readonly Regex CommunityDevice = new Regex(@"^community_fw\s+device\b.*\btransport_id:(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        private static readonly TimeSpan RecheckLimit = TimeSpan.FromSeconds(20);
 
         private readonly ILogger _logger;
         private readonly QuectelVoiceBridgeOptions _options;
+        private readonly IAdbClient _adb;
+        private readonly AdbLink _link;
         private readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
+        private volatile VoiceHelperStateEnum _state = VoiceHelperStateEnum.NotUsed;
+        private volatile bool _hasSeenDevice;
+        private volatile int _sampleRate;
 
-        public QuectelVoiceBridge(ILogger logger, QuectelVoiceBridgeOptions options)
+        public QuectelVoiceBridge(ILogger logger, QuectelVoiceBridgeOptions options, IAdbClient adb, AdbLink link)
         {
             _logger = logger;
             _options = options;
+            _adb = adb;
+            _link = link;
         }
 
-        public async Task<bool> EnsureRunningAsync(int sampleRate)
-        {
-            if (!_options.Enabled) return true;
+        public bool IsLinkLost => _link.IsLost;
+        public VoiceHelperStateEnum State => IsLinkLost && _state is (VoiceHelperStateEnum.Running or VoiceHelperStateEnum.NotRunning) ? VoiceHelperStateEnum.Unknown : _state;
 
-            await _lock.WaitAsync();
+        public event Action? OnLinkLost
+        {
+            add => _link.OnLost += value;
+            remove => _link.OnLost -= value;
+        }
+
+        public event Action<TimeSpan>? OnLinkBack
+        {
+            add => _link.OnBack += value;
+            remove => _link.OnBack -= value;
+        }
+
+        public async Task<bool> WatchLinkAsync(bool isInCall)
+        {
+            if (!_options.Enabled || !_hasSeenDevice) return false;
+
+            bool wasLost = IsLinkLost;
+            using var limit = new CancellationTokenSource(RecheckLimit);
             try
             {
-                var (listed, devices) = await RunAdbAsync(10000, "devices", "-l");
-                if (!listed)
-                {
-                    _logger.LogWarning("EG25 voice bridge: could not run adb. Calls are silent on community firmware without it. Set QuectelVoiceBridge:AdbPath in appsettings.json.");
-                    return false;
-                }
+                await _link.Find(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            return IsLinkLost ? !isInCall : wasLost;
+        }
 
-                bool allRunning = true;
-                foreach (Match device in CommunityDevice.Matches(devices))
-                {
-                    allRunning &= await EnsureDeviceAsync(device.Groups[1].Value, sampleRate);
-                }
-                return allRunning;
+        public static string? GetWarning(VoiceHelperStateEnum state)
+        {
+            return state switch
+            {
+                VoiceHelperStateEnum.Unknown => "The voice helper in the modem cannot be checked at the moment",
+                VoiceHelperStateEnum.NotRunning => "The voice helper in the modem is not running, so calls may have no sound",
+                VoiceHelperStateEnum.AdbMissing => "adb could not be used, so the voice helper in the modem cannot be checked",
+                _ => null
+            };
+        }
+
+        public async Task<VoiceHelperStateEnum> EnsureRunningAsync(int sampleRate, TimeSpan? maxWait = null)
+        {
+            if (!_options.Enabled) return VoiceHelperStateEnum.NotUsed;
+
+            _sampleRate = sampleRate;
+            var wait = maxWait ?? Timeout.InfiniteTimeSpan;
+            var limit = new CancellationTokenSource(wait);
+            var check = RunLocked(() => EnsureAsync(sampleRate, limit.Token), limit.Token);
+            try
+            {
+                return await check.WaitAsync(wait);
+            }
+            catch (TimeoutException)
+            {
+                limit.Cancel();
+                return VoiceHelperStateEnum.Unknown;
+            }
+        }
+
+        public async Task RecheckAsync(bool isInCall)
+        {
+            if (!isInCall)
+            {
+                if (_hasSeenDevice) await EnsureRunningAsync(_sampleRate);
+                return;
+            }
+
+            if (_state is not (VoiceHelperStateEnum.Unknown or VoiceHelperStateEnum.NotRunning)) return;
+
+            using var limit = new CancellationTokenSource(RecheckLimit);
+            await RunLocked(() => ReadStateAsync(limit.Token), limit.Token);
+        }
+
+        private async Task<VoiceHelperStateEnum> RunLocked(Func<Task<VoiceHelperStateEnum>> check, CancellationToken cancellationToken)
+        {
+            bool isLocked = false;
+            try
+            {
+                await _lock.WaitAsync(cancellationToken);
+                isLocked = true;
+                _state = await check();
+            }
+            catch (OperationCanceledException)
+            {
+                if (_hasSeenDevice) _state = VoiceHelperStateEnum.Unknown;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "EG25 voice bridge failed.");
-                return false;
+                _state = VoiceHelperStateEnum.Unknown;
             }
             finally
             {
-                _lock.Release();
+                if (isLocked) _lock.Release();
             }
+            return _state;
         }
 
-        private async Task<bool> EnsureDeviceAsync(string transportId, int sampleRate)
+        private async Task<VoiceHelperStateEnum> EnsureAsync(int sampleRate, CancellationToken cancellationToken)
         {
-            var (_, status) = await RunAdbAsync(5000, "-t", transportId, "shell", $"{RemotePath} status");
-            if (status.Contains("running pid="))
+            var link = await FindAsync(cancellationToken);
+            if (_hasSeenDevice && (link.State is AdbLinkState.Offline or AdbLinkState.NotReady or AdbLinkState.Absent))
             {
-                if (status.Contains($"rate={sampleRate} version={HelperVersion}")) return true;
-                await RunAdbAsync(10000, "-t", transportId, "shell", $"{RemotePath} stop");
+                link = await _link.Recover(cancellationToken);
             }
+            if (GetLinkProblem(link) is { } problem) return problem;
+
+            bool areRunning = true;
+            foreach (string transportId in link.ReadyTransportIds) areRunning &= await EnsureDeviceAsync(transportId, sampleRate, cancellationToken);
+            return GetState(link, areRunning);
+        }
+
+        private async Task<VoiceHelperStateEnum> ReadStateAsync(CancellationToken cancellationToken)
+        {
+            var link = await FindAsync(cancellationToken);
+            if (GetLinkProblem(link) is { } problem) return problem;
+
+            bool areRunning = true;
+            foreach (string transportId in link.ReadyTransportIds) areRunning &= IsRunning(await ReadStatusAsync(transportId, cancellationToken), _sampleRate);
+            return GetState(link, areRunning);
+        }
+
+        private async Task<AdbLinkResult> FindAsync(CancellationToken cancellationToken)
+        {
+            var link = await _link.Find(cancellationToken);
+            if (link.DeviceCount > 0) _hasSeenDevice = true;
+            return link;
+        }
+
+        private VoiceHelperStateEnum? GetLinkProblem(AdbLinkResult link)
+        {
+            if (link.ReadyTransportIds.Count > 0) return null;
+            if (_hasSeenDevice)
+            {
+                _logger.LogWarning($"The EG25 voice helper cannot be checked. adb state of the modem: {link.State}.");
+                return VoiceHelperStateEnum.Unknown;
+            }
+            if (link.State != AdbLinkState.AdbFailed) return VoiceHelperStateEnum.NotUsed;
+
+            _logger.LogWarning("EG25 voice bridge: could not run adb. Calls are silent on community firmware without it. Set QuectelVoiceBridge:AdbPath in appsettings.json.");
+            return VoiceHelperStateEnum.AdbMissing;
+        }
+
+        private static VoiceHelperStateEnum GetState(AdbLinkResult link, bool areRunning)
+        {
+            if (!areRunning) return VoiceHelperStateEnum.NotRunning;
+            return link.ReadyTransportIds.Count < link.DeviceCount ? VoiceHelperStateEnum.Unknown : VoiceHelperStateEnum.Running;
+        }
+
+        private async Task<bool> EnsureDeviceAsync(string transportId, int sampleRate, CancellationToken cancellationToken)
+        {
+            string status = await ReadStatusAsync(transportId, cancellationToken);
+            if (IsRunning(status, sampleRate)) return true;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (status.Contains("running pid=")) await RunAdbAsync(10000, "-t", transportId, "shell", $"{RemotePath} stop");
 
             var (_, version) = await RunAdbAsync(5000, "-t", transportId, "shell", $"{RemotePath} version");
             if (version.Trim() != HelperVersion && !await InstallAsync(transportId)) return false;
@@ -77,6 +202,16 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             if (success) _logger.LogInformation($"EG25 voice bridge {started.Trim()}");
             else _logger.LogError($"EG25 voice bridge did not start: {started.Trim()}");
             return success;
+        }
+
+        private async Task<string> ReadStatusAsync(string transportId, CancellationToken cancellationToken)
+        {
+            return (await _adb.Run(TimeSpan.FromSeconds(5), cancellationToken, "-t", transportId, "shell", $"{RemotePath} status")).Output;
+        }
+
+        private static bool IsRunning(string status, int sampleRate)
+        {
+            return status.Contains("running pid=") && status.Contains($"rate={sampleRate} version={HelperVersion}");
         }
 
         private async Task<bool> InstallAsync(string transportId)
@@ -110,40 +245,9 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             }
         }
 
-        private async Task<(bool success, string output)> RunAdbAsync(int timeoutMs, params string[] arguments)
+        private Task<(bool Success, string Output)> RunAdbAsync(int timeoutMs, params string[] arguments)
         {
-            var info = new ProcessStartInfo(_options.AdbPath)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            foreach (var argument in arguments) info.ArgumentList.Add(argument);
-
-            using var process = new Process { StartInfo = info };
-            try
-            {
-                process.Start();
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                return (false, ex.Message);
-            }
-
-            using var timeout = new CancellationTokenSource(timeoutMs);
-            try
-            {
-                var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var error = process.StandardError.ReadToEndAsync(timeout.Token);
-                await process.WaitForExitAsync(timeout.Token);
-                return (process.ExitCode == 0, await output + await error);
-            }
-            catch (OperationCanceledException)
-            {
-                try { process.Kill(); } catch (InvalidOperationException) { }
-                return (false, "adb timed out");
-            }
+            return _adb.Run(TimeSpan.FromMilliseconds(timeoutMs), CancellationToken.None, arguments);
         }
     }
 }

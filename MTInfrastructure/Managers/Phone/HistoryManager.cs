@@ -6,6 +6,7 @@ using MTCore.Models.Phone.Call;
 using MTCore.Models.Phone.Message;
 using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.Live;
+using MTInfrastructure.Managers.Recordings;
 using MTInfrastructure.Repositories.Modem;
 using MTInfrastructure.Repositories.Phone;
 
@@ -18,6 +19,7 @@ namespace MTInfrastructure.Managers.Phone
         private readonly PhoneNumberRepository _phoneNumberRepository;
         private readonly ModemRepository _modemRepository;
         private readonly LiveEventsManager _liveEventsManager;
+        private readonly RecordingManager _recordingManager;
         private readonly ILogger<HistoryManager> _logger;
         private readonly SemaphoreSlim _publishLock = new SemaphoreSlim(1, 1);
 
@@ -27,6 +29,7 @@ namespace MTInfrastructure.Managers.Phone
             PhoneNumberRepository phoneNumberRepository,
             ModemRepository modemRepository,
             LiveEventsManager liveEventsManager,
+            RecordingManager recordingManager,
             ILogger<HistoryManager> logger)
         {
             _callSessionRepository = callSessionRepository;
@@ -34,9 +37,11 @@ namespace MTInfrastructure.Managers.Phone
             _phoneNumberRepository = phoneNumberRepository;
             _modemRepository = modemRepository;
             _liveEventsManager = liveEventsManager;
+            _recordingManager = recordingManager;
             _logger = logger;
 
             _callSessionRepository.OnChanged += id => PublishCall(id).FireAndForget(_logger);
+            _recordingManager.OnChanged += recording => PublishCall(recording.CallId).FireAndForget(_logger);
             _messageRepository.OnChanged += id => PublishMessage(id).FireAndForget(_logger);
         }
 
@@ -81,7 +86,7 @@ namespace MTInfrastructure.Managers.Phone
                 result.Success = true;
                 result.Data = new CallHistoryResultModel
                 {
-                    Items = calls.Select(c => MapCall(new CallHistoryItemModel(), c, names)).ToList(),
+                    Items = await AddRecordings(calls.Select(c => MapCall(new CallHistoryItemModel(), c, names)).ToList()),
                     Total = totals.Count,
                     Page = request.Page,
                     PageSize = request.PageSize,
@@ -129,6 +134,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 result.Success = true;
                 result.Data = MapCall(new CallDetailsModel { Logs = call.Logs }, call, await GetNames());
+                await AddRecordings(new List<CallHistoryItemModel> { result.Data });
                 return result;
             }
             catch (Exception ex)
@@ -144,7 +150,7 @@ namespace MTInfrastructure.Managers.Phone
         {
             var calls = await _callSessionRepository.GetActiveCallSessions();
             var names = await GetNames();
-            return calls.Select(c => MapCall(new CallHistoryItemModel(), c, names)).ToList();
+            return await AddRecordings(calls.Select(c => MapCall(new CallHistoryItemModel(), c, names)).ToList());
         }
 
         public async Task<FunctionReturnResult<MessageHistoryResultModel>> GetMessageHistory(MessageHistoryRequestModel request)
@@ -253,7 +259,11 @@ namespace MTInfrastructure.Managers.Phone
             try
             {
                 var call = await _callSessionRepository.GetCallSessionById(id);
-                if (call != null) _liveEventsManager.Publish("call.updated", MapCall(new CallHistoryItemModel(), call, await GetNames()));
+                if (call == null) return;
+
+                var model = MapCall(new CallHistoryItemModel(), call, await GetNames());
+                await AddRecordings(new List<CallHistoryItemModel> { model });
+                _liveEventsManager.Publish("call.updated", model);
             }
             finally
             {
@@ -284,6 +294,13 @@ namespace MTInfrastructure.Managers.Phone
             return (phoneNumbers.ToDictionary(p => p.Id, p => p.FriendlyName), modems.ToDictionary(m => m.IMEI, m => m.FriendlyName));
         }
 
+        private async Task<List<CallHistoryItemModel>> AddRecordings(List<CallHistoryItemModel> calls)
+        {
+            var recordings = await _recordingManager.GetByCalls(calls.Select(c => c.Id!).ToList());
+            foreach (var call in calls) call.Recording = recordings.GetValueOrDefault(call.Id!);
+            return calls;
+        }
+
         private static TModel MapCall<TModel>(TModel model, CallSessionData call, (Dictionary<string, string> phoneNumbers, Dictionary<string, string> modems) names) where TModel : CallHistoryItemModel
         {
             model.Id = call.Id;
@@ -303,6 +320,7 @@ namespace MTInfrastructure.Managers.Phone
             model.EndTime = call.EndTime;
             model.DurationSeconds = call.DurationSeconds;
             model.AudioSampleRate = call.AudioSampleRate;
+            model.ListenState = CallListenManager.GetListenState(call.Status).ToString();
             model.PlanCode = call.PlanCode;
             return model;
         }

@@ -300,6 +300,12 @@ function callStatusBadgeHtml(call) {
 	return isEnded && !call.isAnswered ? badgeHtml("Not answered", "") : statusBadgeHtml(CallStatusLabels, call.status);
 }
 
+function listenButtonHtml(callId, listenState) {
+	if (listenState !== "Available") return "";
+	const id = escapeHtml(callId);
+	return `<button type="button" class="btn btn-secondary btn-sm" data-listen-call="${id}" data-key="listen-${id}">${iconHtml("listen")} Listen</button>`;
+}
+
 function messageStatusBadgeHtml(message) {
 	return message.direction === "Outbound" && message.status === "Delivered" ? badgeHtml("Delivered", "success") : statusBadgeHtml(MessageStatusLabels, message.status);
 }

@@ -1,8 +1,10 @@
-﻿using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson;
+using MTCore.Entities.PhoneNumber;
 
 namespace MTCore.Entities.Phone.Call
 {
+    [BsonIgnoreExtraElements]
     public class CallSessionData
     {
         [BsonId]
@@ -31,6 +33,9 @@ namespace MTCore.Entities.Phone.Call
 
         [BsonIgnoreIfNull]
         public string? PlanCode { get; set; } = null;
+
+        [BsonIgnoreIfNull]
+        public PhoneNumberRecordingData? Recording { get; set; } = null;
 
         // Logs
         public List<string> Logs { get; set; } = new List<string>();

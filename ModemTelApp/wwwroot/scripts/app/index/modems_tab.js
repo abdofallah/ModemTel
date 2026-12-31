@@ -11,6 +11,12 @@ const PendingCallActions = new Set();
 
 const ModemViews = ["details", "configuration", "proxy", "console"];
 const CallEndTimeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const VoiceHelperNotices = {
+	NotRunning: { tone: "warning", text: "The voice helper in this modem is not running, so calls may have no sound." },
+	Unknown: { tone: "info", text: "The voice helper cannot be checked at the moment." },
+	AdbMissing: { tone: "info", text: "The voice helper cannot be checked, because adb could not be used on the ModemTel computer. Check the server setting QuectelVoiceBridge:AdbPath." },
+};
+const KeyPressStateLabels = { Available: "Available", NotAvailable: "Not available" };
 const NoModemsState = { icon: "modem", title: "No modems found yet", text: "Connect a supported USB modem. ModemTel looks for it by itself and shows it here." };
 
 /** Change Helpers **/
@@ -96,6 +102,7 @@ function liveCallHtml(modem) {
 			${statusBadgeHtml(CallStatusLabels, call.status)}
 			${call.answeredTime ? sinceHtml(call.answeredTime) : ""}
 			<div class="mt-live-call-actions">
+				${listenButtonHtml(call.callId, call.listenState)}
 				<button type="button" class="btn btn-danger" data-call-action="${action}" data-imei="${escapeHtml(modem.imei)}" data-key="call-${escapeHtml(modem.imei)}" ${isPending ? "disabled" : ""}>
 					${iconHtml("hang-up")} ${label}
 				</button>
@@ -169,17 +176,29 @@ function getModemConfiguration(modem) {
 	return { friendlyName: modem.friendlyName, assignedPhoneNumberId: modem.assignedPhoneNumberId || null };
 }
 
+function getVoiceHelperNoticeHtml(modem) {
+	const notice = VoiceHelperNotices[modem.voiceHelperState];
+	return notice ? noticeHtml(notice.tone, notice.tone, notice.text) : "";
+}
+
+function getKeyPressesFactHtml(modem) {
+	if (!modem.keyPresses) return "";
+	const { state, message } = modem.keyPresses;
+	const reason = message ? `<div class="mt-soft mt-small">${escapeHtml(toSentence(message))}</div>` : "";
+	return factHtml("Receiving key presses", `${KeyPressStateLabels[state] ?? "Not known"}${reason}`);
+}
+
 function fillModemManagerDetails(modem) {
 	const isConnected = modem.state !== ModemStateEnum.Unknown;
 	const isReady = modem.state === ModemStateEnum.Ready;
 	const phoneNumber = findPhoneNumber(modem.assignedPhoneNumberId);
 
-	const networkWarning = getModemNetworkWarningHtml(modem);
+	const warnings = `${getModemNetworkWarningHtml(modem)}${getVoiceHelperNoticeHtml(modem)}`;
 	setHtml(
 		modemDisconnectedNotice,
-		isConnected ? networkWarning : noticeHtml("warning", "disconnected", `This modem is not connected. Check its USB cable and power. Last connected: ${escapeHtml(formatDateTime(modem.lastSeenConnected, "never"))}.`),
+		isConnected ? warnings : noticeHtml("warning", "disconnected", `This modem is not connected. Check its USB cable and power. Last connected: ${escapeHtml(formatDateTime(modem.lastSeenConnected, "never"))}.`),
 	);
-	modemDisconnectedNotice.prop("hidden", isConnected && networkWarning === "");
+	modemDisconnectedNotice.addClass("mt-stack").prop("hidden", isConnected && warnings === "");
 	setHtml(modemCurrentCall, modem.currentCall ? liveCallHtml(modem) : '<span class="mt-soft">No call right now.</span>');
 	setHtml(
 		modemFacts,
@@ -191,6 +210,8 @@ function fillModemManagerDetails(modem) {
 			factHtml("Phone number", phoneNumber === null ? "None" : `<a href="${escapeHtml(getRouteHash({ name: "numbers", params: [phoneNumber.id] }))}" data-key="number">${escapeHtml(formatPhoneNumber(phoneNumber))}</a>`),
 			factHtml("Model", escapeHtml([modem.manufacturer, modem.model].filter(Boolean).join(" ") || "-")),
 			factHtml("Firmware", escapeHtml(modem.firmware || "-")),
+			modem.voiceHelperState === "Running" ? factHtml("Voice helper", "Running") : "",
+			getKeyPressesFactHtml(modem),
 			factHtml("IMEI", `<span class="mt-num">${escapeHtml(modem.imei)}</span>`),
 			factHtml("Port", escapeHtml(modem.portId || "-")),
 			factHtml("Last ready", escapeHtml(formatDateTime(modem.lastSeenReady, "Never"))),

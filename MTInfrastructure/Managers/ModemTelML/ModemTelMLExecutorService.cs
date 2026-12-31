@@ -8,6 +8,7 @@ using MTCore.Interfaces.Modem;
 using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
+using MTInfrastructure.Managers.Recordings;
 using MTInfrastructure.Helpers;
 using MTInfrastructure.Managers.Webhook;
 using MTInfrastructure.Repositories.Phone;
@@ -28,6 +29,7 @@ namespace MTInfrastructure.Managers.ModemTelML
 
         private readonly ITTSService _ttsService;
         private readonly AudioPlaybackService _audioPlaybackService;
+        private readonly RecordingManager _recordingManager;
 
         public ModemTelMLExecutorService(
             ILogger<ModemTelMLExecutorService> logger,
@@ -36,7 +38,8 @@ namespace MTInfrastructure.Managers.ModemTelML
             CallSessionRepository callSessionRepository,
             ITTSService ttsService,
             AudioPlaybackService audioPlaybackService,
-            WebhookManager webhookManager
+            WebhookManager webhookManager,
+            RecordingManager recordingManager
         )
         {
             _logger = logger;
@@ -46,6 +49,7 @@ namespace MTInfrastructure.Managers.ModemTelML
             _ttsService = ttsService;
             _audioPlaybackService = audioPlaybackService;
             _webhookManager = webhookManager;
+            _recordingManager = recordingManager;
         }
 
         public async Task ExecuteMLAsync(CallSessionData callSession, string modemTelMLString)
@@ -212,12 +216,13 @@ namespace MTInfrastructure.Managers.ModemTelML
                         callSession.Status = currentCall.Status;
                         callSession.AnsweredTime = currentCall.AnsweredTime;
                     }
-                    return callSession.Status == CallStatusEnum.CallInProgress || callSession.Status == CallStatusEnum.RingingIncoming;
+                    if (callSession.Status != CallStatusEnum.CallInProgress && callSession.Status != CallStatusEnum.RingingIncoming) return false;
+                    return await _recordingManager.WaitForAnnouncement(callSession);
                 }
                 return false;
             }
 
-            return callSession.Status == CallStatusEnum.CallInProgress;
+            return callSession.Status == CallStatusEnum.CallInProgress && await _recordingManager.WaitForAnnouncement(callSession);
         }
 
         public Task<CallAnswerResultEnum> AnswerCallAsync(IModemManager modemManager, CallSessionData callSession)

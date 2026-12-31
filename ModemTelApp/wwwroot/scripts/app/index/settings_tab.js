@@ -9,7 +9,7 @@ let updateStatusError = null;
 
 /** Constants **/
 
-const SettingsViews = ["api-keys", "notifications", "logs", "updates"];
+const SettingsViews = ["api-keys", "notifications", "recordings", "logs", "updates", "telemetry"];
 const DefaultRetentionDays = 30;
 const MaxRetentionDays = 3650;
 
@@ -66,10 +66,12 @@ async function loadSettings() {
 		const settings = await FetchSettingsFromAPI();
 		const hasLogChanges = checkLogSettingsHasChanges().hasChanges;
 		const hasNotificationChanges = checkNotificationSettingsHasChanges().hasChanges;
+		const hasRecordingChanges = checkRecordingSettingsHasChanges().hasChanges;
 		SettingsData = settings;
 		settingsError = null;
 		if (!hasLogChanges) fillLogSettings();
 		if (!hasNotificationChanges) fillNotificationSettings();
+		if (!hasRecordingChanges) fillRecordingSettings();
 	} catch (error) {
 		settingsError = error;
 	}
@@ -89,6 +91,7 @@ async function saveSettings(changes, button) {
 	try {
 		SettingsData = await SaveSettingsToAPI({
 			modemLogRetentionDays: SettingsData.modemLogRetentionDays,
+			recordingRetentionDays: SettingsData.recordingRetentionDays,
 			notificationWebhookUrl: SettingsData.notificationWebhookUrl,
 			notificationEmails: SettingsData.notificationEmails,
 			...changes,
@@ -223,19 +226,22 @@ function showSettingsPage([view = "api-keys"]) {
 
 	if (currentView === "api-keys") loadApiKeys();
 	if (currentView === "notifications") refreshNotifications();
-	if (currentView === "notifications" || currentView === "logs") loadSettings();
+	if (["notifications", "recordings", "logs"].includes(currentView)) loadSettings();
 	if (currentView === "updates") loadUpdateStatus();
+	if (currentView === "telemetry") loadTelemetry();
 }
 
 function hideSettingsPage() {
+	fillTelemetryForm();
 	if (SettingsData === null) return;
 	fillLogSettings();
 	fillNotificationSettings();
+	fillRecordingSettings();
 }
 
 function hasUnsavedSettingsChanges(nextRoute) {
 	if (nextRoute?.name === "settings") return false;
-	return checkLogSettingsHasChanges().hasChanges || checkNotificationSettingsHasChanges().hasChanges;
+	return checkLogSettingsHasChanges().hasChanges || checkNotificationSettingsHasChanges().hasChanges || checkRecordingSettingsHasChanges().hasChanges || hasTelemetryChanges();
 }
 
 function bindLogSettings() {

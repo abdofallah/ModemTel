@@ -4,7 +4,9 @@ using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Phone.Call;
 using MTCore.Models.Phone.Call;
 using MTInfrastructure.Helpers;
+using MTInfrastructure.Managers.Audio;
 using MTInfrastructure.Managers.ModemPorts;
+using MTInfrastructure.Managers.Recordings;
 using MTInfrastructure.Managers.Webhook;
 using MTInfrastructure.Repositories.Phone;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +33,8 @@ namespace MTInfrastructure.Managers.Phone
         private readonly ClientStreamConnectorService _clientStreamConnectorService;
         private readonly PlanManager _planManager;
         private readonly BalanceCheckGate _balanceCheckGate;
+        private readonly CallAudioManager _callAudioManager;
+        private readonly RecordingManager _recordingManager;
 
         private readonly CallEventSubscriptions _subscriptions = new CallEventSubscriptions();
 
@@ -44,7 +48,9 @@ namespace MTInfrastructure.Managers.Phone
             ILogger<CallManager> logger,
             ClientStreamConnectorService clientStreamConnectorService,
             PlanManager planManager,
-            BalanceCheckGate balanceCheckGate
+            BalanceCheckGate balanceCheckGate,
+            CallAudioManager callAudioManager,
+            RecordingManager recordingManager
         )
         {
             _callSessionRepository = callSessionRepository;
@@ -56,6 +62,8 @@ namespace MTInfrastructure.Managers.Phone
             _clientStreamConnectorService = clientStreamConnectorService;
             _planManager = planManager;
             _balanceCheckGate = balanceCheckGate;
+            _callAudioManager = callAudioManager;
+            _recordingManager = recordingManager;
         }
 
         public async Task<FunctionReturnResult<CallResponseModel>> InitiateCall(CallInitiateModel model)
@@ -161,6 +169,7 @@ namespace MTInfrastructure.Managers.Phone
                     ClientStreamUrl = model.StreamUrl,
                     StatusCallbackUrl = model.StatusCallback
                 };
+                _recordingManager.PrepareCall(callSession, phoneNumber, modemManager);
 
                 var planResult = await _planManager.AllowCall(phoneNumber.Id, callSession.Id, model.To, false);
                 if (!planResult.Success)
@@ -261,7 +270,7 @@ namespace MTInfrastructure.Managers.Phone
             const string reason = "The stream could not be opened, so the call was ended.";
             return new OutgoingStreamGuard
             {
-                OpenStream = () => _clientStreamConnectorService.StartStreamAsync(callSession),
+                OpenStream = async () => !await _recordingManager.WaitForAnnouncement(callSession) || await _clientStreamConnectorService.StartStreamAsync(callSession),
                 LoadCall = async () => await _callSessionRepository.GetCallSessionById(callSession.Id),
                 MarkFailed = call => _callSessionRepository.UpdateCallSessionInStatus(call.Id, CallSessionRepository.ActiveStatuses, Builders<CallSessionData>.Update
                     .Set(c => c.Status, call.Status)
@@ -299,7 +308,7 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(string? phoneNumberId = null, string[]? status = null, int limit = 100)
+        public async Task<FunctionReturnResult<List<CallResponseModel>>> GetCalls(IReadOnlyCollection<string>? allowedNumberIds, string? phoneNumberId = null, string[]? status = null, int limit = 100)
         {
             var result = new FunctionReturnResult<List<CallResponseModel>>();
 
@@ -323,7 +332,7 @@ namespace MTInfrastructure.Managers.Phone
                 
 
                 // Get calls from repository
-                var calls = await _callSessionRepository.GetCallSessions(phoneNumberId, statusEnum, limit);
+                var calls = await _callSessionRepository.GetCallSessions(allowedNumberIds, phoneNumberId, statusEnum, limit);
                 var response = new List<CallResponseModel>();
 
                 foreach (var call in calls)
@@ -941,6 +950,7 @@ namespace MTInfrastructure.Managers.Phone
                     StartTime = DateTime.UtcNow,
                     StatusCallbackUrl = phoneNumberData.IncomingCallEventWebhookUrl
                 };
+                _recordingManager.PrepareCall(callSession, phoneNumberData, modemManager);
 
                 // Save to database
                 var inserted = await _callSessionRepository.InsertCallSession(callSession);
@@ -999,6 +1009,19 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
+        public async Task AddLogToActiveCall(string modemImei, string text)
+        {
+            try
+            {
+                var call = await _callSessionRepository.GetActiveCallSessionByModemIMEI(modemImei);
+                if (call != null) await _callSessionRepository.AddLogToCallSession(call.Id, text);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Error writing to the log of the active call of modem {modemImei}");
+            }
+        }
+
         public async Task HandleCallAnswered(string modemImei)
         {
             try
@@ -1010,6 +1033,7 @@ namespace MTInfrastructure.Managers.Phone
                     return;
                 }
 
+                _callAudioManager.SetCallId(modemImei, callSessionData.Id);
                 callSessionData.Status = CallStatusEnum.CallInProgress;
                 callSessionData.AnsweredTime = DateTime.UtcNow;
 
@@ -1021,6 +1045,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 var unansweredStatuses = new[] { CallStatusEnum.Queued, CallStatusEnum.RingingIncoming, CallStatusEnum.RingingOutgoing };
                 if (!await _callSessionRepository.UpdateCallSessionInStatus(callSessionData.Id, unansweredStatuses, update)) return;
+                _recordingManager.RecordCall(callSessionData, _modemPortsManager.GetModemByIMEI(modemImei).modemManager).FireAndForget(_logger);
                 if (!string.IsNullOrEmpty(callSessionData.StatusCallbackUrl))
                 {
                     await _webhookManager.SendCallAnsweredEvent(callSessionData);

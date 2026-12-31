@@ -1,4 +1,5 @@
-﻿using MTCore.Entities.Api;
+using MTCore.Entities.Api;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace MTInfrastructure.Repositories.Api
@@ -35,6 +36,7 @@ namespace MTInfrastructure.Repositories.Api
 
         public async Task<ApiKeyData> GetApiKeyById(string id)
         {
+            if (!ObjectId.TryParse(id, out _)) return null!;
             return await _apiKeysCollection.Find(k => k.Id == id).FirstOrDefaultAsync();
         }
 
@@ -59,7 +61,7 @@ namespace MTInfrastructure.Repositories.Api
         public async Task<bool> UpdateApiKey(string id, UpdateDefinition<ApiKeyData> update)
         {
             var result = await _apiKeysCollection.UpdateOneAsync(k => k.Id == id, update);
-            return result.IsAcknowledged && result.ModifiedCount > 0;
+            return result.IsAcknowledged && result.MatchedCount > 0;
         }
 
         public async Task<bool> DeleteApiKey(string id)

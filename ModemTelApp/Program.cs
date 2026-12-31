@@ -6,6 +6,7 @@ using MTInfrastructure.Managers.Modem.Quectel;
 using MTInfrastructure.Managers.ModemPorts;
 using MTInfrastructure.Managers.Phone;
 using MTInfrastructure.Managers.Proxy;
+using MTInfrastructure.Managers.Recordings;
 using MTInfrastructure.Managers.Proxy.DataPath;
 using MTInfrastructure.Managers.User;
 using MTInfrastructure.Managers.Webhook;
@@ -52,6 +53,12 @@ namespace ModemTelApp
                 client.MaxResponseContentBufferSize = 1024 * 1024;
                 client.DefaultRequestHeaders.Add("User-Agent", $"ModemTel/{AppVersion}");
                 client.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
+            });
+            builder.Services.AddHttpClient(TelemetryManager.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = 64 * 1024;
+                client.DefaultRequestHeaders.Add("User-Agent", $"ModemTel/{AppVersion}");
             });
             builder.Services.AddHttpClient("ModemTelMLClient", client =>
             {
@@ -270,18 +277,65 @@ namespace ModemTelApp
             BalanceCheckGate balanceCheckGate = new BalanceCheckGate();
             builder.Services.AddSingleton<BalanceCheckGate>(balanceCheckGate);
 
+            CallAudioManager callAudioManager = new CallAudioManager(builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallAudioManager>>());
+            builder.Services.AddSingleton<CallAudioManager>(callAudioManager);
+            builder.Services.AddSingleton<CallListenManager>(new CallListenManager(
+                callAudioManager,
+                async id => await callSessionRepository.GetCallSessionById(id),
+                callSessionRepository.AddLogToCallSession,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallListenManager>>()
+            ));
+
+            PiperTTSService piperTTSService = new PiperTTSService(
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>(),
+                    appConfig.GetValue("PiperTTS:DefaultVoice", "lessac"),
+                    appConfig.GetValue("PiperTTS:DefaultLanguage", "en_US")
+            );
+            builder.Services.AddSingleton<ITTSService>(piperTTSService);
+            await piperTTSService.Init(appConfig.GetValue("PiperTTS:DownloadMissingVoices", true));
+
+            RecordingRepository recordingRepository = new RecordingRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+            builder.Services.AddSingleton<IRecordingStore>(recordingRepository);
+
+            string recordingFolder = appConfig["Recordings:Folder"] is { Length: > 0 } folder ? folder : "Recordings";
+            RecordingManager recordingManager = new RecordingManager(
+                recordingRepository,
+                new RecordingStorage(Path.Combine(builder.Environment.ContentRootPath, recordingFolder), builder.Environment.WebRootPath),
+                callAudioManager,
+                new RecordingAnnouncer(piperTTSService),
+                liveEventsManager,
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<RecordingManager>>()
+            )
+            {
+                GetNumbers = () => phoneNumberRepository.GetPhoneNumbers(),
+                GetSettings = appSettingsManager.GetSettingsData,
+                LoadCall = async id => await callSessionRepository.GetCallSessionById(id),
+                AddCallLog = callSessionRepository.AddLogToCallSession,
+                Notify = notificationManager.NotifyRecording
+            };
+            builder.Services.AddSingleton<RecordingManager>(recordingManager);
+            await recordingManager.RepairOpenRecordings();
+
             HistoryManager historyManager = new HistoryManager(
                 callSessionRepository,
                 messageRepository,
                 phoneNumberRepository,
                 modemRepository,
                 liveEventsManager,
+                recordingManager,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<HistoryManager>>()
             );
             builder.Services.AddSingleton<HistoryManager>(historyManager);
 
+            builder.Services.AddSingleton<ApiNumberGuard>(new ApiNumberGuard(new ApiNumberLookup(callSessionRepository, messageRepository, phoneNumberRepository, recordingRepository)));
+            builder.Services.AddSingleton<ApiNumberAccessFilter>();
+
             ApiKeyManager apiKeyManager = new ApiKeyManager(
                 apiKeyRepository,
+                phoneNumberRepository,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ApiKeyManager>>()
             );
             builder.Services.AddSingleton<ApiKeyManager>(apiKeyManager);
@@ -292,15 +346,27 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<UserManager>(userManager);
 
+            QuectelVoiceBridgeOptions voiceBridgeOptions = appConfig.GetSection("QuectelVoiceBridge").Get<QuectelVoiceBridgeOptions>() ?? new QuectelVoiceBridgeOptions();
+            AdbClient adbClient = new AdbClient(voiceBridgeOptions.AdbPath);
+            AdbLink adbLink = new AdbLink(adbClient, builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AdbLink>>());
+
             ModemPortsService modemPortsService = new ModemPortsService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ModemPortsService>>(),
                 modemRepository,
                 modemLogsRepository,
                 new QuectelVoiceBridge(
                     builder.Services.BuildServiceProvider().GetRequiredService<ILogger<QuectelVoiceBridge>>(),
-                    appConfig.GetSection("QuectelVoiceBridge").Get<QuectelVoiceBridgeOptions>() ?? new QuectelVoiceBridgeOptions()
+                    voiceBridgeOptions,
+                    adbClient,
+                    adbLink
                 ),
-                appConfig.GetValue("ModemAudio:SampleRate", 8000)
+                appConfig.GetValue("ModemAudio:SampleRate", 8000),
+                new QuectelKeyHelper(
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<QuectelKeyHelper>>(),
+                    voiceBridgeOptions,
+                    adbClient,
+                    adbLink
+                )
             );
             builder.Services.AddSingleton<ModemPortsService>(modemPortsService);
 
@@ -310,12 +376,27 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<ModemPortsManager>(modemPortsManager);
 
+            TelemetryManager telemetryManager = new TelemetryManager(
+                appConfig.GetSection("Telemetry").Get<TelemetryOptions>() ?? new TelemetryOptions(),
+                AppVersion,
+                builder.Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>(),
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<TelemetryManager>>()
+            )
+            {
+                GetAppInformation = appManager.GetAppInformationData,
+                SaveAppInformation = appManager.UpdateAppInformation,
+                GetModemModels = () => Task.FromResult(modemPortsService.DetectedModemManagers.Values.Select(m => (string?)m.Information.Model).ToList()),
+                CountPhoneNumbers = async () => (await phoneNumberRepository.GetPhoneNumbers()).Count
+            };
+            builder.Services.AddSingleton<TelemetryManager>(telemetryManager);
+
             PhoneNumberManager phoneNumberManager = new PhoneNumberManager(
                 phoneNumberRepository,
                 modemPortsManager,
                 modemRepository,
                 planRepository,
                 liveEventsManager,
+                piperTTSService,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PhoneNumberManager>>()
             );
             builder.Services.AddSingleton<PhoneNumberManager>(phoneNumberManager);
@@ -325,14 +406,6 @@ namespace ModemTelApp
                 callSessionRepository
             );
             builder.Services.AddSingleton<ClientStreamConnectorService>(clientStreamConnectorService);
-
-            PiperTTSService piperTTSService = new PiperTTSService(
-                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>(),
-                    appConfig.GetValue("PiperTTS:DefaultVoice", "lessac"),
-                    appConfig.GetValue("PiperTTS:DefaultLanguage", "en_US")
-            );
-            builder.Services.AddSingleton<ITTSService>(piperTTSService);
-            await piperTTSService.Init(appConfig.GetValue("PiperTTS:DownloadMissingVoices", true));
 
             AudioPlaybackService audioPlaybackService = new AudioPlaybackService(
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<AudioPlaybackService>>(),
@@ -347,7 +420,8 @@ namespace ModemTelApp
                 callSessionRepository,
                 piperTTSService,
                 audioPlaybackService,
-                webhookManager
+                webhookManager,
+                recordingManager
             );
             builder.Services.AddSingleton<ModemTelMLExecutorService>(modemTelMLExecutorService);
 
@@ -361,7 +435,9 @@ namespace ModemTelApp
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<CallManager>>(),
                 clientStreamConnectorService,
                 planManager,
-                balanceCheckGate
+                balanceCheckGate,
+                callAudioManager,
+                recordingManager
             );
             builder.Services.AddSingleton<CallManager>(callManager);
 
@@ -411,7 +487,14 @@ namespace ModemTelApp
 
             ProxyManager proxyManager = new ProxyManager(
                 proxyRepository,
-                new ProxyModemSource(modemRepository, modemPortsManager, new AdapterNotIsolated()),
+                new ProxyModemSource(
+                    modemRepository,
+                    modemPortsManager,
+                    balanceCheckGate,
+                    adbClient,
+                    adbLink,
+                    builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ProxyModemSource>>()
+                ),
                 planManager,
                 liveEventsManager,
                 builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ProxyManager>>()
@@ -437,7 +520,7 @@ namespace ModemTelApp
             builder.Services.AddHostedService<DashboardBackgroundService>();
 
             // Resolve Circular Dependencies
-            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher);
+            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher, callAudioManager);
 
             // Init Swagger for API
             builder.Services.AddEndpointsApiExplorer();

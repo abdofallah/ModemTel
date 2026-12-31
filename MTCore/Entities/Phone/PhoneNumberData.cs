@@ -1,8 +1,9 @@
-﻿using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson;
 
 namespace MTCore.Entities.PhoneNumber
 {
+    [BsonIgnoreExtraElements]
     public class PhoneNumberData
     {
         [BsonId]
@@ -31,6 +32,8 @@ namespace MTCore.Entities.PhoneNumber
 
         public string? IncomingCallEventWebhookUrl { get; set; }
         public string? IncomingSMSEventWebhookUrl { get; set; }
+
+        public PhoneNumberRecordingData Recording { get; set; } = new PhoneNumberRecordingData();
 
         // Timestamps
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -20,6 +20,6 @@ namespace MTCore.Models.App
         [MinLength(8)]
         public string Password { get; set; } = string.Empty;
 
-        public bool ShareTelemetry { get; set; } = true;
+        public bool ShareTelemetry { get; set; } = false;
     }
 }

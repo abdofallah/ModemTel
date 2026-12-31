@@ -422,7 +422,7 @@ namespace MTInfrastructure.Managers.Phone
             };
         }
 
-        public async Task<bool> ApplySync(string phoneNumberId, PlanValues values, PlanSnapshot snapshot, DateTime startedAt, bool isTest)
+        public async Task<bool> ApplySync(string phoneNumberId, PlanValues values, PlanSnapshot snapshot, DateTime startedAt, bool isTest, bool isPartial = false)
         {
             bool isApplied = false;
             await Change(phoneNumberId, change =>
@@ -444,15 +444,18 @@ namespace MTInfrastructure.Managers.Phone
                     }
                 }
 
-                change.Plan.State.Sync = new PlanSyncState { LastSuccessAt = change.Now, LastAttemptAt = change.Now };
-                change.Plan.State.Notified.Remove("sync");
+                if (!isPartial)
+                {
+                    change.Plan.State.Sync = new PlanSyncState { LastSuccessAt = change.Now, LastAttemptAt = change.Now };
+                    change.Plan.State.Notified.Remove("sync");
+                }
                 change.IsChanged = isApplied = true;
                 return Task.CompletedTask;
             });
             return isApplied;
         }
 
-        public Task RecordSyncFailure(string phoneNumberId, string code, string? message, bool countsAsFailure)
+        public Task RecordSyncFailure(string phoneNumberId, string code, string? message, bool countsAsFailure, bool isPartial = false)
         {
             return Change(phoneNumberId, change =>
             {
@@ -460,6 +463,7 @@ namespace MTInfrastructure.Managers.Phone
                 sync.LastAttemptAt = change.Now;
                 sync.Code = code;
                 sync.Message = message;
+                sync.IsPartial = isPartial;
                 if (countsAsFailure) sync.Failures++;
                 change.IsChanged = true;
                 return Task.CompletedTask;

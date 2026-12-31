@@ -84,6 +84,7 @@ namespace MTCore.Entities.Phone.Plan
         public string? Code { get; set; } = null;
         public string? Message { get; set; } = null;
         public int Failures { get; set; } = 0;
+        public bool IsPartial { get; set; } = false;
         public int UsesSinceSync { get; set; } = 0;
     }
 

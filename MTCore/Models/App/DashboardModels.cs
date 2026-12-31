@@ -16,6 +16,7 @@ namespace MTCore.Models.App
     public class AppSettingsModel
     {
         public int? ModemLogRetentionDays { get; set; }
+        public int? RecordingRetentionDays { get; set; }
         public string? NotificationWebhookUrl { get; set; }
         public List<string>? NotificationEmails { get; set; }
         public bool IsEmailAvailable { get; set; }
@@ -40,6 +41,7 @@ namespace MTCore.Models.App
         public List<CallHistoryItemModel> ActiveCalls { get; set; } = new List<CallHistoryItemModel>();
         public CallHistoryTotalsModel Calls { get; set; } = new CallHistoryTotalsModel();
         public MessageHistoryTotalsModel Messages { get; set; } = new MessageHistoryTotalsModel();
+        public RecordingUsageModel Recordings { get; set; } = new RecordingUsageModel();
         public List<OverviewWarningModel> Warnings { get; set; } = new List<OverviewWarningModel>();
     }
 

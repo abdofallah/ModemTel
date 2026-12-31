@@ -79,6 +79,7 @@ function deliveryText(label, status) {
 
 function getNotificationLinkHtml(notification) {
 	if (notification.link && isWebUrl(notification.link)) return `<a class="btn btn-secondary btn-sm" href="${escapeHtml(notification.link)}" target="_blank" rel="noopener noreferrer">Open</a>`;
+	if (notification.type.startsWith("recording.")) return '<a class="btn btn-secondary btn-sm" href="#settings/recordings">Recording settings</a>';
 	if (notification.phoneNumberId) return `<a class="btn btn-secondary btn-sm" href="${escapeHtml(getRouteHash({ name: "plans", params: [notification.phoneNumberId] }))}">Show plan</a>`;
 	return "";
 }

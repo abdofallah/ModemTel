@@ -132,6 +132,8 @@ namespace MTInfrastructure.Managers.Modem
                     currentModemModel.Is2GSwitchTested = NetworkModeSwitcher.IsTested(currentDetectedModem.modemManager.ModemType, currentDetectedModem.modemManager.Information.Model);
                     currentModemModel.State = currentDetectedModem.modemManager.State;
                     currentModemModel.SimState = currentDetectedModem.modemManager.SimState;
+                    currentModemModel.VoiceHelperState = currentDetectedModem.modemManager.VoiceHelperState;
+                    currentModemModel.KeyPresses = currentDetectedModem.modemManager.KeyPresses;
                     currentModemModel.Manufacturer = NullIfEmpty(currentDetectedModem.modemManager.Information.Manufacturer);
                     currentModemModel.Model = NullIfEmpty(currentDetectedModem.modemManager.Information.Model);
                     currentModemModel.Firmware = NullIfEmpty(currentDetectedModem.modemManager.Information.Revision);
@@ -208,7 +210,8 @@ namespace MTInfrastructure.Managers.Modem
                     RemoteNumber = call.Direction == CallDirectionEnum.Inbound ? call.From : call.To,
                     StartTime = call.StartTime,
                     AnsweredTime = call.AnsweredTime,
-                    AudioSampleRate = call.AudioSampleRate
+                    AudioSampleRate = call.AudioSampleRate,
+                    ListenState = CallListenManager.GetListenState(call.Status).ToString()
                 };
             }
 
@@ -220,7 +223,8 @@ namespace MTInfrastructure.Managers.Modem
                 From = ringing.Number,
                 RemoteNumber = ringing.Number,
                 StartTime = ringing.Since,
-                AudioSampleRate = modemManager.AudioSampleRate
+                AudioSampleRate = modemManager.AudioSampleRate,
+                ListenState = CallListenStateEnum.NotAnswered.ToString()
             };
         }
 

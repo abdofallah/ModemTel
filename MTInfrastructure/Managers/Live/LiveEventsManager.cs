@@ -8,15 +8,11 @@ namespace MTInfrastructure.Managers.Live
 {
     public class LiveEventsManager
     {
-        public const int CloseSessionInvalid = 4401;
-        public const int CloseNotAdmin = 4403;
         public const int CloseTooSlow = 4408;
 
         private const int MaxQueuedMessages = 500;
         private const int MaxClientMessageBytes = 4096;
         private const int MaxLogSubscriptions = 50;
-        private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         private readonly ConcurrentDictionary<Guid, LiveConnection> _connections = new ConcurrentDictionary<Guid, LiveConnection>();
@@ -24,7 +20,7 @@ namespace MTInfrastructure.Managers.Live
 
         public LiveEventsManager(TimeSpan? sessionCheckInterval = null)
         {
-            _sessionCheckInterval = sessionCheckInterval ?? TimeSpan.FromSeconds(30);
+            _sessionCheckInterval = sessionCheckInterval ?? DashboardSocket.SessionCheckInterval;
         }
 
         public bool HasConnections => !_connections.IsEmpty;
@@ -61,7 +57,7 @@ namespace MTInfrastructure.Managers.Live
             int sessionCloseCode = await getSessionCloseCode();
             if (sessionCloseCode != 0)
             {
-                await CloseSocketAsync(socket, sessionCloseCode);
+                await DashboardSocket.CloseAsync(socket, sessionCloseCode);
                 return;
             }
 
@@ -71,13 +67,13 @@ namespace MTInfrastructure.Managers.Live
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             Task receiveTask = ReceiveAsync(socket, connection, cts.Token);
-            Task sessionTask = WatchSessionAsync(connection, getSessionCloseCode, cts.Token);
+            Task sessionTask = DashboardSocket.WatchSessionAsync(_sessionCheckInterval, getSessionCloseCode, connection.RequestClose, cts.Token);
 
             try
             {
                 await SendQueuedAsync(socket, connection, cts.Token);
-                await CloseSocketAsync(socket, connection.CloseCode);
-                await Task.WhenAny(receiveTask, Task.Delay(CloseTimeout, cts.Token));
+                await DashboardSocket.CloseAsync(socket, connection.CloseCode);
+                await Task.WhenAny(receiveTask, Task.Delay(DashboardSocket.CloseTimeout, cts.Token));
             }
             catch (OperationCanceledException) { /* Ignore */ }
             catch (WebSocketException) { /* Ignore */ }
@@ -93,9 +89,7 @@ namespace MTInfrastructure.Managers.Live
         {
             await foreach (var message in connection.Queue.Reader.ReadAllAsync(cancellationToken))
             {
-                using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                sendCts.CancelAfter(SendTimeout);
-                await socket.SendAsync(message, WebSocketMessageType.Text, true, sendCts.Token);
+                await DashboardSocket.SendAsync(socket, message, WebSocketMessageType.Text, cancellationToken);
             }
         }
 
@@ -146,38 +140,6 @@ namespace MTInfrastructure.Managers.Live
                 }
             }
             catch (JsonException) { /* Ignore */ }
-        }
-
-        private async Task WatchSessionAsync(LiveConnection connection, Func<Task<int>> getSessionCloseCode, CancellationToken cancellationToken)
-        {
-            try
-            {
-                using var timer = new PeriodicTimer(_sessionCheckInterval);
-                while (await timer.WaitForNextTickAsync(cancellationToken))
-                {
-                    int closeCode = await getSessionCloseCode();
-                    if (closeCode == 0) continue;
-
-                    connection.RequestClose(closeCode);
-                    return;
-                }
-            }
-            catch (OperationCanceledException) { /* Ignore */ }
-            catch (Exception)
-            {
-                connection.RequestClose((int)WebSocketCloseStatus.InternalServerError);
-            }
-        }
-
-        private static async Task CloseSocketAsync(WebSocket socket, int closeCode)
-        {
-            try
-            {
-                using var cts = new CancellationTokenSource(CloseTimeout);
-                await socket.CloseOutputAsync((WebSocketCloseStatus)closeCode, null, cts.Token);
-            }
-            catch (OperationCanceledException) { /* Ignore */ }
-            catch (WebSocketException) { /* Ignore */ }
         }
 
         private static byte[] Serialize(string type, object data)

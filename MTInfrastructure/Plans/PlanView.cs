@@ -40,7 +40,8 @@ namespace MTInfrastructure.Plans
                     LastAttemptAt = plan.State.Sync.LastAttemptAt,
                     Code = plan.State.Sync.Code,
                     Message = plan.State.Sync.Message,
-                    Failures = plan.State.Sync.Failures
+                    Failures = plan.State.Sync.Failures,
+                    IsPartial = plan.State.Sync.IsPartial
                 }
             };
 

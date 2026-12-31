@@ -35,7 +35,9 @@ namespace MTCore.Models.Phone.Call
         public DateTime? EndTime { get; set; }
         public int? DurationSeconds { get; set; }
         public string? PlanCode { get; set; }
+        public CallRecordingModel? Recording { get; set; }
         public int AudioSampleRate { get; set; }
+        public string ListenState { get; set; } = string.Empty;
     }
 
     public class CurrentCallModel
@@ -50,6 +52,7 @@ namespace MTCore.Models.Phone.Call
         public DateTime StartTime { get; set; }
         public DateTime? AnsweredTime { get; set; }
         public int AudioSampleRate { get; set; }
+        public string ListenState { get; set; } = string.Empty;
     }
 
     public class CallDetailsModel : CallHistoryItemModel

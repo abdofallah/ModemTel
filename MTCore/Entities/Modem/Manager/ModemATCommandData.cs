@@ -15,6 +15,7 @@ namespace MTCore.Entities.Modem.Manager
         public string? Payload { get; set; } = null;
         public bool HasTotalTimeout { get; set; } = false;
         public bool IsSentOnce { get; set; } = false;
+        public bool IsPrivate { get; set; } = false;
         public bool IsAborted => _isAborted;
 
         public ModemATCommandData(

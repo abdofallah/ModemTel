@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using MTCore.Entities.Modem;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Modem.Log;
@@ -21,6 +22,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
         private readonly ICommandProcessor _commandProcessor;
         private readonly QuectelUacInfo _uacInfo;
         private readonly QuectelVoiceBridge? _voiceBridge;
+        private static readonly TimeSpan MaxHelperWait = TimeSpan.FromSeconds(3);
         private readonly CancellationTokenSource _instanceCts;
         private readonly ModemSettings _settings;
         private bool _disposed;
@@ -28,6 +30,7 @@ namespace MTInfrastructure.Managers.Modem.Quectel
 
         // Events
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
+        public event EventHandler<string>? OnVoiceHelperWarning;
 
         // Platform Specific Resources
         // WINDOWS
@@ -114,9 +117,11 @@ namespace MTInfrastructure.Managers.Modem.Quectel
             bool success = false;
             try
             {
-                if (_voiceBridge != null && !await _voiceBridge.EnsureRunningAsync(AudioSampleRate))
+                var helperState = _voiceBridge == null ? VoiceHelperStateEnum.NotUsed : await _voiceBridge.EnsureRunningAsync(AudioSampleRate, MaxHelperWait);
+                if (QuectelVoiceBridge.GetWarning(helperState) is { } warning)
                 {
-                    LogEvent(ModemLogTypeEnum.Warning, "The EG25 voice bridge is not running, so this call may be silent.").FireAndForget(_systemLogger);
+                    LogEvent(ModemLogTypeEnum.Warning, warning).FireAndForget(_systemLogger);
+                    OnVoiceHelperWarning?.Invoke(this, warning);
                 }
 
                 var (successEnableUAC, _) = await _commandProcessor.SendCommandAsync("AT+QPCMV=1,2", disableLogging: true);

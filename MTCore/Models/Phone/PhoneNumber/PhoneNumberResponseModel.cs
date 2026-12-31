@@ -1,4 +1,6 @@
-﻿namespace MTCore.Models.Phone.PhoneNumber
+using MTCore.Entities.PhoneNumber;
+
+namespace MTCore.Models.Phone.PhoneNumber
 {
     public class PhoneNumberResponseModel
     {
@@ -15,6 +17,7 @@
         public bool CanReceiveCalls { get; set; }
         public bool CanReceiveSms { get; set; }
         public bool IsInUse { get; set; }
+        public PhoneNumberRecordingData Recording { get; set; } = new PhoneNumberRecordingData();
         public string CreatedAt { get; set; } = string.Empty;
     }
 }

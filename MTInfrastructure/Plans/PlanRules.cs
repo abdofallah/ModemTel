@@ -19,6 +19,12 @@ namespace MTInfrastructure.Plans
         public const string NotMatched = "NOT_MATCHED";
         public const string Conflict = "CONFLICT";
 
+        private const string NotInReply = "Not found in the reply";
+        private static readonly Regex Amounts = new Regex(@"(?<value>\d[\d.,]*)\s*(?<unit>\p{L}+)", RegexOptions.CultureInvariant);
+        private static readonly Regex ErrorText = new Regex(
+            "\\b(error|failed|failure|unavailable|not available|try again|temporar\\w*|busy|sorry)\\b|\u062E\u0637\u0623|\u063A\u064A\u0631 \u0645\u062A\u0627\u062D|\u063A\u064A\u0631 \u0645\u062A\u0648\u0641\u0631|\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629|\u0639\u0630\u0631\u0627",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
         private static readonly string[] DateFormats = { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd" };
@@ -42,12 +48,13 @@ namespace MTInfrastructure.Plans
             }
         }
 
-        public static PlanReading Read(PlanConfig config, List<PlanSyncRule> rules, string text, Dictionary<string, long>? totals = null)
+        public static PlanReading Read(PlanConfig config, List<PlanSyncRule> rules, string text, Dictionary<string, long>? totals = null, bool isWholeReply = false)
         {
             var reading = new PlanReading();
             string source = PlanReply.WithAsciiDigits(text);
             var emptied = new HashSet<string>();
-            var missing = new List<(PlanSyncRule rule, PlanRuleResultModel result)>();
+            var missing = new List<PlanSyncRule>();
+            var absent = new List<(PlanSyncRule rule, PlanRuleResultModel result)>();
 
             foreach (var rule in rules)
             {
@@ -55,12 +62,14 @@ namespace MTInfrastructure.Plans
                 reading.Rules.Add(result);
 
                 var match = Find(rule.Pattern, source, rule.Target == PlanRuleTargetEnum.NothingActive, out string? problem);
+                bool isAbsent = match == null && problem == NotInReply;
                 if (match != null) problem = Apply(config, rule, match, result, reading, emptied, totals);
                 if (problem != null)
                 {
                     result.IsFound = false;
                     result.Message = problem;
-                    if (rule.IsRequired && rule.Target != PlanRuleTargetEnum.NothingActive) missing.Add((rule, result));
+                    if (isAbsent && rule.WhenMissing == PlanRuleMissingEnum.Zero && rule.Target == PlanRuleTargetEnum.BundleLeft) absent.Add((rule, result));
+                    else if (rule.IsRequired && rule.Target != PlanRuleTargetEnum.NothingActive) missing.Add(rule);
                 }
             }
 
@@ -70,13 +79,57 @@ namespace MTInfrastructure.Plans
                 reading.Values.Remaining[bundleId] = 0;
             }
 
-            var unresolved = missing.Where(m => m.rule.BundleId == null || !emptied.Contains(m.rule.BundleId)).ToList();
-            if (reading.Code == null && (unresolved.Count > 0 || (rules.Count > 0 && reading.Rules.All(r => !r.IsFound))))
+            missing.RemoveAll(rule => rule.BundleId != null && emptied.Contains(rule.BundleId));
+            absent.RemoveAll(a => reading.Values.Remaining.ContainsKey(a.rule.BundleId!));
+            var zeroBundles = absent.Select(a => a.rule.BundleId).ToHashSet();
+            bool hasOtherProblem = reading.Code != null || missing.Any(rule => !zeroBundles.Contains(rule.BundleId));
+            var doubts = absent.Select(a => GetZeroDoubt(config, rules, reading, a.rule, source, isWholeReply, hasOtherProblem)).ToList();
+            for (int i = 0; i < absent.Count; i++)
+            {
+                var (rule, result) = absent[i];
+                if (doubts[i] != null)
+                {
+                    result.Message = doubts[i];
+                    missing.Add(rule);
+                    continue;
+                }
+
+                reading.Values.Remaining[rule.BundleId!] = 0;
+                missing.RemoveAll(other => other.BundleId == rule.BundleId);
+                result.IsZeroConcluded = true;
+                result.Value = $"0 {rule.Unit ?? DefaultUnit(config.Bundles.First(b => b.Id == rule.BundleId).Kind)}".Trim();
+                result.Message = "This line is not in the reply, so it counts as 0 left";
+            }
+
+            if (reading.Code == null && (missing.Count > 0 || (rules.Count > 0 && reading.Rules.All(r => !r.IsFound))))
             {
                 reading.Code = NotMatched;
-                reading.Message = "The reply does not contain everything the rules look for";
+                reading.Message = "The reply does not contain everything the rules look for" + GetMissingNames(config, missing);
             }
             return reading;
+        }
+
+        private static string GetMissingNames(PlanConfig config, List<PlanSyncRule> missing)
+        {
+            var names = missing.Select(rule => config.Bundles.FirstOrDefault(b => b.Id == rule.BundleId)?.Name ?? rule.Target.ToString()).Distinct().ToList();
+            return names.Count == 0 ? string.Empty : $". Missing: {string.Join(", ", names)}";
+        }
+
+        private static string? GetZeroDoubt(PlanConfig config, IReadOnlyList<PlanSyncRule> rules, PlanReading reading, PlanSyncRule rule, string source, bool isWholeReply, bool hasOtherProblem)
+        {
+            if (!isWholeReply) return $"{NotInReply}. It does not count as 0, because not every page was read";
+            if (hasOtherProblem) return $"{NotInReply}. It does not count as 0, because other values are missing or unclear too";
+            if (ErrorText.IsMatch(source)) return $"{NotInReply}. It does not count as 0, because the reply looks like an error";
+
+            var found = rules.Zip(reading.Rules).Where(pair => pair.Second.IsFound && pair.First.Target != PlanRuleTargetEnum.NothingActive).ToList();
+            if (found.Any(pair => pair.First.BundleId == rule.BundleId)) return $"{NotInReply}. It does not count as 0, because the reply still names this bundle";
+            if (found.Count == 0) return $"{NotInReply}. It does not count as 0, because no other rule proves that this is the right page";
+
+            var bundle = config.Bundles.First(b => b.Id == rule.BundleId);
+            bool hasUnknownAmount = Amounts.Matches(source).Any(amount =>
+                GetUnitFactor(amount.Groups["unit"].Value, bundle.Kind, config.DataUnitBase) != null
+                && !found.Any(pair => pair.Second.Start < amount.Groups["value"].Index + amount.Groups["value"].Length && amount.Groups["value"].Index < pair.Second.Start + pair.Second.Length));
+            return hasUnknownAmount ? $"{NotInReply}. It does not count as 0, because the reply has an amount that no rule reads. The operator may have changed the text" : null;
         }
 
         public static bool Merge(PlanValues target, PlanValues source)
@@ -218,7 +271,7 @@ namespace MTInfrastructure.Plans
                 var match = Regex.Match(text, pattern, Options, MatchTimeout);
                 if (!match.Success)
                 {
-                    problem = "Not found in the reply";
+                    problem = NotInReply;
                     return null;
                 }
                 if (!allowSeveral && match.NextMatch().Success)

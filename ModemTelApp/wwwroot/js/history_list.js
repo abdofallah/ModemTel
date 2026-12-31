@@ -4,6 +4,7 @@ class HistoryList {
 		this.data = null;
 		this.page = 1;
 		this.requestId = 0;
+		this.hasFilters = false;
 	}
 
 	reset() {
@@ -17,6 +18,7 @@ class HistoryList {
 		if (filters === null) return;
 
 		const requestId = ++this.requestId;
+		this.page = page;
 		const { container, pager, url } = this.options;
 		if (this.data === null) setHtml(container, skeletonHtml(8));
 		if (!isBackground) container.attr("aria-busy", "true");
@@ -44,7 +46,12 @@ class HistoryList {
 		}
 	}
 
+	redraw() {
+		if (this.data !== null) this.render(this.hasFilters);
+	}
+
 	render(hasFilters) {
+		this.hasFilters = hasFilters;
 		const { container, pager, stats, renderTable, renderStats, emptyState } = this.options;
 		if (stats) setHtml(stats, renderStats(this.data.totals));
 		renderPager(pager, this.data);

@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.Helpers;
+using MTCore.Entities.Helpers;
 using MTCore.Models.Api;
 using MTCore.Models.App;
 using MTInfrastructure.Managers.Api;
@@ -12,12 +12,14 @@ namespace ModemTelApp.Controllers.App.User
         private readonly ApiKeyManager _apiKeyManager;
         private readonly AppSettingsManager _appSettingsManager;
         private readonly NotificationManager _notificationManager;
+        private readonly TelemetryManager _telemetryManager;
 
-        public AppUserSettingsController(ApiKeyManager apiKeyManager, AppSettingsManager appSettingsManager, NotificationManager notificationManager)
+        public AppUserSettingsController(ApiKeyManager apiKeyManager, AppSettingsManager appSettingsManager, NotificationManager notificationManager, TelemetryManager telemetryManager)
         {
             _apiKeyManager = apiKeyManager;
             _appSettingsManager = appSettingsManager;
             _notificationManager = notificationManager;
+            _telemetryManager = telemetryManager;
         }
 
         [HttpGet("/app/settings")]
@@ -30,6 +32,18 @@ namespace ModemTelApp.Controllers.App.User
         public async Task<FunctionReturnResult<AppSettingsModel>> SaveSettings([FromBody] AppSettingsModel model)
         {
             return await _appSettingsManager.SaveSettings(model);
+        }
+
+        [HttpGet("/app/settings/telemetry")]
+        public FunctionReturnResult<TelemetryModel> GetTelemetry()
+        {
+            return _telemetryManager.GetSettings();
+        }
+
+        [HttpPut("/app/settings/telemetry")]
+        public async Task<FunctionReturnResult<TelemetryModel>> SaveTelemetry([FromBody] TelemetrySaveModel model)
+        {
+            return await _telemetryManager.SaveSettings(model);
         }
 
         [HttpPost("/app/settings/notifications/test")]
@@ -60,6 +74,12 @@ namespace ModemTelApp.Controllers.App.User
 
             // Create the API key
             return await _apiKeyManager.CreateApiKey(CurrentUser.Email, model);
+        }
+
+        [HttpPut("/app/api-keys/{id}")]
+        public async Task<FunctionReturnResult<ApiKeyResponseModel>> UpdateApiKey(string id, [FromBody] ApiKeyCreateModel model)
+        {
+            return await _apiKeyManager.UpdateApiKey(CurrentUser.Email, id, model);
         }
 
         [HttpDelete("/app/api-keys/{id}")]

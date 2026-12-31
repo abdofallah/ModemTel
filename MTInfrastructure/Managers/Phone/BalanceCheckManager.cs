@@ -21,6 +21,7 @@ namespace MTInfrastructure.Managers.Phone
         public const string Waiting = "Waiting";
         public const string Succeeded = "Succeeded";
         public const string Failed = "Failed";
+        public const string Partial = "Partial";
         public const string Canceled = "Canceled";
 
         public static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(15);
@@ -82,6 +83,7 @@ namespace MTInfrastructure.Managers.Phone
             public Channel<UssdEventArgs> UssdReplies { get; } = Channel.CreateUnbounded<UssdEventArgs>();
             public Channel<MessageEventArgs> SmsReplies { get; } = Channel.CreateUnbounded<MessageEventArgs>();
             public PlanValues Values { get; } = new PlanValues();
+            public bool IsContradictory { get; set; } = false;
         }
 
         private class CheckFailedException : Exception
@@ -149,8 +151,7 @@ namespace MTInfrastructure.Managers.Phone
         {
             if (!_runs.TryGetValue(runId, out var run)) return ApplyFailure("NOT_FOUND", "This balance check is no longer available");
 
-            bool hasValues = run.Values.Remaining.Count > 0 || run.Values.BundleExpiry.Count > 0 || run.Values.Credit != null || run.Values.PlanExpiry != null;
-            if (!run.Model.IsTest || run.Model.Status != Succeeded || !hasValues) return ApplyFailure("NOT_READY", "Only a finished test with values can be used");
+            if (!run.Model.IsTest || run.Model.Status != Succeeded || !HasValues(run.Values)) return ApplyFailure("NOT_READY", "Only a finished test with values can be used");
 
             try
             {
@@ -319,11 +320,19 @@ namespace MTInfrastructure.Managers.Phone
             {
                 try
                 {
-                    if (code == null && !await _planManager.ApplySync(run.Model.PhoneNumberId, run.Values, run.Snapshot, run.Model.StartedAt, false))
+                    bool isPartial = code != null && status == Failed && !run.IsContradictory && HasValues(run.Values);
+                    if (code == null || isPartial)
                     {
-                        (status, code, message) = (Failed, "PLAN_CHANGED", "The plan changed during the balance check, so nothing was changed");
+                        if (!await _planManager.ApplySync(run.Model.PhoneNumberId, run.Values, run.Snapshot, run.Model.StartedAt, false, isPartial))
+                        {
+                            (status, code, message) = (Failed, "PLAN_CHANGED", "The plan changed during the balance check, so nothing was changed");
+                        }
+                        else if (isPartial)
+                        {
+                            (status, message) = (Partial, $"The values that were found are saved. {message}");
+                        }
                     }
-                    if (code != null) await _planManager.RecordSyncFailure(run.Model.PhoneNumberId, code, message, status == Failed && code is not (NetworkModeSwitcher.Interrupted or "PLAN_CHANGED"));
+                    if (code != null) await _planManager.RecordSyncFailure(run.Model.PhoneNumberId, code, message, status is Failed or Partial && code is not (NetworkModeSwitcher.Interrupted or "PLAN_CHANGED"), status == Partial);
                 }
                 catch (Exception ex)
                 {
@@ -334,7 +343,7 @@ namespace MTInfrastructure.Managers.Phone
 
             Update(run, model =>
             {
-                foreach (var method in model.Methods.Where(m => m.Status == Running)) method.Status = status;
+                foreach (var method in model.Methods.Where(m => m.Status == Running)) method.Status = status == Partial ? Failed : status;
                 model.Status = status;
                 model.Step = null;
                 model.Code = code;
@@ -349,6 +358,7 @@ namespace MTInfrastructure.Managers.Phone
             using var timeout = new CancellationTokenSource(MaxRunTime);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, run.Cancel.Token, run.Session.Interrupted);
 
+            var failures = new List<(string Code, string Message)>();
             bool switchTo2G = await _networkModeSwitcher.IsEnabled(run.Modem);
             foreach (var method in run.Methods.OrderBy(m => m.Type == PlanSyncTypeEnum.Ussd))
             {
@@ -366,24 +376,50 @@ namespace MTInfrastructure.Managers.Phone
                 }
 
                 Update(run, _ => methodModel.Status = Running);
-                string text = method.Type == PlanSyncTypeEnum.Ussd
-                    ? await RunUssd(run, methodModel, method.Ussd!, stop.Token)
-                    : await RunSms(run, methodModel, method.Sms!, stop.Token);
-
-                var reading = PlanRules.Read(run.Config, method.Rules, text, run.Totals);
-                Update(run, _ =>
+                try
                 {
-                    methodModel.Text = text;
-                    methodModel.Rules = reading.Rules;
-                    methodModel.Status = reading.Code == null ? Succeeded : Failed;
-                });
-                if (reading.Code != null) throw new CheckFailedException(reading.Code, $"{method.Name}: {reading.Message}");
-                if (!PlanRules.Merge(run.Values, reading.Values)) throw new CheckFailedException(PlanRules.Conflict, "Two balance checks found different values for the same thing");
+                    await RunMethod(run, method, methodModel, stop.Token);
+                }
+                catch (CheckFailedException ex) when (!run.IsContradictory && !run.Session.Interrupted.IsCancellationRequested)
+                {
+                    Update(run, _ => (methodModel.Status, methodModel.Code, methodModel.Message) = (Failed, ex.Code, ex.Message));
+                    failures.Add((ex.Code, $"{method.Name}: {ex.Message}"));
+                    if (method.Type == PlanSyncTypeEnum.Ussd && ex.Code is ("SEND_FAILED" or "NO_REPLY")) break;
+                }
             }
+            if (failures.Count > 0) throw new CheckFailedException(failures[0].Code, string.Join(". ", failures.Select(f => f.Message)));
         }
 
-        private async Task<string> RunUssd(CheckRun run, PlanRunMethodModel methodModel, PlanUssdRequest request, CancellationToken cancellationToken)
+        private async Task RunMethod(CheckRun run, PlanSyncMethod method, PlanRunMethodModel methodModel, CancellationToken cancellationToken)
         {
+            var (text, isWholeReply) = method.Type == PlanSyncTypeEnum.Ussd
+                ? await RunUssd(run, methodModel, method.Ussd!, cancellationToken)
+                : (await RunSms(run, methodModel, method.Sms!, cancellationToken), false);
+
+            var reading = PlanRules.Read(run.Config, method.Rules, text, run.Totals, isWholeReply);
+            Update(run, _ =>
+            {
+                methodModel.Text = text;
+                methodModel.Rules = reading.Rules;
+                methodModel.Status = reading.Code == null ? Succeeded : Failed;
+            });
+            if (reading.Code != PlanRules.Conflict && !PlanRules.Merge(run.Values, reading.Values))
+            {
+                run.IsContradictory = true;
+                throw new CheckFailedException(PlanRules.Conflict, "Two balance checks found different values for the same thing, so nothing was saved");
+            }
+            if (reading.Code != null) throw new CheckFailedException(reading.Code, reading.Message!);
+        }
+
+        private static bool HasValues(PlanValues values)
+        {
+            return values.Remaining.Count > 0 || values.BundleExpiry.Count > 0 || values.Credit != null || values.PlanExpiry != null;
+        }
+        private async Task<(string Text, bool IsWhole)> RunUssd(CheckRun run, PlanRunMethodModel methodModel, PlanUssdRequest request, CancellationToken cancellationToken)
+        {
+            await EndUssdSession(run.Modem);
+            if (run.Modem.IsUssdSessionActive) throw new CheckFailedException("SEND_FAILED", "The menu before this one could not be closed, so nothing was sent");
+
             var page = await SendUssd(run, methodModel, request.Code, cancellationToken);
             foreach (var step in request.Steps)
             {
@@ -405,7 +441,7 @@ namespace MTInfrastructure.Managers.Phone
             }
 
             await EndUssdSession(run.Modem);
-            return PlanReply.Join(pages);
+            return (PlanReply.Join(pages), !PlanReply.HasMorePages(page.Message, next?.Answer));
         }
 
         private async Task<UssdEventArgs> SendUssd(CheckRun run, PlanRunMethodModel methodModel, string text, CancellationToken cancellationToken)
