@@ -1,5 +1,5 @@
 {
   "title": "Version 1",
   "collapsible": false,
-  "pages": ["calls", "messages", "numbers"]
+  "pages": ["calls", "messages", "numbers", "recordings"]
 }

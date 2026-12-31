@@ -11,6 +11,8 @@ const problems = [];
 const skippedFolders = new Set([
   "node_modules",
   ".next",
+  "out",
+  ".tools",
   ".source",
   "bin",
   "obj",

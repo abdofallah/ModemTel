@@ -1,0 +1,39 @@
+# For Apache. Other web servers ignore this file. See "How to publish" in
+# Documentation/README.md for the same settings in nginx.
+
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+AddDefaultCharset utf-8
+
+<IfModule mod_mime.c>
+  AddType text/plain .md
+</IfModule>
+
+# /intro is redirected to /intro/, because the pages are folders.
+<IfModule mod_dir.c>
+  DirectorySlash On
+</IfModule>
+
+<IfModule mod_alias.c>
+  RedirectMatch 302 ^/$ /intro/
+</IfModule>
+
+<IfModule mod_filter.c>
+  <IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/json image/svg+xml
+  </IfModule>
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Pages, page data and the search file: ask for a new version every time.
+  <FilesMatch "\.(html|txt|json|md)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # These files get a new name when they change.
+  <FilesMatch "\.(css|js|woff2)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(ico|png|svg)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>

@@ -3,7 +3,7 @@ title: Call instructions
 description: The XML your webhook returns to tell ModemTel what to do with an incoming call.
 ---
 
-Call instructions are a small XML document. ModemTel runs them from top to bottom.
+Call instructions are a small XML document. ModemTel runs them from top to bottom. If the call has a [recording announcement](/dashboard/recordings#the-announcement), it is spoken before the first instruction that answers the call takes effect.
 
 ```xml
 <Response>
@@ -68,13 +68,13 @@ ModemTel sends it in the header `Authorization: Bearer A_LONG_RANDOM_VALUE`.
 <Say voice="amy" language="en_US">Please hold the line.</Say>
 ```
 
-- `voice` and `language` are optional. Without them ModemTel uses the [default voice](/get-started/configuration#speech), which is `lessac` in `en_US` unless you change it.
+- `voice` and `language` are optional. Without them ModemTel uses the [default voice](/get-started/configuration#speech), which is `ljspeech` in `en_US` unless you change it.
 - To choose a voice, use the parts of its [Piper](https://github.com/rhasspy/piper) name. `en_US-amy-low` is `voice="amy" language="en_US"`. The full name in `voice` also works.
 - With only a `language`, ModemTel tries the default voice in that language, then any installed voice of that language.
 - If no installed voice fits, nothing is spoken. The log of the call says so, and ModemTel continues with the next instruction.
 - `loop` is the number of times to speak it. The default is `1`.
 
-Voices are downloaded when `PiperTTS:DownloadMissingVoices` is `true`. See [Configuration](/get-started/configuration).
+Voices are downloaded when `PiperTTS:DownloadMissingVoices` is `true`. Each voice has its own licence. See [Speech](/get-started/configuration#speech).
 
 ## Redirect
 

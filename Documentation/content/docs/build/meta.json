@@ -11,6 +11,7 @@
     "audio",
     "webhooks",
     "sms",
+    "recordings",
     "sim-plans",
     "errors"
   ]

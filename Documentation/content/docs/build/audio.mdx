@@ -5,7 +5,7 @@ description: The format of the call audio, and the messages for keypad tones, cl
 
 ModemTel opens one WebSocket to your app for each call. Your app is the server.
 
-- On outgoing calls the address is `streamUrl`. It opens while the phone is ringing.
+- On outgoing calls the address is `streamUrl`. It opens while the phone is ringing. If the call has a [recording announcement](/dashboard/recordings#the-announcement), it opens after the announcement.
 - On incoming calls the address comes from `<Stream>`. It opens after the call is answered.
 
 ModemTel tries to connect for up to 10 seconds. If that fails:
@@ -57,8 +57,8 @@ Use `clear` when the caller interrupts your app. A small part that is already in
 
 For keypad tones, use `0` to `9`, `*`, `#` and `A` to `D`. Other text is ignored.
 
-<Callout type="warn" title="Receiving key presses is not reliable">
-  Do not build a menu that depends on key presses yet. Give callers another way to reach their goal.
+<Callout type="warn" title="Test key presses with your own modem">
+  Receiving key presses was tested on only a few calls. Ask callers to confirm important input, and give them another way to reach their goal.
 </Callout>
 
 This is what happened in our test calls:
@@ -66,9 +66,10 @@ This is what happened in our test calls:
 | Modem that receives the keys | Result |
 |---|---|
 | SIM7600G-H | Keys from a normal phone arrived once each, in one call. When an EG25-G sent them, some were reported twice, about half a second apart. |
-| EG25-G with community firmware | Not available. The keys reach the modem, but its firmware does not pass them on. |
+| EG25-G with community firmware | Keys from a normal phone arrived once each, 5 keys in one call. Keys from a SIM7600G-H arrived too. This needs [adb](/modems/eg25#community-firmware-needs-adb) and works with one such modem at a time. |
+| Other modems and firmware | Not confirmed |
 
-Sending tones worked from both modems. The [issue note about key presses](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md) has the details.
+Sending tones worked from both modems. The modem page in the dashboard shows if [receiving key presses](/dashboard/modems#details) is available. ModemTel's logs never show which key was pressed. The [issue note about key presses](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md) has the details.
 
 ## Closing
 

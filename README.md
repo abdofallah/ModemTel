@@ -103,7 +103,15 @@ Tell ModemTel how many minutes and messages your mobile plan includes. It counts
 
 ### 6. [Dashboard](./Documentation/content/docs/dashboard/index.mdx)
 
-Manage modems, phone numbers, SIM plans, webhooks and API keys in the browser.
+Manage modems, phone numbers, SIM plans, webhooks and API keys in the browser, and [listen to a call](./Documentation/content/docs/dashboard/live-listening.mdx) while it is running.
+
+### 7. [Call Recording](./Documentation/content/docs/dashboard/recordings.mdx)
+
+Record calls as stereo WAV files, with an optional spoken announcement for the other person. Check the law in your country first.
+
+### 8. [Mobile Data Proxy](./Documentation/content/docs/dashboard/data-proxy.mdx)
+
+Give programs an internet connection through the SIM card, over HTTP or SOCKS5. This works only with an EG25-G on community firmware.
 
 There is a complete example app in [C#](./Documentation/examples/csharp/Program.cs), [JavaScript](./Documentation/examples/javascript/server.mjs) and [Python](./Documentation/examples/python/server.py).
 
@@ -115,12 +123,16 @@ There is a complete example app in [C#](./Documentation/examples/csharp/Program.
 | :--- | :--- |
 | SIM7600G-H on Windows | Outgoing calls, incoming calls, hang-ups from either side |
 | EG25-G on Windows, with community firmware | Outgoing calls, incoming calls, hang-ups from either side |
+| Long calls | One call of more than 2 minutes between the two modems, without gaps in the sound |
 | HD voice (16 kHz) | Heard and measured on the SIM7600G-H. Only one quiet call was measured on the EG25-G. The network must carry an HD call. |
 | Call instructions, API hang-up and reject | Tested on calls between the two modems, except `<Hangup>` |
-| Receiving key presses | Not reliable on the SIM7600G-H, not available on the EG25-G |
-| SMS | Sending failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H, including a message with several lines. It was not tested on the EG25-G. |
+| Receiving key presses | Worked from a normal phone, in one call with each modem, and between the two modems. The EG25-G needs community firmware. Some keys arrived twice on the SIM7600G-H when an EG25-G sent them. |
+| Call recording | Tested on real calls with both modems, in both directions |
+| Live listening | Tested on two real calls |
+| Mobile data proxy | Tested with one EG25-G on community firmware, also with a pulled cable, a plan without data and an own name server |
+| SMS | Sending failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H, including a message with several lines. It also worked with one message on the EG25-G. Joining the parts of a long SMS and the webhook for received SMS worked on the SIM7600G-H. Splitting a long text to send was not tested. |
 | SIM plans | Tested on real calls: counting, refusing, ending a call before an unpaid minute, continuing on credit, and a warning by webhook. Warnings by email were tested only with a local mail server, without TLS and sign-in. |
-| Balance checks | By menu code: tested with one SIM card on the SIM7600G-H, on 2G. By SMS: not tested. |
+| Balance checks | By menu code: tested with one SIM card in each modem. By SMS: not tested. |
 | SIM7670 | In the code, not tested |
 | Linux | In the code, not tested |
 
@@ -136,7 +148,7 @@ Problems we found, and what ModemTel does about them, are in [Known modem issues
 | `MTInfrastructure` | Modem control, calls, messages, webhooks and database access |
 | `MTCore` | Shared data types and interfaces |
 | `Dependencies` | Serial port library |
-| `Firmware` | Voice helper and an experimental patch for the EG25-G. **Do not flash the patch.** |
+| `Firmware` | Helpers and an experimental patch for the EG25-G. **Do not flash the patch.** |
 | `docs/issues` | Known modem issues, with test results |
 | `Documentation` | Documentation site |
 
@@ -153,6 +165,10 @@ Anyone who can use your ModemTel server can make calls that you pay for. Keep it
 
 If you discover a vulnerability, please do not report it in a public issue.
 Please read our [Security Policy](./SECURITY.md).
+
+## Contact
+
+For questions about ModemTel, open an [issue](https://github.com/abdofallah/ModemTel/issues). For anything that should not be public, write to [contact@badal.om](mailto:contact@badal.om).
 
 ## Licence
 

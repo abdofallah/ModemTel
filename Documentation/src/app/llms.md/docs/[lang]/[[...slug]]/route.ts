@@ -8,7 +8,10 @@ export async function GET(
   props: { params: Promise<{ lang: string; slug?: string[] }> },
 ) {
   const { lang, slug } = await props.params;
-  const page = source.getPage(slug, lang);
+  const page = source.getPage(
+    slug?.join("/").replace(/\.md$/, "").split("/"),
+    lang,
+  );
   if (!page) notFound();
 
   return new Response(await getLLMText(page), {
@@ -17,5 +20,8 @@ export async function GET(
 }
 
 export function generateStaticParams() {
-  return source.generateParams();
+  return source.generateParams().map(({ lang, slug }) => ({
+    lang,
+    slug: `${slug.join("/")}.md`.split("/"),
+  }));
 }

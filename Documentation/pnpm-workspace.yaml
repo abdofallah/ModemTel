@@ -1,3 +1,5 @@
 allowBuilds:
   esbuild: false
-  sharp: false
+# Next.js uses sharp only to resize images on a server. This site has none.
+ignoredOptionalDependencies:
+  - sharp

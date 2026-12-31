@@ -8,7 +8,7 @@ Each page lists the symptoms, the cause, what ModemTel does about it, and the pe
 | [No audio on the call after a hang-up](sim7600-audio-freeze-after-hangup.md) | SIM7600 | Partly covered | Not reproduced yet |
 | [Audio stuck at 16 kHz](sim7600-stuck-at-16khz.md) | SIM7600 | Resets the modem automatically | Not needed |
 | [USSD needs 2G, and early answers are refused](sim7600-2g-answer-and-ussd.md) | SIM7600 | Optional 2G switch for balance checks, off by default | None known |
-| [Key presses missing or doubled](key-presses.md) | Both | Works from a normal phone on the SIM7600G-H, not on the EG25-G | EG25-G: cause found in the community firmware, a fix without flashing worked in a first test and is not part of ModemTel yet |
+| [Key presses missing or doubled](key-presses.md) | Both | Works from a normal phone on both. The EG25-G needs community firmware and a helper that ModemTel loads. | EG25-G: handled without flashing. Double keys on the SIM7600G-H: cause not found |
 | [Silent calls on community firmware](eg25-silent-calls-community-firmware.md) | EG25-G | Handled | Experimental firmware patch, unstable, do not flash |
 | [HD voice (16 kHz)](hd-voice.md) | Both | Supported, off by default | Needs an HD call from the network |
 | [Muffled calls between networks](muffled-calls-between-networks.md) | Both | Not applicable | Use a number on the caller's network |

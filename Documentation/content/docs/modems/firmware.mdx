@@ -1,6 +1,6 @@
 ---
 title: Firmware
-description: The voice helper and the experimental EG25-G patch, and why you should not flash it.
+description: The helpers for the EG25-G and the experimental patch, and why you should not flash it.
 ---
 
 You do not need to change any firmware to use ModemTel.
@@ -18,6 +18,12 @@ adb shell /run/modemtel-voice-bridge start both 8000
 ```
 
 Use `status` to check it and `stop` to close the audio path.
+
+## The other helpers
+
+ModemTel loads two more helpers onto this modem: one for [key presses](/build/audio#text-messages) and one for the [mobile data proxy](/dashboard/data-proxy). Like the voice helper, they run from memory and change nothing in the flash.
+
+Their files stay in `/run/modemtel-keys` and `/run/modemtel-data` until the modem restarts. The key press helper never writes the pressed keys to a file.
 
 ## The experimental patch
 

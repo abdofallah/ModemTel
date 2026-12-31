@@ -30,15 +30,37 @@ On community firmware, calls made with AT commands connect but are silent. Modem
 }
 ```
 
-The helper lives in the modem's memory. A power cycle removes it, and ModemTel loads it again.
+ModemTel uses `adb` for three helpers:
 
-ModemTel loads the helper only on devices that report the name `community_fw`. It does not change the modem's flash.
+| Helper | What it does |
+|---|---|
+| Sound | Makes calls audible |
+| Key presses | Passes the keys of the other person to your app, which the firmware does not do by itself |
+| Mobile data | Runs the [data proxy](/dashboard/data-proxy), only while it is switched on |
+
+The helpers live in the modem's memory. A power cycle removes them, and ModemTel loads them again.
+
+The dashboard shows if the [sound helper](/dashboard/modems#voice-helper) and [key presses](/dashboard/modems#details) work.
+
+ModemTel loads them only on devices that report the name `community_fw`. It does not change the modem's flash.
+
+Key presses and the data proxy work with one such modem at a time. If you connect two, both are not available.
+
+### When the modem goes to 2G
+
+A USSD code or a call can make the modem go to 2G by itself. In our tests this cut the connection between ModemTel and the helpers. ModemTel repaired it by itself after 11 to 33 seconds.
+
+During that time:
+
+- The dashboard says that the voice helper cannot be checked, and shows **Not known** for key presses. The helpers often go on working.
+- The [data proxy](/dashboard/data-proxy#speed-and-interruptions) pauses, and then continues by itself.
+- Keys that the other person presses during a call usually still reach your app, but later. This worked in our test.
+- The modem's log gets one line when the connection is lost, and one when it is back.
 
 ## Known problems
 
-- [Receiving key presses](/build/audio#text-messages) is not available on this modem, because the community firmware does not pass them on
-- [Switching to 2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks) was not tested. 2G needs more power, so a weak USB port can restart the modem.
-
+- [Receiving key presses](/build/audio#text-messages) worked from a normal phone and from a SIM7600G-H, on a few calls. It is not confirmed with the original firmware.
+- The [2G switch for balance checks](/dashboard/balance-checks#2g-for-balance-checks) was not tested on this modem. The balance check in our test worked without it. 2G needs more power, so a weak USB port can restart the modem.
 - [PC sounds play into calls](/modems/windows-settings#keep-pc-sounds-out-of-calls)
 - [USB drops and restart loops](/help#eg25-g-keeps-disconnecting)
 - [Experimental firmware patch](/modems/firmware), which you should not flash

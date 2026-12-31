@@ -22,6 +22,8 @@ A caller who hides the number is shown as **Hidden number**.
 
 Select a call to see its times and its log. The log explains some failures, such as a webhook that returned an error. If the [SIM plan](/dashboard/sim-plans#when-something-runs-out) ended the call, the details say so.
 
+You can [listen](/dashboard/live-listening) to a connected call and play the [recording](/dashboard/recordings#listen-to-a-recording) of a finished one.
+
 ModemTel does not show who ended a call, because the modem does not report it reliably.
 
 ## Messages
@@ -31,5 +33,7 @@ ModemTel does not show who ended a call, because the modem does not report it re
 **Sent** means that the modem confirmed the message. It does not mean that it arrived, because there are no delivery reports. For a failed message, the details show the reason.
 
 **Not confirmed** means that the modem gave no result, so it is not known whether the message was sent. Ask the person if it arrived before you send it again. It counts in the [SIM plan](/dashboard/sim-plans).
+
+A long SMS is shown as one message. If a part never arrived, the text has `[missing part]` at that place. See [Long messages](/build/sms#long-messages).
 
 Calls and messages stay in the database. ModemTel does not delete them by itself.

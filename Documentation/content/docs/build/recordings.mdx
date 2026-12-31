@@ -1,0 +1,123 @@
+---
+title: Recordings
+description: List, download and delete call recordings from your app.
+---
+
+ModemTel can [record calls](/dashboard/recordings). Recording is turned on for each number in the dashboard. An app cannot turn it on, but it can use the files.
+
+The API key needs the permission **Use recordings** and access to the number. Without the permission every request gets a `403` answer.
+
+## List recordings
+
+```bash
+curl "http://127.0.0.1:4220/api/v1/recordings?callId=CALL_ID" -H "X-API-Key: YOUR_API_KEY"
+```
+
+All filters are optional:
+
+| Filter | Meaning |
+|---|---|
+| `phoneNumberId` | Only recordings of this number |
+| `callId` | Only the recording of this call |
+| `direction` | `Inbound` or `Outbound` |
+| `from`, `to` | Start time in ISO 8601. `from` is included, `to` is not. |
+| `page`, `pageSize` | The page, and 1 to 100 records for each page. The default is page 1 with 25 records. |
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "665f1f11b7e4d90012a3b4f2",
+        "callId": "665f1d90b7e4d90012a3b4d1",
+        "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+        "phoneNumberName": "Office line",
+        "modemIMEI": "MODEM_IMEI",
+        "direction": "Inbound",
+        "remoteNumber": "+12025550198",
+        "status": "Ready",
+        "isComplete": true,
+        "isFileMissing": false,
+        "message": null,
+        "startedAt": "2026-01-15T09:30:04.12Z",
+        "endedAt": "2026-01-15T09:30:46.3Z",
+        "durationSeconds": 42,
+        "sizeBytes": 1344044,
+        "sampleRate": 8000,
+        "deletesAt": null,
+        "deletedAt": null
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "pageSize": 25,
+    "totals": {
+      "count": 1,
+      "durationSeconds": 42,
+      "sizeBytes": 1344044
+    }
+  }
+}
+```
+
+The newest recording is first. Deleted recordings are not in the list. `totals` covers all recordings that match, not only this page.
+
+| `status` | Meaning |
+|---|---|
+| `Recording` | The call is still running |
+| `Ready` | There is a file |
+| `Failed` | There is no file. `message` says why. |
+| `Deleted` | The file was deleted. You see this only when you ask for the recording by its ID. |
+
+If `isComplete` is `false` on a `Ready` recording, the file plays but ends early or has gaps. `message` says why.
+
+If `isFileMissing` is `true`, the file was deleted from the server's folder and cannot be downloaded. ModemTel checks this only when you read one recording. In the list the value is always `false`.
+
+`deletesAt` is the time at which the file is deleted, or `null` if recordings are kept.
+
+## Know when a recording is ready
+
+There is no event for a finished recording. Wait for the [`completed` event](/build/webhooks#call-events) of the call, then ask for its recordings with `callId`. If the status is still `Recording`, try again after a moment.
+
+An empty list means that the call was not recorded. The log of the call in the dashboard says why.
+
+## Download the file
+
+```bash
+curl http://127.0.0.1:4220/api/v1/recordings/RECORDING_ID/file -H "X-API-Key: YOUR_API_KEY" --output call.wav
+```
+
+The file is a stereo WAV with 16-bit samples. The left channel is the other person, and the right channel is ModemTel's side. Range requests work, so you can load a part of the file.
+
+## Delete a recording
+
+```bash
+curl -X DELETE http://127.0.0.1:4220/api/v1/recordings/RECORDING_ID -H "X-API-Key: YOUR_API_KEY"
+```
+
+```json
+{
+  "data": {
+    "id": "665f1f11b7e4d90012a3b4f2",
+    "deleted": true
+  }
+}
+```
+
+This cannot be undone.
+
+## Errors
+
+| Code | Status | Meaning |
+|---|---|---|
+| `GetRecordings:INVALID_PAGING`, `GetRecordings:INVALID_DATES`, `GetRecordings:INVALID_DIRECTION` | `400` | A filter is not valid |
+| `GetRecordings:FAILED` | `400` | The recordings could not be read |
+| `GetRecording:NOT_FOUND` | `404` | Recording not found |
+| `GetRecordingFile:NOT_FOUND` | `404` | Recording not found, or deleted |
+| `GetRecordingFile:NOT_READY` | `404` | The call is still being recorded |
+| `GetRecordingFile:FILE_MISSING` | `404` | There is no file for this recording |
+| `DeleteRecording:NOT_FOUND` | `404` | Recording not found, or already deleted |
+| `DeleteRecording:IN_PROGRESS` | `409` | The call is still being recorded. Delete it after the call. |
+| `DeleteRecording:FAILED` | `500` | The file could not be deleted |
+
+A recording of a number that the key may not use answers like one that does not exist.

@@ -24,6 +24,7 @@ If a [SIM plan](/build/sim-plans#when-the-plan-refuses) refuses a call or a mess
 | `401` | The API key is missing, wrong or inactive |
 | `403` | The API key does not have the permission |
 | `404` | The record was not found, the phone number is inactive, or the key [may not use this number](/build#what-a-limited-key-sees) |
+| `409` | A recording cannot be deleted while the call is running |
 | `500` | Something failed inside ModemTel. The details are in its log. |
 
 ## A different form for invalid JSON
@@ -96,7 +97,8 @@ An unknown call ID returns `400` here, not `404`. The same is true for a call of
 | `PLAN_SMS_EXHAUSTED`, `PLAN_EXPIRED`, `CREDIT_EXHAUSTED`, `DESTINATION_NOT_COVERED` | The [SIM plan](/build/sim-plans#when-the-plan-refuses) of the number refuses the message |
 | `MODEM_BUSY` | The modem is on 2G for a [balance check](/dashboard/balance-checks#2g-for-balance-checks). Try again after a minute. |
 | `SendMessage:10` | The message could not be saved |
-| `SendMessage:11` | The modem refused the message or could not send it. `message` gives the reason. |
+| `SendMessage:SMS_FORMAT_REFUSED` | The modem refuses the SMS format that ModemTel needs. Nothing was sent. ModemTel tries the format again by itself. |
+| `SendMessage:11` | The modem refused the message or could not send it. `message` gives the reason. For a [long text](/build/sms#long-texts), some parts may already be sent. |
 | `SendMessage:12` | Unexpected error |
 
 `missing_phone_number`, `missing_destination` and `invalid_phone_number` work as they do for calls.
@@ -115,5 +117,7 @@ A message that the modem did not confirm is not an error. The answer is `202` wi
 | `GetCallById:1` | Call not found |
 | `GetMessageById:1` | Message not found |
 | `GetPhoneNumberById:1`, `not_found` | Phone number not found or inactive |
+
+For recordings, see [Recordings](/build/recordings#errors).
 
 An ID that does not have the right form can also return a "not found" status with an unexpected error code. Check the HTTP status first.

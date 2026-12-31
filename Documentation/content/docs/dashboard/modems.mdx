@@ -20,6 +20,21 @@ During a call, **Current call** shows the other number. Use **Reject** for a rin
 
 There is no button to answer a call. A call is answered by your app, through its [instructions](/build/call-instructions) or the API.
 
+**Receiving key presses** shows if key presses of the other person reach your app. **Not known** means that this was not confirmed for the modem, or cannot be checked at the moment. See [Text messages](/build/audio#text-messages).
+
+### Voice helper
+
+An EG25-G on community firmware needs a [small helper](/modems/eg25#community-firmware-needs-adb) for the sound of calls. The dashboard shows its state only for such a modem.
+
+| Message | What to do |
+|---|---|
+| **Voice helper**: **Running** | Nothing |
+| The helper is not running, so calls may have no sound | ModemTel checks it every 30 seconds while no EG25-G is in a call, and starts it again if it can. If the message stays, connect the modem again and read its log. |
+| The helper cannot be checked at the moment | It often still works. This is normal for some seconds [when the modem goes to 2G](/modems/eg25#when-the-modem-goes-to-2g). If the message stays, run `adb devices -l` on the ModemTel computer. The modem should be listed as `community_fw`. |
+| `adb` could not be used on the ModemTel computer | Install `adb`, or set [`QuectelVoiceBridge:AdbPath`](/get-started/configuration) |
+
+ModemTel does not refuse or end calls because of the helper.
+
 ## Configuration
 
 | Field | Meaning |
@@ -33,6 +48,10 @@ If you swap SIM cards between modems, change the phone numbers here too. ModemTe
 
 **Switch to 2G for balance checks** is off by default. Turn it on only if your SIM card answers balance codes on 2G and not on 4G. Calls can be affected while a check runs. See [2G for balance checks](/dashboard/balance-checks#2g-for-balance-checks).
 
+## Data proxy
+
+An EG25-G on community firmware can give programs an internet connection through its SIM card. See [Mobile data proxy](/dashboard/data-proxy).
+
 ## Console
 
 The console shows the modem's log and sends commands to the modem.
@@ -40,6 +59,8 @@ The console shows the modem's log and sends commands to the modem.
 - Choose a period, or **Choose dates**, and how many lines to load.
 - Turn on **Live** to see new lines as they happen.
 - **Load older lines** goes further back.
+
+The log says that keys were pressed or sent, and how many. It never shows which keys.
 
 To send a command, choose **AT command** or **USSD code**, type it and select **Send**.
 

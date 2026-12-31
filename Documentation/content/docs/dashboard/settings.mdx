@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Manage API keys, notifications, modem log deletion and update checks.
+description: Manage API keys, notifications, the days to keep recordings and logs, telemetry and update checks.
 ---
 
 ## API keys
@@ -25,17 +25,25 @@ If you delete a key, apps that use it stop working at once.
 
 ## Notifications
 
-This page lists warnings from [SIM plans](/dashboard/sim-plans#warnings), modems that may still be [on 2G](/dashboard/balance-checks#back-to-the-normal-network) and new releases.
+This page lists warnings from [SIM plans](/dashboard/sim-plans#warnings), modems that may still be [on 2G](/dashboard/balance-checks#back-to-the-normal-network), problems with [recordings](/dashboard/recordings#when-something-goes-wrong) and new releases.
 
-Under **Send notifications to** you can set one webhook URL and up to 10 email addresses. They receive plan warnings, for every SIM plan that has no webhook or email of its own. The webhook gets [plan events](/build/webhooks#plan-events).
+Under **Send notifications to** you can set one webhook URL and up to 10 email addresses. They receive problems with recordings, and plan warnings for every SIM plan that has no webhook or email of its own. The webhook gets [plan events](/build/webhooks#plan-events) and [recording events](/build/webhooks#recording-events).
 
 Save first, then use **Send a test** to check them. Email works only after the server has [SMTP settings](/get-started/configuration#email). Until then the page says that email is off.
+
+## Recordings
+
+Turn on **Delete old recordings** and enter the number of days to keep. See [Days to keep](/dashboard/recordings#days-to-keep).
 
 ## Modem logs
 
 Modem logs are kept forever unless you change this. Turn on **Delete old modem log lines** and enter the number of days to keep.
 
 Older lines are deleted within a minute after you save. This cannot be undone.
+
+## Telemetry
+
+Telemetry is off until you turn it on. Turn **Share telemetry to help improve ModemTel** on or off, then select **Save changes**. See [Telemetry](/dashboard/telemetry) for what is sent and what is never sent.
 
 ## Updates
 

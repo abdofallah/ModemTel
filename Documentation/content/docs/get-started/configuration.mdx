@@ -20,20 +20,32 @@ ModemTel does not start without these.
 | Key | Default | Meaning |
 |---|---|---|
 | `ModemAudio:SampleRate` | `8000` | Call audio rate in Hz, `8000` or `16000`, for all modems. Any other value stops ModemTel at startup. See [HD voice](/modems/hd-voice). |
-| `QuectelVoiceBridge:Enabled` | `true` | Loads the voice helper onto an EG25-G with community firmware |
-| `QuectelVoiceBridge:AdbPath` | `adb` | Path to `adb`. The default works if `adb` is in the PATH. |
+| `QuectelVoiceBridge:Enabled` | `true` | Loads the helpers for sound and key presses onto an EG25-G with community firmware |
+| `QuectelVoiceBridge:AdbPath` | `adb` | Path to `adb`. The default works if `adb` is in the PATH. The [mobile data proxy](/dashboard/data-proxy) uses it too. |
 
 The default is the value used when the key is missing. The `appsettings.json` in the source may set something else.
 
+## Recordings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Recordings:Folder` | `Recordings` | Folder for [call recordings](/dashboard/recordings). A relative path starts in the folder of `ModemTelApp`. It must not be inside `wwwroot`. |
+
 ## Speech
 
-These keys are for the [`<Say>`](/build/call-instructions#say) instruction.
+These keys are for the [`<Say>`](/build/call-instructions#say) instruction and the [recording announcement](/dashboard/recordings#the-announcement).
 
 | Key | Default | Meaning |
 |---|---|---|
 | `PiperTTS:DownloadMissingVoices` | `true` | Downloads Piper and every available voice at startup. With `false`, only installed voices are used. |
-| `PiperTTS:DefaultVoice` | `lessac` | Voice to use when an instruction does not name one |
+| `PiperTTS:DefaultVoice` | `ljspeech` | Voice to use when an instruction does not name one |
 | `PiperTTS:DefaultLanguage` | `en_US` | Language to use when an instruction does not name one |
+
+If the default voice is not installed, ModemTel uses another installed voice of the default language and writes a warning to its log. If there is no such voice, `<Say>` without a voice or language stays silent, and calls whose recording announcement uses the default voice are not recorded.
+
+Older versions used `lessac` as the default. After the update a notice on the overview page says which voice is used now. A voice that you set in `PiperTTS:DefaultVoice`, for a phone number or in `<Say>` does not change.
+
+The voices come from the [Piper](https://github.com/rhasspy/piper) project, and each voice has its own licence. Check the model card of a voice, the file MODEL_CARD, before you use it commercially.
 
 ## Email
 
@@ -56,6 +68,15 @@ Email works when `Smtp:Enabled` is `true` and both `Smtp:Host` and `Smtp:From` a
 |---|---|---|
 | `Updates:Enabled` | `true` | Asks GitHub once a day if there is a new release |
 | `Updates:Repository` | `abdofallah/ModemTel` | The GitHub repository to ask |
+
+## Telemetry
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Telemetry:WebsiteId` | the ID of the ModemTel project | Where telemetry is counted. If it is empty, nothing is sent, whatever is chosen in the dashboard |
+| `Telemetry:Endpoint` | `https://umami.badal.om/api/send` | Address that receives telemetry |
+
+See [Telemetry](/dashboard/telemetry) for what is sent and how to turn it on or off.
 
 ## Standard ASP.NET Core settings
 

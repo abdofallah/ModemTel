@@ -17,7 +17,7 @@ http://127.0.0.1:4220/api/v1
 
 Send an API key in the `X-API-Key` header. See [Keys and permissions](/build).
 
-A key can be [limited to some phone numbers](/build#phone-numbers). It then finds only these numbers and their calls and messages.
+A key can be [limited to some phone numbers](/build#phone-numbers). It then finds only these numbers and their calls, messages and recordings.
 
 ## Responses
 
@@ -25,8 +25,9 @@ Successful answers have a `data` field, with these exceptions:
 
 - [List calls](/api-reference/v1/calls/list-calls) returns a plain array.
 - [Answer a call](/api-reference/v1/calls/answer-call) and [End a call](/api-reference/v1/calls/end-call) return `{ "success": true }`.
+- [Download a recording](/api-reference/v1/recordings/download-recording) returns the WAV file.
 
-Times are text in ISO 8601 format, in UTC. A time that is not set is an empty string, or `null` in a [plan](/api-reference/v1/numbers/get-number-plan).
+Times are text in ISO 8601 format, in UTC. A time that is not set is an empty string, or `null` in a [plan](/api-reference/v1/numbers/get-number-plan) or a [recording](/api-reference/v1/recordings/get-recording).
 
 [Start a balance check](/api-reference/v1/numbers/start-plan-check) answers `202`, because the check runs in the background. [Send a message](/api-reference/v1/messages/send-message) answers `202` if the modem [did not confirm](/build/sms#not-confirmed) the message.
 
@@ -35,6 +36,8 @@ See [Errors](/build/errors) for failed requests.
 ## Lists
 
 Lists are sorted newest first. Use `limit` to choose how many records you get, 100 by default. There are no pages.
+
+[List recordings](/api-reference/v1/recordings/list-recordings) is different. It uses `page` and `pageSize`.
 
 ## OpenAPI file
 

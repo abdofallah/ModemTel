@@ -9,6 +9,10 @@
     "sim-plans",
     "balance-checks",
     "history",
-    "settings"
+    "recordings",
+    "live-listening",
+    "data-proxy",
+    "settings",
+    "telemetry"
   ]
 }

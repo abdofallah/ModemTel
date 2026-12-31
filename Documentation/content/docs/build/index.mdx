@@ -24,6 +24,7 @@ Keep the key on your server. Do not put it in a web page or a mobile app.
 | Make calls | Everything under `/api/v1/calls`, including reading the call list |
 | Send messages | Everything under `/api/v1/messages`, including reading messages |
 | Start balance checks | [Starting a balance check](/build/sim-plans#start-a-balance-check). The public API cannot change numbers or plans. |
+| Use recordings | Everything under `/api/v1/recordings`: [list, download and delete recordings](/build/recordings) |
 
 Every key can read its phone numbers and their [SIM plans](/build/sim-plans#read-the-plan). A key without the right permission gets a `403` answer.
 
@@ -42,8 +43,8 @@ Keys from before this choice existed can use all numbers. You can [change that](
 
 Other numbers do not exist for the key:
 
-- Lists contain only its own numbers, and only their calls and messages.
-- A request for another number, or for one of its calls or messages, gets the same answer as an unknown ID. That is a `404`, or a `400` when you [answer or end a call](/build/errors#answering-and-ending-a-call).
+- Lists contain only its own numbers, and only their calls, messages and recordings.
+- A request for another number, or for one of its calls, messages or recordings, gets the same answer as an unknown ID. That is a `404`, or a `400` when you [answer or end a call](/build/errors#answering-and-ending-a-call).
 
 The answer does not tell you that the key is the reason. If an ID should exist but is not found, check the numbers of the key first.
 

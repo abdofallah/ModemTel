@@ -29,6 +29,14 @@ The safest setup is a ModemTel server that the internet cannot reach:
 - Delete keys you no longer use. A deleted key stops working at once.
 - Never put a key in source code. If a key was ever published, delete it.
 
+## Recordings
+
+Recordings are private conversations. Turn recording on only where you need it, and delete old files with [Days to keep](/dashboard/recordings#days-to-keep). The files are not encrypted, so allow only the ModemTel account to read the folder. Give the permission **Use recordings** only to apps that need it.
+
+## Mobile data proxy
+
+Keep the [data proxy](/dashboard/data-proxy) on `127.0.0.1` if only programs on the same computer use it. On any other address it needs a login, which is not encrypted on the way. Never open its port to the internet.
+
 ## Databases
 
 MongoDB holds your call history, messages and API keys. Bind MongoDB and the Redis-compatible server to `127.0.0.1`, or protect them with a password and a firewall.
@@ -43,4 +51,4 @@ Webhooks and audio connections are not signed, so your app has to check where th
 
 ## Report a security problem
 
-Do not post it in a public issue. Use the [private report form](https://github.com/abdofallah/ModemTel/security/advisories/new) on GitHub. The file `SECURITY.md` in the repository explains what to include.
+Do not post it in a public issue. Use the [private report form](https://github.com/abdofallah/ModemTel/security/advisories/new) on GitHub. If you cannot use GitHub, write to [contact@badal.om](mailto:contact@badal.om). The file `SECURITY.md` in the repository explains what to include.

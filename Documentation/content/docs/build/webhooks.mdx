@@ -6,8 +6,8 @@ description: Every event ModemTel sends to your app, with all of its fields.
 ModemTel sends each event as a `POST` request with a JSON body.
 
 - Field names start with a capital letter, such as `CallId`. The REST API uses `callId` style names.
-- In call and SMS events, fields without a value are left out. Plan events send them as `null`.
-- An event is sent once. It is not retried.
+- In call and SMS events, fields without a value are left out. Plan and recording events send them as `null` or empty.
+- Each event is sent once, and ModemTel waits up to 10 seconds for your answer. If your app does not answer or returns an error, there is no second try. See [If your app was offline](#if-your-app-was-offline).
 - Events are not signed. See [Security](/help/security) for ways to check them.
 
 ## Where events go
@@ -18,7 +18,19 @@ ModemTel sends each event as a `POST` request with a JSON body.
 | Outgoing calls | `statusCallback` from the request that started the call |
 | Received SMS | The incoming SMS webhook of the phone number |
 | Sent SMS | `statusCallback` from the request that sent the message |
+| Problems with recordings | The webhook in [Settings](/dashboard/settings#notifications) |
 | SIM plans | The webhook of the plan. If it is empty, the one in [Settings](/dashboard/settings#notifications). |
+
+## If your app was offline
+
+ModemTel does not send missed events later. What happened stays saved, so your app can read it when it runs again:
+
+| Missed | What to do |
+|---|---|
+| Received SMS | [List the messages](/build/sms#read-messages-through-the-api) of that time |
+| Incoming call | The call was rejected, because nobody gave [instructions](/build/incoming-calls). [List the calls](/api-reference/v1/calls/list-calls) to see who called. |
+| End of a call | [Read the call](/api-reference/v1/calls/get-call) |
+| SIM plan | [Read the plan](/build/sim-plans) |
 
 ## Call events
 
@@ -78,12 +90,12 @@ Some failures have no event. An incoming call is marked `Failed` without one whe
 ## SMS events
 
 <Callout type="info">
-  SMS events are new and were not checked with a real message. [Sending failed in our tests](/build/sms).
+  Only the `received` event was tested with real messages. [Sending failed in our tests](/build/sms), so the other events were not.
 </Callout>
 
 | `MessageStatus` | When |
 |---|---|
-| `received` | A message arrived |
+| `received` | A message arrived. For a [long message](/build/sms#long-messages) it can come again with the same `MessageId` and a longer text. |
 | `sent` | The modem confirmed that it sent the message |
 | `failed` | The modem refused the message or could not send it |
 | `not-confirmed` | The modem gave no result, so the message may have been sent. [Do not send it again automatically](/build/sms#not-confirmed). |
@@ -95,6 +107,9 @@ Some failures have no event. An incoming call is marked `Failed` without one whe
 | `From` | string | Always | The sender. For a received message this can be a name, such as the name of a company. |
 | `To` | string | Always | The receiver |
 | `Body` | string | Always | The text. It can have several lines, separated by `\n`. |
+| `IsIncomplete` | boolean | Always | A part of a [long message](/build/sms#long-messages) is missing |
+| `PartsReceived`, `PartsExpected` | number | Always | How many parts arrived, and how many belong to the message |
+| `HasUnreadableText` | boolean | Always | Some characters could not be read |
 | `MessageStatus` | string | Always | One of the values above |
 | `Direction` | string | Always | `inbound` or `outbound` |
 | `Timestamp` | string | Always | When the event was created, in UTC |
@@ -115,7 +130,7 @@ These events tell you about a [SIM plan](/dashboard/sim-plans).
 | `plan.expiring` | The plan ends soon and does not renew by itself, or the credit is lower than its price |
 | `plan.renewed` | A new cycle started by itself. Not sent if you or a balance check confirmed the renewal. |
 | `plan.renewal_unconfirmed` | The plan should have renewed, but this is [not confirmed](/dashboard/sim-plans#cycle-and-renewal). Its bundles are not used. |
-| `plan.sync_failed` | Three balance checks in a row failed |
+| `plan.sync_failed` | Three balance checks in a row failed or worked only partly |
 | `plan.difference` | The operator's number is very different from ModemTel's count |
 | `test` | You selected **Send a test** in the settings. Only `Event`, `Message` and `Timestamp` have a value. |
 
@@ -164,3 +179,16 @@ All fields are always present. They are `null` or empty when they do not apply.
   "Timestamp": "2026-01-29T14:20:05.1234567Z"
 }
 ```
+
+## Recording events
+
+These events tell you about a problem with [call recording](/dashboard/recordings). The call itself always goes on. They are written from the code and were not confirmed with a real webhook.
+
+| `Event` | When |
+|---|---|
+| `recording.failed` | A call was not recorded, or its recording is not complete |
+| `recording.disk_low` | Less than 1 GB is free on the disk with the recordings |
+
+They have the same fields as [plan events](#plan-events). Only `Event`, `Message`, `PhoneNumberId`, `PhoneNumberName` and `Timestamp` are used. For `recording.disk_low` the phone number is empty.
+
+There is no event when ModemTel is stopped during a recording, and none for a [finished recording](/build/recordings#know-when-a-recording-is-ready).

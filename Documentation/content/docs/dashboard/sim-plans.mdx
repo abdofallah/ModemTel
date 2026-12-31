@@ -7,7 +7,7 @@ A SIM plan describes what you buy from your mobile operator: the minutes, messag
 
 Each phone number has one plan. A number without a plan is not counted or limited.
 
-ModemTel counts only the calls and messages it handles itself. If the SIM card is also used in a phone, the count is wrong until you [enter what is left](#correct-the-count) or run a [balance check](/dashboard/balance-checks).
+ModemTel counts only the calls and messages it handles itself, and the data of its [mobile data proxy](/dashboard/data-proxy). If the SIM card is also used in a phone, the count is wrong until you [enter what is left](#correct-the-count) or run a [balance check](/dashboard/balance-checks).
 
 ## Set up a plan
 
@@ -76,7 +76,7 @@ If several bundles fit a call, they are used from first to last. **Use earlier**
 
 Bundles never cover short numbers, premium numbers, or codes with `*` or `#`. ModemTel treats a number of up to 6 digits without `+` as a short number.
 
-ModemTel cannot count data. A data bundle shows only what you type in or what a balance check reads.
+ModemTel counts only data that goes through the [mobile data proxy](/dashboard/data-proxy#data-and-the-sim-plan). Data that Windows uses through the modem is not counted.
 
 ### Rounding
 
@@ -90,7 +90,7 @@ Most operators charge every started minute, so this is the default. ModemTel rou
 
 Choose **By the second** or **Other** if your operator counts in a different way. A call that is not answered is not counted.
 
-Messages are counted by parts. A long text uses more than one message of the bundle. A message that the modem [did not confirm](/build/sms#not-confirmed) is counted too, because it may have been sent.
+Messages are counted by [parts](/build/sms#long-texts). A long text uses more than one message of the bundle. A message that the modem [did not confirm](/build/sms#not-confirmed) is counted too, because it may have been sent.
 
 ### Incoming calls
 
@@ -115,7 +115,7 @@ Under **When a bundle is used up** you choose what happens next:
 | Continue and pay from the credit | Uses the bundles first, then the credit on the SIM card |
 | There are no bundles, always pay from the credit | For a SIM card without a plan. It cannot be combined with bundles. |
 
-Under **Advanced** you can choose differently for calls, messages and data. **Stop data early** has no effect now, because ModemTel cannot count data.
+Under **Advanced** you can choose differently for calls, messages and data. **Stop data early** stops the data proxy a little before the bundle is empty, because your operator can count differently.
 
 Add **Prices** so that ModemTel can count the money. The first price that fits a call or message is used. If the credit and a price are known, ModemTel stops when the credit cannot pay for the next minute or message. If one of them is not known, nothing is stopped.
 
@@ -209,6 +209,7 @@ These results are from real calls with our test modems:
 Not tested on real calls:
 
 - two calls at once for the last minute
+- stopping the data proxy when the data is used up
 - incoming calls that a bundle counts
 - refusing only local calls
 - a plan that only counts

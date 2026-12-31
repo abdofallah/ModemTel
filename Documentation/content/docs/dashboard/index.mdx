@@ -10,12 +10,12 @@ The dashboard is at the address of your ModemTel server, for example `http://127
 | Page | Use it to |
 |---|---|
 | Overview | See active calls, today's totals and problems |
-| [Modems](/dashboard/modems) | Check a modem, give it a phone number, read its log |
+| [Modems](/dashboard/modems) | Check a modem, give it a phone number, read its log, use its [mobile data](/dashboard/data-proxy) |
 | [Phone numbers](/dashboard/phone-numbers) | Add numbers, set webhooks and permissions |
 | [SIM plans](/dashboard/sim-plans) | Count minutes and messages, get warnings and stop before you pay extra |
-| [Calls](/dashboard/history) | Search the call history |
+| [Calls](/dashboard/history) | Search the call history, [listen](/dashboard/live-listening) to a call and play [recordings](/dashboard/recordings) |
 | [Messages](/dashboard/history#messages) | Read sent and received messages |
-| [Settings](/dashboard/settings) | Manage API keys, notifications, log deletion and updates |
+| [Settings](/dashboard/settings) | Manage API keys, notifications, how long recordings and logs are kept, telemetry and updates |
 
 **API reference** in the menu opens the interactive API page of your server.
 
@@ -23,8 +23,23 @@ The dashboard is at the address of your ModemTel server, for example `http://127
 
 - **Modems ready**, **Active calls**, **Calls today** and **Messages today** at the top. Today is the day on your computer.
 - **Active calls** lists calls that are ringing or connected. You can reject or end them here.
+- **Recordings** shows how many recordings there are and how much disk space is left.
 - **Modems** shows each modem with its number, network and signal.
-- **Needs attention** lists problems, such as a modem without a phone number or a SIM plan that has run out. Select one to go to the right page.
+- **Needs attention** lists problems. Select one to go to the right page.
+
+ModemTel shows these problems:
+
+| Problem | Read more |
+|---|---|
+| A modem is not connected, has an error or has no phone number | [Modems](/dashboard/modems) |
+| A SIM card is missing, locked or cannot be read | [Modem details](/dashboard/modems#details) |
+| The voice helper of an EG25-G is not running or cannot be checked | [Voice helper](/dashboard/modems#voice-helper) |
+| A modem refuses the SMS format that ModemTel needs, so it cannot send SMS and long ones arrive in pieces. ModemTel tries again by itself. | [SMS](/build/sms) |
+| A modem may still be on 2G after a balance check | [Back to the normal network](/dashboard/balance-checks#back-to-the-normal-network) |
+| A SIM plan is low or has stopped | [SIM plans](/dashboard/sim-plans) |
+| The balance check of a SIM plan keeps failing | [Balance checks](/dashboard/balance-checks) |
+| The folder for recordings cannot be used, or its disk is almost full | [Recordings](/dashboard/recordings#when-something-goes-wrong) |
+| The default voice changed with an update. This stays until you mark the notification as read. | [Speech](/get-started/configuration#speech) |
 
 ## Live updates
 

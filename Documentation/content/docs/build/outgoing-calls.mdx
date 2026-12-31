@@ -70,7 +70,7 @@ Do not use `CallEndedByCaller` and `CallEndedByCallee` to find out who hung up. 
 
 ### If the audio cannot be opened
 
-ModemTel tries to open `streamUrl` for up to 10 seconds. If your app refuses the connection or does not answer, ModemTel ends the call. The status is `Failed`, and `statusCallback` gets one `failed` event with the code [`STREAM_FAILED`](/build/webhooks#failed-calls).
+ModemTel tries to open `streamUrl` for up to 10 seconds. If your app refuses the connection or does not answer, ModemTel ends the call. If the call has a [recording announcement](/dashboard/recordings#the-announcement), ModemTel connects to your app only after it, so the call is already answered then. The status is `Failed`, and `statusCallback` gets one `failed` event with the code [`STREAM_FAILED`](/build/webhooks#failed-calls).
 
 In our tests, the call ended after about 2 seconds when the app refused, and after about 10 seconds when the app stayed silent. If the other person answers in that time, the operator can charge for the call.
 

@@ -1,0 +1,39 @@
+---
+title: Live listening
+description: Hear both sides of a call in the dashboard while it is running.
+---
+
+You can listen to a call in your browser while it is running. The people in the call cannot hear you.
+
+<Callout type="warn" title="Check the law first">
+  ModemTel does not tell the people in the call that someone is listening. Many countries have rules for this. Inform people where you have to.
+</Callout>
+
+## Listen to a call
+
+1. Select **Listen** next to a connected call. The button is in the list of calls, in the details of the call and in the modem that carries the call.
+2. Use **Mute** to silence one side, and **Volume** to change the loudness.
+3. Select **Stop listening**, or close the details of the call.
+
+You can listen from the answer until the end of the call. A call that still rings has no **Listen** button.
+
+| Side | What you hear |
+|---|---|
+| Other person | The phone on the other side |
+| ModemTel | Your app, spoken texts and played files |
+
+## Good to know
+
+- You hear the call about 1 second late.
+- Up to 5 listeners can hear the same call.
+- The connection works in one direction only. Your browser does not use your microphone.
+- The log of the call shows who started and stopped listening, with the email address.
+- On a slow connection, short parts can be missing.
+
+Live listening is part of the dashboard. The public API does not have it. An app that needs the sound of a call uses the [audio WebSocket](/build/audio).
+
+To hear a call later, use [call recording](/dashboard/recordings).
+
+## What was tested
+
+Live listening was tested on two real calls.

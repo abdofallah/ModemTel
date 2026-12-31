@@ -4,7 +4,7 @@ description: Send text messages and read the ones that arrive.
 ---
 
 <Callout type="warn" title="Sending did not work in our tests">
-  Sending failed with both SIM cards we tried. We do not know if either card had credit or an SMS bundle, so the cause is not proven. Receiving worked on a SIM7600G-H, including a message with several lines. It was not tested on an EG25-G. Try both with your own modem and SIM before you depend on them.
+  Sending failed with both SIM cards we tried. We do not know if either card had credit or an SMS bundle, so the cause is not proven. Receiving worked on a SIM7600G-H, including a message with several lines, and with one message on an EG25-G with community firmware. Splitting a long text was not tested. For long messages that arrive, see [what was tested](#long-messages). Try sending and receiving with your own modem and SIM before you depend on them.
 </Callout>
 
 ## Send a message
@@ -44,6 +44,11 @@ If the modem gives no result in time, ModemTel cannot know whether the message w
     "from": "+12025550123",
     "to": "+12025550198",
     "body": "Your table is ready.",
+    "isIncomplete": false,
+    "partsReceived": 1,
+    "partsExpected": 1,
+    "hasUnreadableText": false,
+    "parts": 1,
     "direction": "Outbound",
     "status": "NotConfirmed",
     "createdAt": "2026-01-15T09:30:00.1234567Z",
@@ -66,28 +71,65 @@ The status does not change later. A [SIM plan](/dashboard/sim-plans) counts the 
 3. Put the SIM in a phone and send a message from there.
 4. Read the error in the answer, or open the message in the dashboard.
 
-### Keep messages short and simple
+### Long texts
+
+The API accepts up to 1600 characters. ModemTel splits a long text into parts, and the phone that receives them shows one message.
+
+| Text | One SMS | Each part of a longer text |
+|---|---|---|
+| Only characters of the GSM alphabet, such as basic Latin letters, digits and common punctuation | 160 characters | 153 characters |
+| Any other character, such as Arabic or emoji | 70 characters | 67 characters |
+
+- One character outside the GSM alphabet changes the limit for the whole text.
+- The euro sign and `^ { } \ [ ] ~ |` count as two characters. Many emoji do too.
+- Each part costs as much as one SMS and counts as one in the [SIM plan](/dashboard/sim-plans). The plan must cover all parts, otherwise nothing is sent.
+- `parts` in the answer is the number of parts of the whole text.
+
+ModemTel stops at the first part that fails. The error then says how many parts were sent, for example `1 of 3 parts sent`. If you send the whole text again, the person gets the first parts twice.
+
+### Other limits
 
 - The number may have a `+`, digits, spaces, dots, hyphens and brackets.
-- The API accepts up to 1600 characters, but ModemTel does not split long texts. One SMS holds 160 basic characters, so stay below that.
-- Use basic Latin letters, digits and punctuation. ModemTel does not switch the modem to another character set, so Arabic, emoji and similar text may arrive damaged.
 - The modem cannot send while it is in a call.
 
 ## Receive messages
 
 Set the incoming SMS webhook of the phone number in the dashboard. Your app then gets a `received` [event](/build/webhooks#sms-events) for each message.
 
-You can also ask for messages:
+ModemTel sends this event once. If your app is offline, the message stays saved, and your app can read it later.
+
+### Read messages through the API
 
 ```bash
 curl "http://127.0.0.1:4220/api/v1/messages?direction=Inbound&limit=20" -H "X-API-Key: YOUR_API_KEY"
 ```
 
-They come newest first.
+They come newest first. There is no filter for the time. After your app was offline, choose a `limit` that is large enough, and compare `id` or `createdAt` with the messages you already have. Without `limit` you get the newest 100.
 
 The sender can be a name instead of a number, for example in messages from companies.
 
-Known limits:
+### Long messages
 
-- ModemTel does not join the parts of a long message. Each part is a message of its own.
+A long SMS arrives in parts. ModemTel joins them, and your app gets one message.
+
+- If a part is still missing 2 minutes after the last one arrived, your app gets the message without it. `isIncomplete` is `true`, and the text has `[missing part]` at that place.
+- If more parts arrive within 24 hours of the first one, your app gets the `received` event **again, with the same `MessageId`** and the longer text. Replace the text you stored, and do not handle it as a new message.
+
+| Field | Meaning |
+|---|---|
+| `isIncomplete` | A part is missing |
+| `partsReceived`, `partsExpected` | How many parts arrived, and how many belong to the message. Both are `1` for a normal SMS. |
+| `hasUnreadableText` | Some characters could not be read |
+
+The webhook has the same fields with a capital first letter. Messages that an older version stored in parts stay separate.
+
+| Case | State |
+|---|---|
+| A message in 2 parts from an operator, on a SIM7600G-H | Tested: one message and one webhook |
+| Parts in the wrong order, with ModemTel stopped after the first part | Tested: complete after the restart, as one message |
+| A part that never arrives, or arrives late | Not tested on a modem |
+| Long messages on an EG25-G | Not tested |
+
+### Known limits
+
 - Messages to a modem without a phone number, or to a number that may not receive messages, are ignored.

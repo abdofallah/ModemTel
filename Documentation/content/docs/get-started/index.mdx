@@ -6,9 +6,10 @@ description: Set up the databases, build ModemTel from source and create the fir
 ## 1. Connect the modem
 
 1. Put the SIM card in the modem. Remove its PIN lock first, for example with a phone.
-2. Install the Windows USB driver from the modem's maker.
-3. Connect the modem to a USB port.
-4. Open Device Manager. Under **Ports (COM & LPT)** there should be a port with `AT Port` in its name. A SIM7600 also needs a port with `Audio` in its name.
+2. Attach the antenna to the modem.
+3. Install the Windows USB driver from the modem's maker.
+4. Connect the modem to a USB port.
+5. Open Device Manager. Under **Ports (COM & LPT)** there should be a port with `AT Port` in its name. A SIM7600 also needs a port with `Audio` in its name.
 
 ModemTel finds modems by these port names, so it cannot use a modem without them.
 
@@ -85,11 +86,11 @@ Run only one copy of ModemTel at a time. Two copies would compete for the same m
 
 1. Open `http://127.0.0.1:4220`. ModemTel sends you to the install page.
 2. Enter your name, email and a password of 8 to 64 characters.
-3. Select **Install**, then sign in.
+3. Select **Create account**, then sign in.
 
 This account is the administrator. The install page works only once.
 
-The telemetry checkbox is saved, but the current code does not send any telemetry.
+The switch **Share telemetry to help improve ModemTel** is off. You can turn it on here or later in the settings. See [Telemetry](/dashboard/telemetry) for what is sent.
 
 ## 8. Check the modem
 

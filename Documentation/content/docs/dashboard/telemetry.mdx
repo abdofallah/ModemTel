@@ -1,0 +1,58 @@
+---
+title: Telemetry
+description: What ModemTel can send about your installation if you allow it, and what it never sends.
+---
+
+Telemetry is a small message that tells the ModemTel project which versions and modem models are in use. It is off until you turn it on.
+
+<Callout title="Off by default">
+Nothing is sent until you turn it on yourself. An installation that is updated from an older version also starts with telemetry off.
+</Callout>
+
+## Turn it on or off
+
+The switch **Share telemetry to help improve ModemTel** is off when you open the install page. You can turn it on there. To change it later:
+
+1. Open **Settings > Telemetry**.
+2. Turn **Share telemetry to help improve ModemTel** on or off.
+3. Select **Save changes**.
+
+The change works at once. You do not have to restart ModemTel.
+
+To make sure that nothing can be sent, whatever is chosen in the dashboard, set [`Telemetry:WebsiteId`](/get-started/configuration#telemetry) to an empty text.
+
+## When it is sent
+
+If the switch is on, ModemTel sends a message:
+
+- once, when you finish the install page, if you turned the switch on there
+- about 5 minutes after ModemTel starts
+- then every 24 hours while it runs
+
+If a message cannot be sent, ModemTel writes a warning to its own log and continues to work.
+
+## What is sent
+
+- The ModemTel version
+- The operating system: its name, main version number and processor type
+- The number of modems, in total and for each model: SIM7600, SIM7670, EG25 or other
+- The number of phone numbers, but not the numbers themselves
+
+The message also has the name of the event, the website ID and a few fixed values that are the same for every installation. It has no ID for your installation.
+
+Like every web request, it shows your public IP address to the server that receives it.
+
+## What is never sent
+
+- Names, email addresses and passwords
+- Phone numbers and modem serial numbers (IMEI)
+- Calls, recordings and messages
+- SIM plans, balances and API keys
+
+## Update checks are separate
+
+ModemTel also asks GitHub once a day if there is a new release. This is not telemetry, and this switch does not change it. You can [turn the update check off](/get-started/configuration#updates) in the configuration.
+
+## What was tested
+
+Only the settings page was tested. No real telemetry message was ever sent, so sending is not confirmed.

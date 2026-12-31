@@ -55,7 +55,12 @@ The exact reason is not known.
 
 ## Key presses are missing or arrive twice
 
-On an EG25-G with community firmware, your app gets no key presses, because the firmware does not pass them on. On a SIM7600G-H, some keys can arrive twice. The cause of that is not known. See [Text messages](/build/audio#text-messages) and the [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md).
+Open the modem in the dashboard and look at **Receiving key presses**. It says what is missing.
+
+- An EG25-G with community firmware needs [adb](/modems/eg25#community-firmware-needs-adb), and only one such modem may be connected.
+- On a SIM7600G-H, some keys can arrive twice. The cause is not known.
+
+See [Text messages](/build/audio#text-messages) and the [issue note](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md).
 
 ## SMS cannot be sent
 
@@ -79,6 +84,14 @@ A code such as `PLAN_MINUTES_EXHAUSTED` or `DESTINATION_NOT_COVERED` comes from 
 ## An outgoing call ends at once
 
 If the call is marked **Failed** and its log says that the stream could not be opened, ModemTel could not reach your audio WebSocket. Check the address in `streamUrl`, and that your app was running. See [If the audio cannot be opened](/build/outgoing-calls#if-the-audio-cannot-be-opened).
+
+## A call was not recorded
+
+Open the call in the dashboard. Its details start with the reason, for example that the [announcement](/dashboard/recordings#the-announcement) could not be spoken. If there is no reason, check that recording is on for this number and direction.
+
+## The data proxy does not work
+
+Open the modem and select **Data proxy**. The page says what is missing. See [Read the state](/dashboard/data-proxy#read-the-state).
 
 ## A balance check fails
 
@@ -107,6 +120,10 @@ If only `Quectel USB DM Port` comes back, the modem has probably crashed. Unplug
 2. Check that ModemTel can reach that address from its own computer.
 3. Check that your app answers within 10 seconds with valid [instructions](/build/call-instructions).
 4. Open the call in the dashboard under **Calls**. If it is marked **Failed**, its log gives the reason.
+
+## Contact
+
+For questions, open an [issue](https://github.com/abdofallah/ModemTel/issues). For anything that should not be public, write to [contact@badal.om](mailto:contact@badal.om).
 
 ## More detail
 

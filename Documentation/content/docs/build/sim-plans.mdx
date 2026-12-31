@@ -124,10 +124,11 @@ ModemTel answers `202` at once and checks in the background. This can take a few
 | Field in `state.sync` | Meaning |
 |---|---|
 | `isRunning` | A check is running now |
-| `lastSuccessAt` | When a check last worked |
+| `lastSuccessAt` | When a check last worked completely |
 | `lastAttemptAt` | When a check last ended, with or without success |
-| `code`, `message` | Why the last check failed. `null` after a check that worked. See [the codes](/dashboard/balance-checks#when-a-check-fails). |
-| `failures` | How many checks failed in a row |
+| `code`, `message` | Why the last check failed, or what was missing. `null` after a check that worked completely. See [the codes](/dashboard/balance-checks#when-a-check-fails). |
+| `isPartial` | `true` if the last check saved the values it found although `code` is set. See [When only a part works](/dashboard/balance-checks#when-only-a-part-works). |
+| `failures` | How many checks in a row failed or worked only partly |
 
 The check may not start:
 

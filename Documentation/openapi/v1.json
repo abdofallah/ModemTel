@@ -33,6 +33,10 @@
     {
       "name": "Numbers",
       "description": "Read the phone numbers set up in ModemTel and their SIM plans."
+    },
+    {
+      "name": "Recordings",
+      "description": "List, download and delete call recordings."
     }
   ],
   "paths": {
@@ -326,6 +330,11 @@
                     "from": "+12025550123",
                     "to": "+12025550198",
                     "body": "Your table is ready.",
+                    "isIncomplete": false,
+                    "partsReceived": 1,
+                    "partsExpected": 1,
+                    "hasUnreadableText": false,
+                    "parts": 1,
                     "direction": "Outbound",
                     "status": "NotConfirmed",
                     "createdAt": "2026-01-15T09:30:00.1234567Z",
@@ -745,6 +754,462 @@
           }
         }
       }
+    },
+    "/api/v1/recordings": {
+      "get": {
+        "tags": ["Recordings"],
+        "operationId": "list-recordings",
+        "summary": "List recordings",
+        "description": "Returns a page of call recordings, newest first, without the deleted ones. Contains only recordings of phone numbers that the API key can use.",
+        "parameters": [
+          {
+            "name": "phoneNumberId",
+            "in": "query",
+            "required": false,
+            "description": "Only recordings of this phone number.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "required": false,
+            "description": "Only the recording of this call.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "description": "Only incoming or outgoing calls.",
+            "schema": {
+              "type": "string",
+              "enum": ["Inbound", "Outbound"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "The earliest start, in ISO 8601. Included.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "The latest start, in ISO 8601. Not included.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "The page.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Records on each page.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recordings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RecordingPage"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "id": "665f1f11b7e4d90012a3b4f2",
+                        "callId": "665f1d90b7e4d90012a3b4d1",
+                        "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                        "phoneNumberName": "Office line",
+                        "modemIMEI": "MODEM_IMEI",
+                        "direction": "Inbound",
+                        "remoteNumber": "+12025550198",
+                        "status": "Ready",
+                        "isComplete": true,
+                        "isFileMissing": false,
+                        "message": null,
+                        "startedAt": "2026-01-15T09:30:04.12Z",
+                        "endedAt": "2026-01-15T09:30:46.3Z",
+                        "durationSeconds": 42,
+                        "sizeBytes": 1344044,
+                        "sampleRate": 8000,
+                        "deletesAt": null,
+                        "deletedAt": null
+                      }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "pageSize": 25,
+                    "totals": {
+                      "count": 1,
+                      "durationSeconds": 42,
+                      "sizeBytes": 1344044
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "Direction must be Inbound or Outbound",
+                    "code": "GetRecordings:INVALID_DIRECTION"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The API key may not use recordings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This API key doesn't have permission to use recordings",
+                    "code": "403"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{id}": {
+      "get": {
+        "tags": ["Recordings"],
+        "operationId": "get-recording",
+        "summary": "Get a recording",
+        "description": "Returns the details of one recording, also of a deleted one. The sound is a separate file.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The recording ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "665f1f11b7e4d90012a3b4f2",
+                    "callId": "665f1d90b7e4d90012a3b4d1",
+                    "phoneNumberId": "665f1c2ab7e4d90012a3b4c5",
+                    "phoneNumberName": "Office line",
+                    "modemIMEI": "MODEM_IMEI",
+                    "direction": "Inbound",
+                    "remoteNumber": "+12025550198",
+                    "status": "Ready",
+                    "isComplete": true,
+                    "isFileMissing": false,
+                    "message": null,
+                    "startedAt": "2026-01-15T09:30:04.12Z",
+                    "endedAt": "2026-01-15T09:30:46.3Z",
+                    "durationSeconds": 42,
+                    "sizeBytes": 1344044,
+                    "sampleRate": 8000,
+                    "deletesAt": null,
+                    "deletedAt": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The API key may not use recordings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This API key doesn't have permission to use recordings",
+                    "code": "403"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The recording does not exist for this API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "Recording not found",
+                    "code": "GetRecording:NOT_FOUND"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Recordings"],
+        "operationId": "delete-recording",
+        "summary": "Delete a recording",
+        "description": "Deletes the file of a recording. This cannot be undone. It is not possible while the call is running.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The recording ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "665f1f11b7e4d90012a3b4f2",
+                    "deleted": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The API key may not use recordings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This API key doesn't have permission to use recordings",
+                    "code": "403"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The recording does not exist for this API key, or was already deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "Recording not found",
+                    "code": "DeleteRecording:NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call is still being recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "The call is still being recorded. Delete it after the call",
+                    "code": "DeleteRecording:IN_PROGRESS"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "The file could not be deleted",
+                    "code": "DeleteRecording:FAILED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{id}/file": {
+      "get": {
+        "tags": ["Recordings"],
+        "operationId": "download-recording",
+        "summary": "Download a recording",
+        "description": "Returns the sound as a stereo WAV file with 16-bit samples. The left channel is the other person, the right channel is ModemTel. Range requests are supported.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The recording ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The WAV file.",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested part of the file.",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The API key may not use recordings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "This API key doesn't have permission to use recordings",
+                    "code": "403"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The recording does not exist for this API key, is still running, or has no file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "message": "The call is still being recorded",
+                    "code": "GetRecordingFile:NOT_READY"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -940,7 +1405,7 @@
           "body": {
             "type": "string",
             "maxLength": 1600,
-            "description": "The text to send. ModemTel does not split long texts."
+            "description": "The text to send. A long text is split into parts, and each part costs one SMS."
           },
           "statusCallback": {
             "type": "string",
@@ -1049,7 +1514,30 @@
           },
           "body": {
             "type": "string",
-            "description": "The text. It can have several lines."
+            "description": "The text. It can have several lines. A missing part of a long message is shown as `[missing part]`."
+          },
+          "isIncomplete": {
+            "type": "boolean",
+            "description": "A part of a long received message is missing."
+          },
+          "partsReceived": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many parts of a received message arrived. 1 for a normal SMS and for sent messages."
+          },
+          "partsExpected": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many parts belong to a received message. 1 for a normal SMS and for sent messages."
+          },
+          "hasUnreadableText": {
+            "type": "boolean",
+            "description": "Some characters could not be read."
+          },
+          "parts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many SMS the text needs. Only on sent messages, otherwise the field is left out."
           },
           "direction": {
             "$ref": "#/components/schemas/Direction"
@@ -1119,9 +1607,43 @@
             "type": "boolean",
             "description": "True while its modem is in a call."
           },
+          "recording": {
+            "$ref": "#/components/schemas/NumberRecording"
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601, UTC."
+          }
+        }
+      },
+      "NumberRecording": {
+        "type": "object",
+        "description": "The recording settings of the number. They can be changed only in the dashboard.",
+        "properties": {
+          "incoming": {
+            "type": "boolean",
+            "description": "Incoming calls are recorded."
+          },
+          "outgoing": {
+            "type": "boolean",
+            "description": "Outgoing calls are recorded."
+          },
+          "announcement": {
+            "type": "object",
+            "description": "What the other person hears before the recording starts.",
+            "properties": {
+              "isEnabled": {
+                "type": "boolean"
+              },
+              "text": {
+                "type": "string"
+              },
+              "voice": {
+                "type": "string",
+                "nullable": true,
+                "description": "The voice that speaks the text. Null uses the default voice."
+              }
+            }
           }
         }
       },
@@ -1362,7 +1884,7 @@
           },
           "lastSuccessAt": {
             "type": "string",
-            "description": "When a check last worked. ISO 8601, UTC.",
+            "description": "When a check last worked completely. ISO 8601, UTC.",
             "nullable": true
           },
           "lastAttemptAt": {
@@ -1372,7 +1894,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Why the last check failed, for example `NO_REPLY`. Null after a check that worked.",
+            "description": "Why the last check failed or what was missing, for example `NO_REPLY`. Null after a check that worked completely.",
             "nullable": true
           },
           "message": {
@@ -1383,7 +1905,11 @@
           "failures": {
             "type": "integer",
             "format": "int32",
-            "description": "How many checks failed in a row."
+            "description": "How many checks in a row failed or worked only partly."
+          },
+          "isPartial": {
+            "type": "boolean",
+            "description": "The last check saved the values it found, although `code` is set."
           }
         }
       },
@@ -1414,6 +1940,136 @@
             "type": "string",
             "description": "When the plan renews. Null if it does not renew by itself. ISO 8601, UTC.",
             "nullable": true
+          }
+        }
+      },
+      "Recording": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The call that was recorded."
+          },
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "phoneNumberName": {
+            "type": "string",
+            "description": "Null if the phone number was deleted.",
+            "nullable": true
+          },
+          "modemIMEI": {
+            "type": "string",
+            "description": "The IMEI of the modem that carried the call."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "remoteNumber": {
+            "type": "string",
+            "description": "The number of the other person, or `anonymous` if it is hidden."
+          },
+          "status": {
+            "type": "string",
+            "description": "`Ready` means that there is a file. `Failed` means that there is none. `Deleted` means that the file was deleted.",
+            "enum": ["Recording", "Ready", "Failed", "Deleted"]
+          },
+          "isComplete": {
+            "type": "boolean",
+            "description": "False on a `Ready` recording if the file ends early or has gaps."
+          },
+          "isFileMissing": {
+            "type": "boolean",
+            "description": "The status is `Ready`, but the file is gone. Checked only when you read one recording. In lists it is always false."
+          },
+          "message": {
+            "type": "string",
+            "description": "Why the recording failed or is not complete, for people.",
+            "nullable": true
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC."
+          },
+          "endedAt": {
+            "type": "string",
+            "description": "ISO 8601, UTC. Null while the call is running.",
+            "nullable": true
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The length of the file."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of the file."
+          },
+          "sampleRate": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The audio rate in Hz, `8000` or `16000`."
+          },
+          "deletesAt": {
+            "type": "string",
+            "description": "When the file will be deleted. Null if recordings are kept.",
+            "nullable": true
+          },
+          "deletedAt": {
+            "type": "string",
+            "description": "When the file was deleted.",
+            "nullable": true
+          }
+        }
+      },
+      "RecordingPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recording"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many recordings match."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page, starting at 1."
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records on each page."
+          },
+          "totals": {
+            "type": "object",
+            "description": "Covers all recordings that match, not only this page.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Number of recordings."
+              },
+              "durationSeconds": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Total length."
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Total size."
+              }
+            }
           }
         }
       }

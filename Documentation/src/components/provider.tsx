@@ -5,9 +5,17 @@ import { RootProvider } from "fumadocs-ui/provider/base";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import type { ComponentProps } from "react";
-import SearchDialog from "@/components/search";
+import { type ComponentProps, lazy } from "react";
 import { i18n } from "@/lib/i18n";
+
+// Loaded when somebody opens the search. If the file is gone, because the site
+// was updated since this page was opened, the page loads again.
+const SearchDialog = lazy(() =>
+  import("@/components/search").catch(() => {
+    window.location.reload();
+    return new Promise<never>(() => {});
+  }),
+);
 
 const defaultPrefix = `/${i18n.defaultLanguage}`;
 
@@ -30,7 +38,7 @@ export function Provider(
       Link={Link as ComponentProps<typeof FrameworkProvider>["Link"]}
       Image={Image as ComponentProps<typeof FrameworkProvider>["Image"]}
     >
-      <RootProvider {...props} search={{ SearchDialog }} />
+      <RootProvider {...props} search={{ SearchDialog, preload: false }} />
     </FrameworkProvider>
   );
 }

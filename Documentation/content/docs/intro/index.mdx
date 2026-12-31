@@ -12,15 +12,35 @@ With ModemTel an app can:
 - hear and speak on the call through a WebSocket
 - send SMS messages and read received ones
 
-It can also count calls and messages against your [SIM plan](/dashboard/sim-plans), and stop before you pay extra.
+It can also:
+
+- count calls and messages against your [SIM plan](/dashboard/sim-plans), and stop before you pay extra
+- [record calls](/dashboard/recordings), and tell the other person first
+- let you [listen](/dashboard/live-listening) to a call in the dashboard
+- give programs an internet connection through the SIM card, with the [mobile data proxy](/dashboard/data-proxy) on an EG25-G
 
 ModemTel also has a web dashboard for setting up modems, phone numbers and API keys.
+
+## What you need
+
+- A USB modem that ModemTel supports. The SIM7600G-H was tested with its maker's firmware. The EG25-G was tested only with community firmware. See [Supported modems](/modems).
+- An active SIM card that can make voice calls, without a PIN lock.
+- A Windows computer with the .NET 8 SDK, MongoDB and a Redis-compatible server. There is no installer yet, so you build ModemTel from its source code.
+
+The full list is in [Requirements and limits](/intro/requirements).
+
+## Start here
+
+1. [Install ModemTel on Windows](/get-started) and connect the modem.
+2. [Make your first call](/get-started/first-call) from the command line. You do not have to write an app for this.
+3. [Run the example app](/build/example). It answers a call and sends the caller's voice back.
 
 ## What you need to know first
 
 - One modem handles one call at a time.
 - Calls and messages use your SIM card, so your mobile operator charges for them.
-- ModemTel carries the audio. It does not record calls, understand speech or decide what to say. Your app does that.
+- ModemTel carries the audio. It does not understand speech or decide what to say. Your app does that.
+- ModemTel is source-available, and commercial use is allowed. See the [licence](https://github.com/abdofallah/ModemTel/blob/master/LICENSE.md).
 
 ## What has been tested
 
@@ -28,12 +48,16 @@ ModemTel also has a web dashboard for setting up modems, phone numbers and API k
 |---|---|
 | Windows with a SIM7600G-H | Tested: outgoing calls, incoming calls, hang-ups from either side |
 | Windows with an EG25-G on community firmware | Tested: outgoing calls, incoming calls, hang-ups from either side |
+| Long calls | One call of more than 2 minutes between the two modems, without gaps in the sound |
 | Cancelling, rejecting and hanging up through the API | Tested on calls between the two modems |
 | [Call instructions](/build/call-instructions) | Tested on calls between the two modems, except `<Hangup>` |
-| [Receiving key presses](/build/audio#text-messages) | Not reliable on the SIM7600G-H, not available on the EG25-G |
-| [SMS](/build/sms) | Sending failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H and was not tested on the EG25-G. |
+| [Receiving key presses](/build/audio#text-messages) | Worked from a normal phone, in one call with each modem, and between the two modems. The EG25-G needs community firmware. |
+| [Call recording](/dashboard/recordings#what-was-tested) | Tested on real calls with both modems, in both directions |
+| [Live listening](/dashboard/live-listening#what-was-tested) | Tested on two real calls |
+| [Mobile data proxy](/dashboard/data-proxy#what-was-tested) | Tested with one EG25-G on community firmware, also with a pulled cable and a plan without data |
+| [SMS](/build/sms) | Sending failed in our tests, and the cause is not proven. Receiving worked on both modems, with one message on the EG25-G. Long messages were joined on the SIM7600G-H. |
 | [SIM plans](/dashboard/sim-plans#what-was-tested) | Tested on real calls: counting, refusing, ending a call, continuing on credit, and a warning by webhook |
-| [Balance checks](/dashboard/balance-checks#what-was-tested) | By code: tested with one SIM card on a SIM7600G-H. By SMS: not tested. |
+| [Balance checks](/dashboard/balance-checks#what-was-tested) | By code: tested with one SIM card in each modem. By SMS: not tested. |
 | HD voice on the SIM7600G-H | Heard and measured |
 | HD voice on the EG25-G | Measured on one quiet call only |
 | SIM7670 | In the code, not tested |
@@ -42,8 +66,11 @@ ModemTel also has a web dashboard for setting up modems, phone numbers and API k
 ## Where to go next
 
 <Cards>
-  <Card title="Install on Windows" href="/get-started">
-    Set up the databases, build ModemTel and open the dashboard.
+  <Card title="How a call works" href="/intro/how-calls-work">
+    What happens between the phone, the modem and your app.
+  </Card>
+  <Card title="Dashboard" href="/dashboard">
+    What each page of the dashboard is for.
   </Card>
   <Card title="Build an app" href="/build">
     Make and answer calls from your own code.

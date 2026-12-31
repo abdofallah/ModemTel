@@ -1,0 +1,124 @@
+---
+title: Mobile data proxy
+description: Let programs reach the internet through the SIM card in an EG25-G, without using the connection of the PC.
+---
+
+The mobile data proxy gives programs an internet connection through the SIM card in a modem. Your PC keeps its own connection, and only programs that use the proxy go through the SIM.
+
+<Callout type="warn" title="Mobile data costs money">
+  Everything a program loads through the proxy uses the data of your SIM card. Set up a [SIM plan](#data-and-the-sim-plan) first, so that ModemTel can count it.
+</Callout>
+
+## What you need
+
+- An EG25-G on [community firmware](/modems/eg25). It does not work with other modems, and not with the original firmware.
+- Only one EG25-G connected to the PC. With two of them, the proxy is not available.
+- [`adb`](/modems/eg25#community-firmware-needs-adb), which ModemTel also uses for the sound of this modem.
+
+ModemTel runs a small helper in the memory of the modem. It does not flash anything. The proxy does not need the network adapter that Windows creates for the modem, so [keep that adapter disabled](/modems/windows-settings#keep-the-pc-off-the-sims-data-plan).
+
+## Turn it on
+
+1. Open the modem and select **Data proxy**.
+2. Turn on **Proxy on**.
+3. Check the settings and select **Save changes**.
+4. Wait until the page shows **Running**.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Type | HTTP and SOCKS5 | Both work on the same port. You can also allow only one. |
+| Port | `18080` | A port that no other program uses |
+| Listen address | `127.0.0.1` | Allows only programs on the ModemTel computer |
+| Username, Password | Empty | A login for the proxy. The password needs at least 8 characters. |
+
+Under **Advanced**:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Connections at the same time | 100 | From 1 to 1,000 |
+| Close idle connections after, seconds | 300 | From 10 to 3,600 |
+| Only these devices may connect | Empty | Up to 50 addresses or networks, such as `192.168.1.0/24`. Empty allows every device that can reach the listen address. |
+| Name server | From the operator | You can enter your own. The name server sees which sites are looked up. |
+| Allow connections to private addresses | Off | See [What is refused](#what-is-refused) |
+
+Saving closes the open connections.
+
+### Use it from another device
+
+Set the listen address to an address of the ModemTel computer in your network. A login is then required.
+
+<Callout type="warn">
+  The login and plain HTTP traffic are not encrypted between the device and the proxy. Use this only in a network you trust, and never open the port to the internet.
+</Callout>
+
+## Use it in a program
+
+Enter the address and the port as the HTTP or SOCKS5 proxy of the program. With `curl`:
+
+```bash
+curl --proxy http://127.0.0.1:18080 https://example.com
+curl --proxy socks5h://127.0.0.1:18080 https://example.com
+```
+
+With a login, add `--proxy-user "USERNAME:PASSWORD"`.
+
+With `socks5h`, the name `example.com` is looked up through the SIM. With `socks5`, `curl` looks it up through the connection of your PC.
+
+UDP is not supported. Programs that need it, such as many games and some video calls, do not work through the proxy.
+
+## What is refused
+
+- Addresses of the ModemTel computer, always
+- Private and local addresses, such as `192.168.1.1`, unless you allow them under **Advanced**
+
+The proxy never uses the internet connection of the PC. If the SIM has no connection, programs get an error.
+
+HTTP programs get these answers. The header `X-ModemTel-Error` has a code with the exact reason.
+
+| Status | Meaning |
+|---|---|
+| `403` | The address is refused |
+| `407` | The username or password is missing or wrong |
+| `502` | The server cannot be reached |
+| `503` | The proxy has no data connection, or the SIM plan stops it |
+| `504` | The server did not answer in time |
+
+SOCKS5 programs get the matching SOCKS error.
+
+## Read the state
+
+| State | Meaning |
+|---|---|
+| Off | The proxy is switched off |
+| Not available | This modem or this setup cannot be used. The page says why. |
+| Waiting for mobile data | There is no data connection at the moment. ModemTel keeps trying. |
+| Running | Programs can use it |
+| Stopped by the plan | The SIM plan has no data left. It continues by itself when the plan allows data again. |
+| Error | The proxy could not start, for example because another program uses the port. ModemTel keeps trying. |
+
+## Data and the SIM plan
+
+ModemTel reads the used data from the modem itself. This includes the overhead of the connection. In a short test it was about 5 percent more than the size of the loaded files. Your operator can still count a little differently.
+
+If the phone number of the modem has a [SIM plan](/dashboard/sim-plans), the data is counted there. When the data bundle is used up and pay as you go is off, the plan stops the proxy. Without a plan, nothing limits the data.
+
+## Speed and interruptions
+
+We measured 0.3 to 9 Mbit/s. The speed depends on the reception, so yours can be different.
+
+A USSD code or a call can make the EG25-G [go to 2G by itself](/modems/eg25#when-the-modem-goes-to-2g). In our tests this cut the connection to the helper. The modem and the call went on. Open proxy connections end, and new ones are refused until ModemTel has repaired the connection. This took 11 to 33 seconds. Then the proxy continues by itself.
+
+The proxy does not start during a [balance check](/dashboard/balance-checks). It waits until the check is over.
+
+## What was tested
+
+The proxy was tested with one EG25-G on community firmware:
+
+| Test | Result |
+|---|---|
+| The connection to the helper drops during a download | The proxy ran again after 14 seconds |
+| The USB cable is pulled | The proxy ran again 27 seconds after the cable was back, without a click |
+| The SIM plan has no data left | The plan stopped the proxy |
+| Your own name server | Worked |
+
+An open download ends when the connection drops, so your program has to start it again.

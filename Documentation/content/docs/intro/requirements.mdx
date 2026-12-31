@@ -6,6 +6,7 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 ## Hardware
 
 - A supported USB modem. See [Modems](/modems).
+- An antenna for the modem, connected before you plug the modem in.
 - An active SIM card that can make voice calls, with **no PIN lock**. ModemTel detects a locked SIM but does not enter the PIN.
 - A USB port that gives the modem stable power. Avoid hubs if you can.
 
@@ -16,6 +17,7 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 - MongoDB, for settings, numbers, calls, messages and logs.
 - A server that speaks the Redis protocol, for dashboard sign-in sessions.
 - `adb`, only for an EG25-G on community firmware.
+- Free disk space for [recordings](/dashboard/recordings#the-file), if you use them.
 
 ## Limits
 
@@ -23,20 +25,26 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 
 - One call at a time for each modem.
 - Audio is 16-bit mono PCM at 8000 or 16000 Hz. All modems use the same rate.
-- Receiving key presses is not reliable. See [Text messages](/build/audio#text-messages).
+- Receiving key presses was tested on only a few calls. See [Text messages](/build/audio#text-messages).
 - HD voice also needs the network to carry an HD call. See [HD voice](/modems/hd-voice).
 
 ### Messages
 
-- Sending SMS failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H and was not tested on the EG25-G. See [SMS](/build/sms).
+- Sending SMS failed in our tests, and the cause is not proven. Receiving worked on the SIM7600G-H, and with one message on the EG25-G. See [SMS](/build/sms).
+- A text to send can have up to 1600 characters. A long text costs [several SMS](/build/sms#long-texts).
 - A modem that is in a call cannot send SMS.
 
 ### SIM plans
 
-- ModemTel counts only the calls and messages it handles itself. It cannot count data.
+- ModemTel counts only the calls and messages it handles itself, and the data of its own proxy.
 - [Balance checks](/dashboard/balance-checks) can need 2G, which can affect calls while a check runs.
+
+### Mobile data
+
+- The [data proxy](/dashboard/data-proxy) works only with one EG25-G on community firmware.
+- It does not support UDP.
 
 ### Webhooks
 
-- Each webhook is sent once. It is not retried and not signed.
+- Each webhook is sent once. It is not retried and not signed. An app that was offline has to [read what it missed](/build/webhooks#if-your-app-was-offline).
 - ModemTel waits up to 10 seconds for your reply.

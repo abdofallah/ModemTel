@@ -26,9 +26,23 @@ Your operator tells you which code or number to use. A plan can have up to 10 ch
 6. If the balance continues on another page, select **Also read the next pages**. The button appears when the page has an option such as `Next` or `More`.
 7. In the reply, select only the number or the date. Choose what it is and select **Read this value**. Repeat this for each value.
 8. Test again. Each value now shows **Found** with what ModemTel read.
-9. Select **Save plan**.
+9. Compare every value with your operator's own app. See [Compare the values first](#compare-the-values-first).
+10. Select **Save plan**.
 
 A test never changes the plan by itself. To use its result, save the plan, test again and select **Use these values**.
+
+### Compare the values first
+
+<Callout type="warn" title="A menu can mean something else than you think">
+  A word such as `Voice` can stand for something other than the minutes of your plan. In our test the menu said 0 while the operator's app still showed minutes. ModemTel used the 0 and refused calls.
+</Callout>
+
+Do this before you trust a check, and again after its first run:
+
+1. Open your operator's own app and look at what is left.
+2. Compare it with every value that ModemTel read.
+3. If a value does not fit, select **Remove** at that value and save the plan.
+4. Open the plan, select **Enter what is left** and type the amount from the app. ModemTel counts on from there.
 
 ## Set up a check with an SMS
 
@@ -36,8 +50,9 @@ A test never changes the plan by itself. To use its result, save the plan, test 
 2. Enter the number, the text, and who the reply comes from. Leave the sender empty if it is the same number.
 3. Enter how long to wait for the reply, from 10 to 300 seconds.
 4. Select **Test**, and mark the values in the reply as above.
+5. [Compare the values](#compare-the-values-first) with your operator's own app, then select **Save plan**.
 
-- Each check sends one SMS, which can cost money. ModemTel does not count it in the plan.
+- Each check sends one SMS, which can cost money. ModemTel does not count it in the plan. A text that does not fit into one SMS is refused.
 - The reply is also saved under **Messages** and sent to your app, like any other received SMS.
 - There is no menu to protect you here. Make sure that the text only asks for the balance.
 
@@ -85,7 +100,37 @@ Local minutes:\s*(?<value>\d[\d.,]*)\s*(?<unit>\p{L}+)
 - The rule must fit in exactly one place. If it fits in two, the value counts as not found.
 - Turn off **The check fails when this is not found** for a value that is not always in the reply.
 
-If a plan has several checks, all of them must work. Otherwise nothing is changed.
+### When a line is missing
+
+Some operators leave out a bundle when it is used up. For the amount that is left in a bundle, you can choose what this means. The choice is under **Advanced**, at **If this line is missing**. It is only there for checks with a code.
+
+| Choice | Meaning |
+|---|---|
+| **Show an error** | The value counts as not found. This is the default. |
+| **Count it as 0 left** | The bundle counts as used up |
+
+Choose 0 only if you know that your operator does this. ModemTel counts 0 only when all of this is true:
+
+- It read every page of the reply.
+- Another value was found in the same reply, so it is the right page.
+- No other value that the check needs is missing or unclear.
+- The reply does not name this bundle in another value, and does not look like an error.
+- The reply has no amount of the same kind that no rule reads.
+
+Otherwise the check reports an error, and the rule says why. A test shows such a value as **because the line is missing**.
+
+<Callout type="warn" title="When every bundle is used up">
+  If the reply names none of your bundles, no other value proves that it is the right page. The check then reports an error, even if you chose 0. If that page always has the same sentence, mark the sentence as **Nothing active, so every bundle is 0**.
+</Callout>
+
+### When only a part works
+
+If a plan has several checks, ModemTel runs all of them. When one fails, the values that were found are still saved, and the check shows **Partly worked** with the reason.
+
+- After `NO_REPLY` or `SEND_FAILED` in a menu, ModemTel tries no more menus in that run.
+- If two checks find different values for the same thing, nothing is saved.
+- If a call or a message interrupts the check, the values read until then are kept.
+- A check that worked only partly counts as a failed check, unless it was interrupted.
 
 ## Run a check
 
@@ -102,7 +147,7 @@ ModemTel can also check by itself. Set this under **Check by itself**:
 - After a failed check the shortest wait doubles each time, up to 24 hours.
 - If a renewal is not confirmed, ModemTel also checks without a schedule.
 
-Three failed checks in a row cause a warning. You also get one when the operator's number is very different from ModemTel's count. The operator's number is used in that case.
+Three checks in a row that fail or work only partly cause a warning. You also get one when the operator's number is very different from ModemTel's count. The operator's number is used in that case.
 
 ### Calls and messages during a check
 
@@ -125,7 +170,7 @@ This is off by default and is set for each modem. It applies only to codes, not 
 | Modem | State |
 |---|---|
 | SIM7600G-H | Tested with one SIM card |
-| EG25-G | In the code, not tested. 2G needs more power, so a weak USB port can restart the modem. |
+| EG25-G | In the code, not tested. In our test this modem went to 2G by itself. 2G needs more power, so a weak USB port can restart the modem. |
 | SIM7670 | Handled like the SIM7600G-H, but not tested |
 
 The dashboard shows a warning on every modem except the SIM7600G-H.
@@ -149,16 +194,17 @@ The reasons and measurements are in the [issue note about USSD and 2G on the SIM
 
 ## When a check fails
 
-A failed check changes nothing. The plan shows the reason.
+The plan shows the reason. Nothing is changed, unless the check [worked partly](#when-only-a-part-works).
 
 | Code | Meaning | What to do |
 |---|---|---|
 | `NO_REPLY` | The network did not answer within 75 seconds, or no SMS came in time | Try [2G](#2g-for-balance-checks), or a longer wait for an SMS |
 | `MENU_CHANGED` | The option is not on the page with the same text | Test again and choose the options again |
 | `MENU_ENDED` | The network closed the menu before the last answer | Test again. The menu may be shorter now. |
-| `NOT_MATCHED` | The reply came, but a value was not found in it | Mark the value again |
+| `NOT_MATCHED` | The reply came, but a value was not found in it | Mark the value again. If your operator hides used-up bundles, see [When a line is missing](#when-a-line-is-missing). |
 | `CONFLICT` | Two rules found different values for the same thing | Remove one of them |
 | `SEND_FAILED` | The modem refused the code or the message | Read the modem's log |
+| `TEXT_TOO_LONG` | The text of the check does not fit into one SMS, so nothing was sent | Use a shorter text |
 | `INTERRUPTED` | A call or a message needed the modem | Check again if you need the value now. This does not count as a failed check. |
 | `NO_2G` | The SIM card found no 2G network within a minute | Turn the 2G switch off. There may be no 2G where you are. |
 | `NETWORK_SWITCH_FAILED` | The modem could not be switched to 2G safely | Read the modem's log |
@@ -169,4 +215,10 @@ A failed check changes nothing. The plan shows the reason.
 
 ## What was tested
 
-With one SIM card in a SIM7600G-H on 2G, a plan with 3 codes and 5 values was checked in 72 seconds. All values were correct. Operator menus differ, so test each check with your own SIM card.
+With one SIM card in a SIM7600G-H on 2G, a plan with 3 codes and 5 values was checked in 72 seconds. All values were correct.
+
+With one SIM card of another operator in an EG25-G, a check with a code, one menu answer and 4 values worked twice in a row. Each check took about 8 seconds, with the 2G switch off. The modem went to 2G by itself, which [interrupts its helpers](/modems/eg25#when-the-modem-goes-to-2g) for some seconds.
+
+**Count it as 0 left** was tested with the texts of real menus, but not on a real modem yet.
+
+Operator menus differ, so test each check with your own SIM card and [compare the values](#compare-the-values-first).

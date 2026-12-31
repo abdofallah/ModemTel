@@ -1,0 +1,97 @@
+---
+title: Call recording
+description: Record the calls of a phone number, tell the other person first, and choose how long to keep the files.
+---
+
+ModemTel can record incoming and outgoing calls. It is off for every number until you turn it on.
+
+<Callout type="warn" title="Check the law first">
+  Many countries require that you tell the other person before you record, and some require consent. The rules can differ for each side of a call. ModemTel cannot check this for you.
+</Callout>
+
+## Turn it on
+
+1. Open **Phone numbers** and select the number.
+2. Under **Call recording**, turn on **Record incoming calls**, **Record outgoing calls** or both.
+3. Turn on **Tell the other person first** if you need an [announcement](#the-announcement).
+4. Select **Save changes**.
+
+The change counts from the next call. A call in progress is not touched.
+
+## The announcement
+
+With **Tell the other person first**, ModemTel speaks a text directly after the answer.
+
+- **What is spoken** can have up to 500 characters. The text is yours to write.
+- **Language** and **Voice** come from the [Piper voices](/get-started/configuration#speech) that are installed on the server. Without a voice you cannot turn the announcement on.
+- The recording starts after the announcement. The announcement is not in the file, and neither is anything the other person says during it.
+- Your app, and the [call instructions](/build/call-instructions), start after the announcement.
+
+**No announcement means no recording.** If ModemTel cannot speak the text, the call goes on, but it is not recorded. The log of the call gives the reason.
+
+On an outgoing call, ModemTel connects to your audio WebSocket after the announcement, and not while the phone still rings. If your app cannot be reached, this is noticed only then. The call was answered by that time, so your operator can charge for it.
+
+### Emergency numbers
+
+ModemTel speaks no announcement when you call an emergency number. If the announcement is on, such a call is therefore not recorded.
+
+Without the announcement, a call to an emergency number is recorded like any other outgoing call.
+
+## Listen to a recording
+
+Open **Calls** and select the call. Under **Recording** you can play it, mute one side, select **Download**, or select **Delete**.
+
+| The list shows | Meaning |
+|---|---|
+| Recording | The call is being recorded now |
+| Recorded | The recording is complete |
+| Partly recorded | The file plays, but it ends early or has gaps. The call says why. |
+
+If a call was not recorded although recording is on, its details start with the reason.
+
+You cannot delete a recording while the call is still running. A deleted recording cannot be brought back.
+
+## The file
+
+| Property | Value |
+|---|---|
+| Format | WAV, 16-bit PCM, stereo |
+| Left channel | The other person |
+| Right channel | ModemTel: your app, spoken texts and played files |
+| Sample rate | The rate of the call, 8000 or 16000 Hz |
+| Size | About 1.9 MB for each minute at 8000 Hz, and twice that at 16000 Hz |
+
+The files are on the ModemTel server, in the folder set by [`Recordings:Folder`](/get-started/configuration#recordings). They are not encrypted, so protect this folder.
+
+## Days to keep
+
+Open **Settings > Recordings**. Turn on **Delete old recordings** and enter a number of days from 1 to 3650. When this is off, recordings are kept until you delete them.
+
+This is one setting for all numbers. It also applies to recordings that already exist, so a lower number deletes older files. The page asks you before it does that.
+
+If you delete a phone number, its recordings stay.
+
+## When something goes wrong
+
+A problem with the recording never ends the call.
+
+| What happens | Result |
+|---|---|
+| The announcement cannot be spoken | Not recorded. You get a notification, unless the call ended first. |
+| ModemTel is stopped during a call | The file plays up to that point. It is marked as partly recorded after the next start. |
+| The disk is too slow | The file has gaps and is marked as partly recorded |
+| Less than 1 GB is free | You get a warning. Recording goes on. |
+| Less than 100 MB is free | Nothing more is recorded |
+| The file was deleted from the folder | The recording stays in the list but cannot be played. You can delete it. |
+
+The notifications also go to the webhook and the email addresses in the [settings](/dashboard/settings#notifications). See [Recording events](/build/webhooks#recording-events).
+
+The **Recordings** card on the overview page shows how many recordings there are and how much space is left.
+
+## Use recordings from an app
+
+An app can list, download and delete recordings with the permission **Use recordings**. See [Recordings](/build/recordings).
+
+## What was tested
+
+Recording was tested on real calls with a SIM7600G-H and an EG25-G, incoming and outgoing, with and without the announcement. Calls between the two modems were recorded in both directions. Recording at 16000 Hz and the announcement with the default voice worked too. Stopping ModemTel during a call was tested too: the file played and was marked as partly recorded.
