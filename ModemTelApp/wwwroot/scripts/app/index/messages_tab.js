@@ -52,7 +52,7 @@ function createMessageRowHtml(message) {
 				<span class="mt-cell-sub" dir="auto">${escapeHtml(message.body)}</span>
 			</div></td>
 			<td data-label="Direction" class="mt-cell-nowrap">${directionHtml(message)}</td>
-			<td data-label="Status">${messageStatusBadgeHtml(message)}</td>
+			<td data-label="Status"><div class="mt-chips">${messageStatusBadgeHtml(message)}${message.isIncomplete ? badgeHtml("Incomplete", "warning") : ""}</div></td>
 			<td data-label="Your number"><div><span class="mt-break">${escapeHtml(getHistoryNumberTitle(message))}</span></div></td>
 			<td data-label="Time" class="mt-cell-nowrap">${escapeHtml(formatListTime(message.createdAt))}</td>
 		</tr>`;
@@ -84,12 +84,21 @@ function getMessageNoticeHtml(message) {
 	return message.errorMessage ? `<div class="mb-3">${noticeHtml("danger", "warning", escapeHtml(message.errorMessage))}</div>` : "";
 }
 
+function getMessageTextNoticeHtml(message) {
+	const lines = [
+		message.isIncomplete ? `${formatCount(message.partsReceived)} of ${formatCount(message.partsExpected)} parts of this message arrived. ModemTel adds a missing part if it still comes within a day.` : "",
+		message.hasUnreadableText ? "Some characters of this message could not be read." : "",
+	].filter(Boolean);
+	return lines.length === 0 ? "" : `<div class="mb-3">${noticeHtml("warning", "warning", lines.map((line) => `<div>${escapeHtml(line)}</div>`).join(""))}</div>`;
+}
+
 function renderMessageDetails(message) {
 	const isInbound = message.direction === "Inbound";
 	setHtml(
 		messageDetailsBody,
 		`<div class="mt-message-body" dir="auto">${escapeHtml(message.body)}</div>
 		${getMessageNoticeHtml(message)}
+		${getMessageTextNoticeHtml(message)}
 		<dl class="mt-facts">
 			${factHtml(isInbound ? "From" : "To", `<span class="mt-num">${escapeHtml(getRemoteNumberLabel(message))}</span>`)}
 			${factHtml("Status", messageStatusBadgeHtml(message))}

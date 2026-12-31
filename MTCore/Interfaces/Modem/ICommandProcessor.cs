@@ -13,6 +13,7 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<CallEventArgs>? OnIncomingCall;
         event EventHandler? OnRing;
         event EventHandler<MessageEventArgs>? OnIncomingMessage;
+        event EventHandler<SmsPart>? OnSmsPartReceived;
         event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         event EventHandler<UssdEventArgs>? OnUssdResponse;
         event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;

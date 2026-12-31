@@ -51,12 +51,12 @@ namespace MTInfrastructure.Plans
             return joined.ToString().Trim();
         }
 
-        public static string JoinMessages(IReadOnlyList<string> messages)
+        public static string JoinMessages(IReadOnlyList<string> messages, IReadOnlyList<bool>? canContinue = null)
         {
             var joined = new StringBuilder();
             for (int i = 0; i < messages.Count; i++)
             {
-                if (i > 0 && !IsFullPart(messages[i - 1])) joined.Append('\n');
+                if (i > 0 && (canContinue?[i - 1] == false || !IsFullPart(messages[i - 1]))) joined.Append('\n');
                 joined.Append(messages[i]);
             }
             return joined.ToString().Trim();

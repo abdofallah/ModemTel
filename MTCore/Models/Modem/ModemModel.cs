@@ -27,6 +27,7 @@ namespace MTCore.Models.Modem
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public VoiceHelperStateEnum VoiceHelperState { get; set; } = VoiceHelperStateEnum.NotUsed;
         public KeyPressesModel? KeyPresses { get; set; } = null;
+        public bool IsSmsFormatRefused { get; set; } = false;
         public string? OperatorName { get; set; } = null;
         public int? SignalStrength { get; set; } = null;
         public bool IsInCall { get; set; } = false;

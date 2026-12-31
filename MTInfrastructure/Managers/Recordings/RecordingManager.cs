@@ -352,7 +352,13 @@ namespace MTInfrastructure.Managers.Recordings
 
             result.Success = true;
             result.Data = (await MapRecordings(new List<RecordingData> { recording })).Single();
+            CheckFile(result.Data);
             return result;
+        }
+
+        public void CheckFile(CallRecordingModel recording)
+        {
+            recording.IsFileMissing = recording.Status == RecordingStatusEnum.Ready.ToString() && !_storage.HasFile(recording.Id);
         }
 
         public async Task<FunctionReturnResult<RecordingFile>> OpenFile(string id)

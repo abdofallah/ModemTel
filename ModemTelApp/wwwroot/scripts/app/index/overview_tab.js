@@ -7,6 +7,7 @@ let overviewModemsSignature = null;
 let OverviewProxies = null;
 let overviewProxiesError = null;
 let overviewProxiesRequestId = 0;
+const ClosingWarnings = new Set();
 
 /** Constants **/
 
@@ -144,6 +145,7 @@ function renderOverviewModems() {
 }
 
 function getWarningRoute(warning) {
+	if (warning.code === "voice.default_changed") return { name: "numbers", params: [] };
 	if (warning.code.startsWith("recording.")) return { name: "settings", params: ["recordings"] };
 	if (warning.code.startsWith("plan.") && warning.phoneNumberId) return { name: "plans", params: [warning.phoneNumberId] };
 	if (warning.modemIMEI) return { name: "modems", params: [warning.modemIMEI, WarningViews[warning.code]].filter(Boolean) };
@@ -159,12 +161,29 @@ function createWarningHtml(warning, index) {
 		<li>
 			<span class="mt-list-icon mt-tone-${tone}">${iconHtml(tone === "info" ? "info" : "warning")}</span>
 			<div class="mt-list-main">${route === null ? `<strong>${text}</strong>` : `<a href="${escapeHtml(getRouteHash(route))}" data-key="warning-${index}">${text}</a>`}</div>
+			${warning.notificationId ? `<button type="button" class="btn btn-secondary btn-sm" data-close-warning="${escapeHtml(warning.notificationId)}" data-key="close-${escapeHtml(warning.notificationId)}" aria-label="Close this notice" ${ClosingWarnings.has(warning.notificationId) ? "disabled" : ""}>Close</button>` : ""}
 		</li>`;
 }
 
 function getOverviewWarnings() {
 	const warnings = [...OverviewData.warnings].sort((first, second) => Number(second.severity === "critical") - Number(first.severity === "critical"));
 	return warnings.map(createWarningHtml);
+}
+
+async function closeWarning(notificationId) {
+	if (ClosingWarnings.has(notificationId)) return;
+	ClosingWarnings.add(notificationId);
+	renderOverviewWarnings();
+	try {
+		await ReadNotificationToAPI(notificationId);
+		if (OverviewData !== null) OverviewData.warnings = OverviewData.warnings.filter((warning) => warning.notificationId !== notificationId);
+		refreshNotificationsSoon();
+	} catch (error) {
+		showError("The notice could not be closed.", error);
+	} finally {
+		ClosingWarnings.delete(notificationId);
+		renderOverviewWarnings();
+	}
 }
 
 function getUpdateWarningHtml() {
@@ -253,6 +272,7 @@ function bindOverviewEvents() {
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden) refreshOverviewSoon();
 	});
+	overviewWarnings.on("click", "[data-close-warning]", (event) => closeWarning(event.currentTarget.dataset.closeWarning));
 	overviewPage.on("click", '[data-action="retry"]', () => {
 		loadModems();
 		loadOverview();

@@ -232,6 +232,10 @@ namespace MTInfrastructure.Managers.Webhook
                 From = message.From,
                 To = message.To,
                 Body = message.Body,
+                IsIncomplete = message.IsIncomplete,
+                PartsReceived = message.PartsReceived,
+                PartsExpected = message.PartsExpected,
+                HasUnreadableText = message.HasUnreadableText,
                 MessageStatus = messageStatus,
                 Direction = message.Direction == MessageDirectionEnum.Inbound ? "inbound" : "outbound",
                 ErrorInfo = string.IsNullOrEmpty(message.ErrorMessage) ? null : message.ErrorMessage

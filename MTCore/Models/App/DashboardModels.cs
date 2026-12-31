@@ -34,6 +34,7 @@ namespace MTCore.Models.App
         public string Message { get; set; } = string.Empty;
         public string? ModemIMEI { get; set; }
         public string? PhoneNumberId { get; set; }
+        public string? NotificationId { get; set; }
     }
 
     public class OverviewModel

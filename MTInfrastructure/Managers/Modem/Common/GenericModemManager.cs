@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using MTCore.Entities.Enums;
 using MTCore.Entities.Helpers;
@@ -114,6 +115,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public event EventHandler<CallEventArgs>? OnCallMissed;
         public event EventHandler<CallEventArgs>? OnCallBusy;
         public event EventHandler<MessageEventArgs>? OnIncomingMessage;
+        public event EventHandler<SmsPart>? OnSmsPartReceived;
         public event EventHandler<ModemStateEventArgs>? OnStateChanged;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
         public event EventHandler<AudioDataEventArgs>? OnAudioDataReceived; // To be forwarded by derived class
@@ -144,6 +146,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             _commandProcessor.OnRing += HandleRingFromProcessor;
             _commandProcessor.OnIncomingMessage += HandleIncomingMessageFromProcessor;
+            _commandProcessor.OnSmsPartReceived += HandleSmsPartFromProcessor;
             _commandProcessor.OnDtmfReceived += HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse += HandleUssdFromProcessor;
         }
@@ -152,10 +155,18 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             _commandProcessor.OnRing -= HandleRingFromProcessor;
             _commandProcessor.OnIncomingMessage -= HandleIncomingMessageFromProcessor;
+            _commandProcessor.OnSmsPartReceived -= HandleSmsPartFromProcessor;
             _commandProcessor.OnDtmfReceived -= HandleDtmfFromProcessor;
             _commandProcessor.OnUssdResponse -= HandleUssdFromProcessor;
         }
 
+
+        private static readonly TimeSpan SmsFormatRetry = TimeSpan.FromMinutes(1);
+        private DateTime _smsFormatCheckedAt = DateTime.MinValue;
+        private byte _smsReference = (byte)Random.Shared.Next(256);
+        public bool IsSmsFormatRefused { get; private set; } = false;
+        private readonly object _smsLock = new object();
+        public ConcurrentQueue<object> EarlySms { get; set; } = new ConcurrentQueue<object>();
 
         public Func<IModemManager, Task>? BeforeReady { get; set; }
 
@@ -174,14 +185,13 @@ namespace MTInfrastructure.Managers.Modem.Common
 
             // In case the modem is stuck in text mode, try to kill it.
             _commandProcessor.WriteToSerialPort("\x1B");
-            var (disableMsgMode, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=0", disableLogging: true);
-            if (!disableMsgMode)
-            {
-                await LogEvent(ModemLogTypeEnum.Warning, "Failed basic disable SMS text mode.");
-            }
+            await _commandProcessor.SendCommandAsync("AT", disableLogging: true);
 
             // Enable echo for reliable parsing
             await _commandProcessor.SendCommandAsync("ATE1", disableLogging: true);
+
+            await SetSmsFormatAsync();
+            await SendIndependentCommandsAsync("SmsFormat", "The SMS settings were not fully confirmed", "AT+CSDH=1");
 
             // Hang up any residual calls
             await SendIndependentCommandsAsync("EndCall", "Hanging up calls that may be left over was not fully confirmed", "AT+CVHU=0", "AT+CHUP", "ATH");
@@ -201,10 +211,12 @@ namespace MTInfrastructure.Managers.Modem.Common
                 return false;
             }
 
+            ReportSms(null);
+
             if (BeforeReady != null) await BeforeReady(this);
 
             // SMS Configuration
-            await SendIndependentCommandsAsync("SmsInitialization", "The SMS settings were not fully confirmed", "AT+CMGF=1", "AT+CNMI=1,2,0,0,0", "AT+CSDH=1");
+            await SendIndependentCommandsAsync("SmsInitialization", "The SMS settings were not fully confirmed", "AT+CNMI=1,2,0,0,0");
 
             // Call Configuration
             var callCommands = new List<string> { "AT+CRC=1", "AT+CLIP=1" };
@@ -327,6 +339,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                             await UpdateSimStatusAsync();
                             await UpdateSignalStrengthAsync();
                             await UpdateNetworkOperatorAsync();
+                            if (IsSmsFormatRefused && DateTime.UtcNow - _smsFormatCheckedAt > SmsFormatRetry) await SetSmsFormatAsync();
                         }
                         await Task.Delay(_settings.MonitoringIntervalMs, _stopToken);
                     }
@@ -1138,12 +1151,12 @@ namespace MTInfrastructure.Managers.Modem.Common
 
 
         // --- SMS Management Implementation ---
-        public virtual async Task<FunctionReturnResult> SendMessageAsync(string phoneNumber, string message)
+        public virtual async Task<FunctionReturnResult<int>> SendMessageAsync(string phoneNumber, string message)
         {
-            var result = new FunctionReturnResult();
+            var result = new FunctionReturnResult<int>();
 
             string number = Regex.Replace(phoneNumber ?? string.Empty, @"[\s().-]", string.Empty);
-            string text = string.Concat((message ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !char.IsControl(c) || c == '\n' || c == '\t'));
+            string text = SmsParts.Clean(message);
             if (!Regex.IsMatch(number, @"^\+?[0-9]{2,20}\z") || string.IsNullOrWhiteSpace(text))
             {
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot send SMS: Phone number is not valid or message is empty.");
@@ -1164,36 +1177,42 @@ namespace MTInfrastructure.Managers.Modem.Common
                 _callMonitorPaused = true;
                 while (_callMonitorProcessing) await Task.Delay(50, _stopToken);
 
-                var (modeOk, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=1");
-                if (!modeOk)
+                if (!await SetSmsFormatAsync())
                 {
-                    await LogEvent(ModemLogTypeEnum.Error, "Failed to set SMS text mode (AT+CMGF=1).");
-                    result.Code = "TEXT_MODE_FAILED";
-                    result.Message = "The modem could not switch to SMS text mode";
+                    result.Code = "SMS_FORMAT_REFUSED";
+                    result.Message = "The modem does not accept the SMS format that ModemTel needs, so nothing was sent";
                     return result;
                 }
 
-                var command = _commandProcessor.CreateCommand($"AT+CMGS=\"{number}\"", timeout: _settings.SmsConfirmationTimeoutMs, isMultiLine: true);
-                command.Payload = text;
-                var (sent, response) = await _commandProcessor.SendCommandAsync(command);
-                if (!sent)
+                var parts = SmsSubmitPdu.Create(number, text, _smsReference++);
+                foreach (var part in parts)
                 {
+                    var command = _commandProcessor.CreateCommand($"AT+CMGS={part.Length}", timeout: _settings.SmsConfirmationTimeoutMs, isMultiLine: true);
+                    command.Payload = part.Hex;
+                    var (sent, response) = await _commandProcessor.SendCommandAsync(command);
+                    if (sent)
+                    {
+                        result.Data++;
+                        continue;
+                    }
+
                     string? error = response.LastOrDefault(l => l.Contains("ERROR") || l == "MODEM_UNAVAILABLE");
+                    string progress = parts.Count == 1 ? string.Empty : $"{result.Data} of {parts.Count} parts sent";
                     result.Code = error == null ? "NOT_CONFIRMED" : "REFUSED";
-                    result.Message = error == null
-                        ? "The modem did not confirm the message, so it is not known whether it was sent"
-                        : $"The modem did not send the message ({error})";
+                    if (parts.Count > 1) result.Message = error == null ? $"{progress}, the next one was not confirmed" : $"{progress}, the modem did not send the next one ({error})";
+                    else result.Message = error == null ? "The modem did not confirm the message, so it is not known whether it was sent" : $"The modem did not send the message ({error})";
+                    if (error == null) result.Data++;
                     await LogEvent(ModemLogTypeEnum.Error, $"SMS to {number}: {result.Message}");
                     return result;
                 }
 
-                await LogEvent(ModemLogTypeEnum.Information, $"SMS to {number} was sent and confirmed.");
+                await LogEvent(ModemLogTypeEnum.Information, $"SMS to {number} was sent and confirmed{(parts.Count == 1 ? string.Empty : $", {parts.Count} parts")}.");
                 result.Success = true;
                 return result;
             }
             catch (Exception ex)
             {
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception sending SMS to {number}: {ex.Message}");
+                await LogEvent(ModemLogTypeEnum.Error, $"Exception sending SMS to {number}: {ex.GetType().Name}");
                 result.Code = "EXCEPTION";
                 result.Message = "Error sending the message";
                 return result;
@@ -1204,6 +1223,19 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
         }
 
+        private async Task<bool> SetSmsFormatAsync()
+        {
+            var (isAccepted, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=0", disableLogging: true);
+            if (!isAccepted) await _commandProcessor.SendCommandAsync("AT+CMGF=1", disableLogging: true);
+
+            bool wasRefused = IsSmsFormatRefused;
+            IsSmsFormatRefused = !isAccepted;
+            _smsFormatCheckedAt = DateTime.UtcNow;
+            if (!isAccepted && !wasRefused) await LogEvent(ModemLogTypeEnum.Warning, "The modem refused the SMS format that ModemTel needs, so SMS cannot be sent and long ones are not joined: AT+CMGF=0.");
+            if (isAccepted && wasRefused) await LogEvent(ModemLogTypeEnum.Information, "The modem accepts the SMS format again.");
+            return isAccepted;
+        }
+
         public virtual async Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false)
         {
             var messages = new List<ModemSmsData>();
@@ -1212,127 +1244,34 @@ namespace MTInfrastructure.Managers.Modem.Common
                 await LogEvent(ModemLogTypeEnum.Warning, "Cannot read SMS: Modem or SIM not ready.");
                 return messages;
             }
+            if (!await SetSmsFormatAsync()) return messages;
 
-            try
+            var command = _commandProcessor.CreateCommand(unreadOnly ? "AT+CMGL=0" : "AT+CMGL=4", timeout: 15000, isMultiLine: true);
+            command.IsPrivate = true;
+            var (success, response) = await _commandProcessor.SendCommandAsync(command);
+            if (!success) return messages;
+
+            for (int i = 0; i + 1 < response.Count; i++)
             {
-                var (modeOk, _) = await _commandProcessor.SendCommandAsync("AT+CMGF=1");
-                if (!modeOk)
-                {
-                    await LogEvent(ModemLogTypeEnum.Error, "Failed to set SMS text mode (AT+CMGF=1).");
-                    return messages;
-                }
+                var header = Regex.Match(response[i], @"^\+CMGL:\s*(\d+)\s*,\s*(\d)");
+                var sms = header.Success ? SmsPdu.Read(response[i + 1]) : null;
+                if (sms == null) continue;
 
-                string listCommand = unreadOnly ? "AT+CMGL=\"REC UNREAD\"" : "AT+CMGL=\"ALL\"";
-                var (success, response) = await _commandProcessor.SendCommandAsync(listCommand, timeout: 15000, isMultiLine: true); // Increased timeout for potentially many messages
-
-                if (success)
+                messages.Add(new ModemSmsData
                 {
-                    messages.AddRange(ParseCmglResponse(response));
-                }
-                else
-                {
-                    await LogEvent(ModemLogTypeEnum.Warning, $"Failed to list SMS messages ({listCommand}). Response: {string.Join("|", response)}");
-                }
-                return messages;
-            }
-            catch (Exception ex)
-            {
-                await LogEvent(ModemLogTypeEnum.Error, $"Exception reading SMS messages: {ex.Message}");
-                return messages;
-            }
-        }
-
-        private List<ModemSmsData> ParseCmglResponse(List<string> responseLines)
-        {
-            var messages = new List<ModemSmsData>();
-            ModemSmsData? currentMessage = null;
-
-            foreach (var line in responseLines)
-            {
-                if (line.StartsWith("+CMGL:"))
-                {
-                    // If we were processing a message, add it before starting new one (shouldn't happen if body follows header)
-                    if (currentMessage?.Message != null) { /* Log potential format error? */ }
-
-                    currentMessage = ParseCmglHeader(line);
-                }
-                else if (currentMessage != null && currentMessage.Message == null) // Header parsed, next line is body
-                {
-                    // Only assign body if it's not the "OK" trailer
-                    if (!line.Equals("OK", StringComparison.OrdinalIgnoreCase))
-                    {
-                        currentMessage.Message = line;
-                        messages.Add(currentMessage); // Add message *after* body is read
-                        currentMessage = null; // Reset for next header
-                    }
-                }
-                // Ignore "OK" and empty lines
+                    Index = int.Parse(header.Groups[1].Value),
+                    PhoneNumber = sms.Sender,
+                    Message = sms.Text,
+                    Timestamp = sms.Timestamp ?? DateTime.UtcNow,
+                    IsRead = header.Groups[2].Value != "0"
+                });
             }
             return messages;
         }
 
-        private ModemSmsData? ParseCmglHeader(string headerLine)
+        public void ReportJoinedMessage(MessageEventArgs message)
         {
-            //+CMGL: <index>,<stat>,<oa/da>,[<alpha>],<scts>[,<tooa/toda>,<length>,<message>]
-            // Simpler parsing for common fields:
-            try
-            {
-                var parts = headerLine.Split(',');
-                if (parts.Length >= 5)
-                {
-                    var index = int.Parse(parts[0].Replace("+CMGL:", "").Trim());
-                    var status = parts[1].Trim('"'); // "REC READ", "REC UNREAD", "STO SENT", "STO UNSENT"
-                    var phoneNumber = parts[2].Trim('"');
-                    // parts[3] is alpha tag (optional)
-                    var timestamp = ParseSmsTimestamp(parts[4].Trim('"')); // Combine date and time potentially separated by more commas
-
-                    // Need to handle timestamp potentially spanning multiple parts if timezone offset is present
-                    // Example: "24/03/15,10:30:00+20"
-                    int timePartIndex = 4;
-                    string timestampString = parts[timePartIndex].Trim('"');
-                    if (parts.Length > timePartIndex + 1 && parts[timePartIndex + 1].Contains(':')) // Check if next part looks like time
-                    {
-                        timestampString += "," + parts[timePartIndex + 1].Trim('"');
-                    }
-
-                    return new ModemSmsData
-                    {
-                        Index = index,
-                        PhoneNumber = phoneNumber,
-                        Timestamp = ParseSmsTimestamp(timestampString),
-                        IsRead = status.Contains("READ") || status.Contains("SENT") // Consider SENT as read?
-                                                                                    // Message body comes on the next line
-                    };
-                }
-            }
-            catch (Exception ex)
-            {
-                LogEvent(ModemLogTypeEnum.Error, $"Failed to parse SMS header '{headerLine}': {ex.Message}").FireAndForget(_systemLogger);
-            }
-            return null;
-        }
-
-        private DateTime ParseSmsTimestamp(string timestamp)
-        {
-            // Format: "yy/MM/dd,HH:mm:ss±zz" (zz is timezone offset in quarters of an hour)
-            try
-            {
-                // Find the end of the time part (before timezone offset)
-                int tzIndex = timestamp.IndexOfAny(new char[] { '+', '-' });
-                string dateTimePart = tzIndex > 0 ? timestamp.Substring(0, tzIndex) : timestamp;
-
-                return DateTime.ParseExact(
-                    dateTimePart,
-                    "yy/MM/dd,HH:mm:ss",
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeLocal); // Assume modem reports local time unless offset is parsed
-                                                 // Note: Parsing and using the timezone offset (zz) adds complexity. AssumeLocal is simpler.
-            }
-            catch
-            {
-                LogEvent(ModemLogTypeEnum.Warning, $"Could not parse SMS timestamp: '{timestamp}'. Using UtcNow.").FireAndForget(_systemLogger);
-                return DateTime.UtcNow; // Fallback
-            }
+            OnIncomingMessage?.Invoke(this, message);
         }
 
         public virtual async Task<bool> DeleteMessageAsync(int index)
@@ -1682,9 +1621,22 @@ namespace MTInfrastructure.Managers.Modem.Common
         {
             Interlocked.Exchange(ref _lastRingTicks, DateTime.UtcNow.Ticks);
         }
-        private void HandleIncomingMessageFromProcessor(object? sender, MessageEventArgs e)
+        private void HandleSmsPartFromProcessor(object? sender, SmsPart part) => ReportSms(part);
+        private void HandleIncomingMessageFromProcessor(object? sender, MessageEventArgs e) => ReportSms(e);
+
+        private void ReportSms(object? sms)
         {
-            OnIncomingMessage?.Invoke(this, e);
+            lock (_smsLock)
+            {
+                if (sms != null) EarlySms.Enqueue(sms);
+                if (string.IsNullOrEmpty(_imei)) return;
+
+                while (EarlySms.TryDequeue(out var next))
+                {
+                    if (next is SmsPart part) OnSmsPartReceived?.Invoke(this, part);
+                    else if (next is MessageEventArgs message) OnIncomingMessage?.Invoke(this, message);
+                }
+            }
         }
         private void HandleDtmfFromProcessor(object? sender, DtmfEventArgs e)
         {

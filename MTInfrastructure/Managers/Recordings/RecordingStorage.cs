@@ -68,6 +68,8 @@ namespace MTInfrastructure.Managers.Recordings
             }
         }
 
+        public bool HasFile(string recordingId) => File.Exists(GetPath(recordingId));
+
         public long Repair(string recordingId)
         {
             string path = GetPath(recordingId);

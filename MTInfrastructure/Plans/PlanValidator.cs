@@ -83,6 +83,7 @@ namespace MTInfrastructure.Plans
             {
                 if (method.Sms == null || !Regex.IsMatch(method.Sms.Number, @"^\+?\d{2,20}$")) return "Enter the number to send the SMS to";
                 if (method.Sms.Text.Length is 0 or > 160 || method.Sms.Text.Any(char.IsControl)) return "Enter a text of up to 160 characters on one line";
+                if (SmsParts.Count(method.Sms.Text) > 1) return "The text does not fit into one SMS. With characters like Arabic letters, one SMS has 70 characters";
                 if (method.Sms.Sender.Length is 0 or > 50) return "Enter who the reply comes from";
                 if (method.Sms.WaitSeconds < 10 || method.Sms.WaitSeconds > 300) return "Wait from 10 to 300 seconds for the reply";
             }

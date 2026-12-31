@@ -275,7 +275,10 @@ namespace MTInfrastructure.Managers.Phone
         private async Task Execute(CheckRun run)
         {
             void OnUssd(object? sender, UssdEventArgs args) => run.UssdReplies.Writer.TryWrite(args);
-            void OnMessage(object? sender, MessageEventArgs args) => run.SmsReplies.Writer.TryWrite(args);
+            void OnMessage(object? sender, MessageEventArgs args)
+            {
+                if (!args.IsIncomplete) run.SmsReplies.Writer.TryWrite(args);
+            }
             void OnCall(object? sender, CallEventArgs args) => run.Session.Interrupt();
 
             string status = Succeeded;
@@ -470,27 +473,31 @@ namespace MTInfrastructure.Managers.Phone
             cancellationToken.ThrowIfCancellationRequested();
             while (run.SmsReplies.Reader.TryRead(out _)) { }
 
+            if (SmsParts.Count(request.Text) > 1) throw new CheckFailedException("TEXT_TOO_LONG", "The text does not fit into one SMS, so nothing was sent");
+
             Update(run, model => model.Step = "Sending the SMS");
             var sent = await run.Modem.SendMessageAsync(request.Number, request.Text);
             if (!sent.Success && sent.Code != "NOT_CONFIRMED") throw new CheckFailedException("SEND_FAILED", sent.Message ?? "The SMS could not be sent");
 
             Update(run, model => model.Step = "Waiting for the SMS reply");
             var parts = new List<string>();
+            var canContinue = new List<bool>();
             DateTime end = DateTime.UtcNow.AddSeconds(request.WaitSeconds);
             while (true)
             {
-                var wait = parts.Count == 0 ? end - DateTime.UtcNow : PlanReply.IsFullPart(parts[^1]) ? SmsPartWait : SmsLastPartWait;
+                var wait = parts.Count == 0 ? end - DateTime.UtcNow : canContinue[^1] && PlanReply.IsFullPart(parts[^1]) ? SmsPartWait : SmsLastPartWait;
                 var message = wait <= TimeSpan.Zero ? null : await Read(run.SmsReplies.Reader, wait, cancellationToken);
                 if (message == null) break;
                 if (!PlanReply.IsSender(message.PhoneNumber, request.Sender)) continue;
 
                 string text = message.Message.Replace("\r\n", "\n").Replace('\r', '\n');
                 parts.Add(text);
+                canContinue.Add(message.CanBePart);
                 Update(run, _ => methodModel.Pages.Add(new PlanRunPageModel { Text = text }));
             }
 
             if (parts.Count == 0) throw new CheckFailedException("NO_REPLY", $"No reply from {request.Sender} arrived in {request.WaitSeconds} seconds");
-            return PlanReply.JoinMessages(parts);
+            return PlanReply.JoinMessages(parts, canContinue);
         }
 
         private async Task CleanUp(CheckRun run)

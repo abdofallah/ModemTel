@@ -17,6 +17,10 @@ namespace MTCore.Entities.Phone.Message
         public string To { get; set; } = string.Empty;
 
         public string Body { get; set; } = string.Empty;
+        public bool IsIncomplete { get; set; } = false;
+        public int PartsReceived { get; set; } = 1;
+        public int PartsExpected { get; set; } = 1;
+        public bool HasUnreadableText { get; set; } = false;
 
         public MessageDirectionEnum Direction { get; set; }
         public MessageStatusEnum Status { get; set; } = MessageStatusEnum.Queued;

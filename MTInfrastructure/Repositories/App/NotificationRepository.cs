@@ -46,6 +46,11 @@ namespace MTInfrastructure.Repositories.App
             return await _notificationsCollection.Find(n => n.Type == type && n.Link == link).AnyAsync();
         }
 
+        public async Task<NotificationData?> GetUnread(string type)
+        {
+            return await _notificationsCollection.Find(n => n.Type == type && n.IsRead == false).FirstOrDefaultAsync();
+        }
+
         public async Task<bool> MarkRead(string id)
         {
             if (!ObjectId.TryParse(id, out _)) return false;

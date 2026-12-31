@@ -1,4 +1,5 @@
 using MTCore.Entities.Helpers;
+using MTCore.Entities.Modem.Events;
 using MTCore.Entities.Phone.Message;
 using MTCore.Models.Phone.Message;
 using MTInfrastructure.Helpers;
@@ -183,7 +184,7 @@ namespace MTInfrastructure.Managers.Phone
 
                 var sendResult = await modemManager.SendMessageAsync(model.To, model.Body);
                 bool isUnconfirmed = sendResult.Code == "NOT_CONFIRMED";
-                await _planManager.Finish(phoneNumber.Id, message.Id, sendResult.Success || isUnconfirmed ? parts : null);
+                await _planManager.Finish(phoneNumber.Id, message.Id, sendResult.Data > 0 ? sendResult.Data : null);
                 if (!sendResult.Success)
                 {
                     string sendError = sendResult.Message ?? "Failed to send message via modem";
@@ -206,7 +207,7 @@ namespace MTInfrastructure.Managers.Phone
                     // Send webhook notification
                     _webhookManager.SendMessageFailedEvent(message).FireAndForget(_logger);
 
-                    result.Code = "SendMessage:11";
+                    result.Code = sendResult.Code == "SMS_FORMAT_REFUSED" ? "SendMessage:SMS_FORMAT_REFUSED" : "SendMessage:11";
                     result.Message = sendError;
                     return result;
                 }
@@ -232,6 +233,7 @@ namespace MTInfrastructure.Managers.Phone
                     From = message.From,
                     To = message.To,
                     Body = message.Body,
+                    Parts = parts,
                     Direction = message.Direction.ToString(),
                     Status = MessageStatusEnum.Sent.ToString(),
                     CreatedAt = message.CreatedAt.ToString("o"),
@@ -317,22 +319,26 @@ namespace MTInfrastructure.Managers.Phone
             }
         }
 
-        public async Task HandleIncomingMessage(string modemImei, string phoneNumber, string messageText)
+        public async Task<bool> HandleIncomingMessage(string modemImei, MessageEventArgs args)
         {
+            string phoneNumber = args.PhoneNumber;
             try
             {
+                var stored = args.MessageId == null ? null : await _messageRepository.GetMessageById(args.MessageId);
+                if (stored != null) return await CompleteMessage(stored, args);
+
                 // Get the phone number associated with this modem
                 var phoneNumberData = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemImei);
                 if (phoneNumberData == null)
                 {
                     _logger.LogWarning($"Received incoming message but no phone number is associated with modem {modemImei}");
-                    return;
+                    return true;
                 }
 
                 if (!phoneNumberData.CanReceiveSms)
                 {
                     _logger.LogInformation($"Ignored an incoming message on modem {modemImei}: its phone number is set to not receive messages.");
-                    return;
+                    return true;
                 }
 
                 // Create message record
@@ -342,30 +348,58 @@ namespace MTInfrastructure.Managers.Phone
                     ModemIMEI = modemImei,
                     From = phoneNumber,
                     To = PhoneNumberFormatter.ToE164(phoneNumberData.CountryCode, phoneNumberData.Number),
-                    Body = messageText,
+                    Body = args.Message,
+                    IsIncomplete = args.IsIncomplete,
+                    PartsReceived = args.PartsReceived,
+                    PartsExpected = args.PartsExpected,
+                    HasUnreadableText = args.HasUnreadableText,
                     Direction = MessageDirectionEnum.Inbound,
                     Status = MessageStatusEnum.Delivered,
                     CreatedAt = DateTime.UtcNow,
                     DeliveredAt = DateTime.UtcNow
                 };
 
+                if (args.MessageId != null) message.Id = args.MessageId;
+
                 // Save to database
                 var inserted = await _messageRepository.InsertMessage(message);
                 if (!inserted)
                 {
                     _logger.LogError($"Failed to create message record for incoming message from {phoneNumber}");
-                    return;
+                    return false;
                 }
 
                 // Send webhook notification
                 await _webhookManager.SendMessageReceivedEvent(phoneNumberData.IncomingSMSEventWebhookUrl, message);
 
                 _logger.LogInformation($"Processed incoming message from {phoneNumber} to modem {modemImei}");
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error handling incoming message from {phoneNumber} to modem {modemImei}");
+                return false;
             }
+        }
+
+        private async Task<bool> CompleteMessage(MessageData message, MessageEventArgs args)
+        {
+            if (message.PartsReceived >= args.PartsReceived) return true;
+
+            message.Body = args.Message;
+            message.IsIncomplete = args.IsIncomplete;
+            message.PartsReceived = args.PartsReceived;
+            message.HasUnreadableText = args.HasUnreadableText;
+            await _messageRepository.UpdateMessage(message.Id,
+                Builders<MessageData>.Update
+                    .Set(m => m.Body, message.Body)
+                    .Set(m => m.IsIncomplete, message.IsIncomplete)
+                    .Set(m => m.PartsReceived, message.PartsReceived)
+                    .Set(m => m.HasUnreadableText, message.HasUnreadableText));
+
+            var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(message.ModemIMEI);
+            if (phoneNumber?.Id == message.PhoneNumberId) await _webhookManager.SendMessageReceivedEvent(phoneNumber.IncomingSMSEventWebhookUrl, message);
+            return true;
         }
 
         private MessageResponseModel MapMessageToResponseModel(MessageData message)
@@ -377,6 +411,11 @@ namespace MTInfrastructure.Managers.Phone
                 From = message.Direction == MessageDirectionEnum.Outbound ? PhoneNumberFormatter.NormalizeStored(message.From) : message.From,
                 To = message.Direction == MessageDirectionEnum.Inbound ? PhoneNumberFormatter.NormalizeStored(message.To) : message.To,
                 Body = message.Body,
+                IsIncomplete = message.IsIncomplete,
+                PartsReceived = message.PartsReceived,
+                PartsExpected = message.PartsExpected,
+                HasUnreadableText = message.HasUnreadableText,
+                Parts = message.Direction == MessageDirectionEnum.Outbound ? SmsParts.Count(message.Body) : null,
                 Direction = message.Direction.ToString(),
                 Status = message.Status.ToString(),
                 CreatedAt = message.CreatedAt.ToString("o")

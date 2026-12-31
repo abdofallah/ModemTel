@@ -23,6 +23,7 @@ const recordingPlayer = callRecording.find("#recordingPlayer");
 const recordingAudio = callRecording.find("#recordingAudio");
 const downloadRecordingLink = callRecording.find("#downloadRecordingLink");
 const deleteRecordingButton = callRecording.find("#deleteRecordingButton");
+const recordingFileControls = recordingPlayer.find("#recordingAudio, #downloadRecordingLink, .mt-stack");
 
 /** API Functions **/
 
@@ -84,6 +85,7 @@ function closeRecordingFile() {
 }
 
 function getRecordingMessageHtml(recording) {
+	if (recording.status === "Ready" && recording.isFileMissing) return noticeHtml("danger", "warning", "The file of this recording is missing, so it cannot be played.");
 	if (recording.status === "Ready" && recording.hasPlaybackError) return noticeHtml("danger", "warning", "The recording could not be played. The file may be missing.");
 	const reason = recording.message ? ` ${escapeHtml(toSentence(recording.message))}` : "";
 	if (recording.status === "Ready") return recording.isComplete ? "" : noticeHtml("warning", "warning", `This recording ends early.${reason}`);
@@ -104,6 +106,7 @@ function renderCallRecording() {
 	setHtml(recordingMessage, getRecordingMessageHtml(CurrentRecording));
 	const hadFocus = recordingPlayer[0].contains(document.activeElement);
 	recordingPlayer.prop("hidden", CurrentRecording.status !== "Ready");
+	recordingFileControls.prop("hidden", CurrentRecording.isFileMissing === true);
 	if (hadFocus && CurrentRecording.status !== "Ready") callDetails.trigger("focus");
 }
 
@@ -121,7 +124,7 @@ function setCallRecording(recording) {
 	CurrentRecording = isSame ? { ...CurrentRecording, ...recording } : recording;
 	if (!isSame) {
 		closeRecordingFile();
-		if (recording?.status === "Ready") {
+		if (recording?.status === "Ready" && !recording.isFileMissing) {
 			recordingAudio.attr("src", getRecordingUrl(recording.id, "/file"));
 			downloadRecordingLink.attr("href", getRecordingUrl(recording.id, "/download"));
 		}
@@ -177,7 +180,7 @@ function bindCallRecording() {
 	deleteRecordingButton.on("click", deleteRecording);
 	callDetails.on("hide.bs.offcanvas", resetCallRecording);
 	$(document).on("live:recording.updated", (event, recording) => {
-		if (recording.callId === CurrentCallId) setCallRecording(recording);
+		if (recording.callId === CurrentCallId) setCallRecording({ ...recording, isFileMissing: recording.id === CurrentRecording?.id && CurrentRecording.isFileMissing === true });
 		refreshCallsSoon();
 	});
 }

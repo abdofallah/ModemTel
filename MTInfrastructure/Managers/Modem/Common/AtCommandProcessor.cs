@@ -51,6 +51,7 @@ namespace MTInfrastructure.Managers.Modem.Common
         public event EventHandler<CallEventArgs>? OnIncomingCall; // Not used directly here, handled in parsing
         public event EventHandler? OnRing;
         public event EventHandler<MessageEventArgs>? OnIncomingMessage;
+        public event EventHandler<SmsPart>? OnSmsPartReceived;
         public event EventHandler<DtmfEventArgs>? OnDtmfReceived;
         public event EventHandler<UssdEventArgs>? OnUssdResponse;
         public event EventHandler<NetworkEventArgs>? OnNetworkStateChanged; // Not used directly here
@@ -692,6 +693,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             var clock = Stopwatch.StartNew();
             long lastDataAt = 0;
             SmsFrame? frame = null;
+            int? pduLength = SmsFrame.ReadPduLength(header);
 
             while (frame == null)
             {
@@ -700,7 +702,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                 {
                     received.Append(Encoding.Latin1.GetString(data));
                     lastDataAt = clock.ElapsedMilliseconds;
-                    frame = SmsFrame.ReadByLength(header, received.ToString());
+                    frame = pduLength == null ? SmsFrame.ReadByLength(header, received.ToString()) : SmsFrame.ReadPdu(pduLength.Value, received.ToString());
                     continue;
                 }
 
@@ -712,7 +714,35 @@ namespace MTInfrastructure.Managers.Modem.Common
             }
 
             _pushedBack.InsertRange(0, Encoding.Latin1.GetBytes(frame.Rest));
-            await HandleSmsAsync(header, frame.DecodeBody(header));
+            if (pduLength == null) await HandleSmsAsync(header, frame.DecodeBody(header));
+            else await HandleSmsPduAsync(frame.Body);
+        }
+
+        private async Task HandleSmsPduAsync(string hex)
+        {
+            try
+            {
+                var sms = SmsPdu.Read(hex);
+                if (sms == null)
+                {
+                    await LogEvent(ModemLogTypeEnum.Warning, "An SMS arrived that could not be read.");
+                    OnIncomingMessage?.Invoke(this, new MessageEventArgs("unknown", "[unreadable message]") { HasUnreadableText = true });
+                }
+                else if (sms.Reference == null)
+                {
+                    await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: SMS Received from {sms.Sender}");
+                    OnIncomingMessage?.Invoke(this, new MessageEventArgs(sms.Sender, sms.Text) { HasUnreadableText = sms.HasUnreadableText });
+                }
+                else
+                {
+                    await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: SMS Received from {sms.Sender}, part {sms.PartNumber} of {sms.PartCount}");
+                    OnSmsPartReceived?.Invoke(this, sms);
+                }
+            }
+            catch (Exception ex)
+            {
+                await LogEvent(ModemLogTypeEnum.Error, $"An SMS could not be handled: {ex.GetType().Name}");
+            }
         }
 
         private async Task<(bool success, List<string> response)> ExecutePayloadCommandAsync(ModemATCommandData command, string payload, CancellationToken cancellationToken)
@@ -996,7 +1026,7 @@ namespace MTInfrastructure.Managers.Modem.Common
             try
             {
                 var (phoneNumber, addressType) = SmsFrame.ReadSender(headerLine);
-                OnIncomingMessage?.Invoke(this, new MessageEventArgs(phoneNumber, body));
+                OnIncomingMessage?.Invoke(this, new MessageEventArgs(phoneNumber, body) { CanBePart = true });
                 await LogEvent(ModemLogTypeEnum.Unsolicited, $"URC: SMS Received from {phoneNumber} (address type {addressType?.ToString() ?? "not given"})");
             }
             catch (Exception ex)
@@ -1087,6 +1117,7 @@ namespace MTInfrastructure.Managers.Modem.Common
                     OnUssdResponse = null;
                     OnDtmfReceived = null;
                     OnIncomingMessage = null;
+                    OnSmsPartReceived = null;
                     OnIncomingCall = null;
                     OnRing = null;
 

@@ -134,6 +134,7 @@ namespace MTInfrastructure.Managers.Modem
                     currentModemModel.SimState = currentDetectedModem.modemManager.SimState;
                     currentModemModel.VoiceHelperState = currentDetectedModem.modemManager.VoiceHelperState;
                     currentModemModel.KeyPresses = currentDetectedModem.modemManager.KeyPresses;
+                    currentModemModel.IsSmsFormatRefused = currentDetectedModem.modemManager.IsSmsFormatRefused;
                     currentModemModel.Manufacturer = NullIfEmpty(currentDetectedModem.modemManager.Information.Manufacturer);
                     currentModemModel.Model = NullIfEmpty(currentDetectedModem.modemManager.Information.Model);
                     currentModemModel.Firmware = NullIfEmpty(currentDetectedModem.modemManager.Information.Revision);

@@ -5,6 +5,7 @@ using MTCore.Entities.Modem.Log;
 using MTCore.Entities.Modem.Manager;
 using MTCore.Entities.Modem;
 using MTCore.Models.Modem;
+using System.Collections.Concurrent;
 
 namespace MTCore.Interfaces.Modem
 {
@@ -25,6 +26,7 @@ namespace MTCore.Interfaces.Modem
         VoiceHelperStateEnum VoiceHelperState { get; }
         KeyPressesModel KeyPresses { get; }
         ModemTypeEnum ModemType { get; }
+        bool IsSmsFormatRefused { get; }
         bool IsUssdSessionActive { get; }
         bool IsUssdReplyExpected { get; }
         ModemInformationData Information { get; }
@@ -37,6 +39,8 @@ namespace MTCore.Interfaces.Modem
         event EventHandler<CallEventArgs>? OnCallMissed;
         event EventHandler<CallEventArgs>? OnCallBusy;
         event EventHandler<MessageEventArgs>? OnIncomingMessage;
+        event EventHandler<SmsPart>? OnSmsPartReceived;
+        ConcurrentQueue<object> EarlySms { get; set; }
         event EventHandler<ModemStateEventArgs>? OnStateChanged;
         event EventHandler<NetworkEventArgs>? OnNetworkStateChanged;
         event EventHandler<AudioDataEventArgs>? OnAudioDataReceived;
@@ -61,9 +65,10 @@ namespace MTCore.Interfaces.Modem
         Task<bool> EndRingingCallsAsync(bool disableMissCallEventForNext = false);
 
         // SMS Management
-        Task<FunctionReturnResult> SendMessageAsync(string phoneNumber, string message);
+        Task<FunctionReturnResult<int>> SendMessageAsync(string phoneNumber, string message);
         Task<List<ModemSmsData>> ReadMessagesAsync(bool unreadOnly = false);
         Task<bool> DeleteMessageAsync(int index);
+        void ReportJoinedMessage(MessageEventArgs message);
         Task<bool> DeleteAllMessagesAsync();
 
         // Audio Management

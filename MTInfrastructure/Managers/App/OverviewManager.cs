@@ -20,14 +20,16 @@ namespace MTInfrastructure.Managers.App
         private readonly ModemManager _modemManager;
         private readonly PlanManager _planManager;
         private readonly RecordingManager _recordingManager;
+        private readonly NotificationManager _notificationManager;
         private readonly ILogger<OverviewManager> _logger;
 
-        public OverviewManager(HistoryManager historyManager, ModemManager modemManager, PlanManager planManager, RecordingManager recordingManager, ILogger<OverviewManager> logger)
+        public OverviewManager(HistoryManager historyManager, ModemManager modemManager, PlanManager planManager, RecordingManager recordingManager, NotificationManager notificationManager, ILogger<OverviewManager> logger)
         {
             _historyManager = historyManager;
             _modemManager = modemManager;
             _planManager = planManager;
             _recordingManager = recordingManager;
+            _notificationManager = notificationManager;
             _logger = logger;
         }
 
@@ -61,7 +63,7 @@ namespace MTInfrastructure.Managers.App
                     Calls = calls.Data!.Totals,
                     Messages = messages.Data!.Totals,
                     Recordings = await _recordingManager.GetUsage(),
-                    Warnings = GetWarnings(modems.Data!, plans.Data!).Concat(await _recordingManager.GetWarnings()).ToList()
+                    Warnings = GetWarnings(modems.Data!, plans.Data!).Concat(await _recordingManager.GetWarnings()).Concat(await _notificationManager.GetOpenNotices()).ToList()
                 };
                 return result;
             }
@@ -105,6 +107,7 @@ namespace MTInfrastructure.Managers.App
 
                 if (modem.VoiceHelperState == VoiceHelperStateEnum.NotRunning) AddModemWarning(warnings, modem, "modem.voice_helper", "critical", "has no running voice helper, so calls may have no sound");
                 else if (modem.VoiceHelperState is VoiceHelperStateEnum.Unknown or VoiceHelperStateEnum.AdbMissing) AddModemWarning(warnings, modem, "modem.voice_helper", "warning", "has a voice helper that cannot be checked");
+                if (modem.IsSmsFormatRefused) AddModemWarning(warnings, modem, "modem.sms", "critical", "cannot send SMS, and long SMS arrive in pieces, because it refuses the SMS format that ModemTel needs");
                 if (modem.IsNetworkRestorePending) AddModemWarning(warnings, modem, "modem.network_mode", "warning", "may still be on 2G after a balance check");
                 if (modem.AssignedPhoneNumberId == null) AddModemWarning(warnings, modem, "modem.no_number", "warning", "has no phone number");
             }

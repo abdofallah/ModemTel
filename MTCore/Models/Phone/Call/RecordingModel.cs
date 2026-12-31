@@ -20,6 +20,7 @@ namespace MTCore.Models.Phone.Call
         public string Id { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public bool IsComplete { get; set; }
+        public bool IsFileMissing { get; set; }
         public int DurationSeconds { get; set; }
         public long SizeBytes { get; set; }
         public DateTime? DeletesAt { get; set; }

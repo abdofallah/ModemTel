@@ -33,6 +33,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private PhoneNumberManager? _phoneNumberManager;
         private CallManager? _callManager;
         private MessageManager? _messageManager;
+        private LongSmsReceiver? _longSmsReceiver;
         private LiveEventsManager? _liveEventsManager;
         private NetworkModeSwitcher? _networkModeSwitcher;
         private CallAudioManager? _callAudioManager;
@@ -45,6 +46,7 @@ namespace MTInfrastructure.Managers.ModemPorts
         private const int InitializationDelaySeconds = 10;
 
         private readonly ConcurrentDictionary<string, bool> _hardwareCurrentlyInitializing;
+        private readonly ConcurrentDictionary<string, ConcurrentQueue<object>> _earlySms = new ConcurrentDictionary<string, ConcurrentQueue<object>>();
 
         public ModemPortsService(
             ILogger<ModemPortsService> logger,
@@ -109,8 +111,9 @@ namespace MTInfrastructure.Managers.ModemPorts
             if (isSeen && _quectelKeyHelper != null) await _quectelKeyHelper.RecheckAsync();
         }
 
-        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher, CallAudioManager callAudioManager)
+        public void SetDependencies(PhoneNumberManager phoneNumberManager, CallManager callManager, MessageManager messageManager, LiveEventsManager liveEventsManager, NetworkModeSwitcher networkModeSwitcher, CallAudioManager callAudioManager, LongSmsReceiver longSmsReceiver)
         {
+            _longSmsReceiver = longSmsReceiver;
             _phoneNumberManager = phoneNumberManager;
             _callManager = callManager;
             _messageManager = messageManager;
@@ -263,6 +266,11 @@ namespace MTInfrastructure.Managers.ModemPorts
                 }
             }
 
+            foreach (var key in _earlySms.Keys.Where(k => !_currentHardwareModemsParentId.Contains(k)).ToList())
+            {
+                if (_earlySms.TryRemove(key, out var lost) && !lost.IsEmpty) _logger.LogError($"{lost.Count} SMS or parts of SMS were lost: the modem was removed before it told its IMEI.");
+            }
+
             // Update Status for All DB Modems
             await UpdateAllDatabaseModemStatusesAsync();
         }
@@ -300,6 +308,9 @@ namespace MTInfrastructure.Managers.ModemPorts
                         return;
                 }
 
+                modemManager.EarlySms = _earlySms.GetOrAdd(hardwareInfo.ParentIdentifier, _ => new ConcurrentQueue<object>());
+                modemManager.OnIncomingMessage += HandleModemIncomingMessage;
+                modemManager.OnSmsPartReceived += HandleModemSmsPart;
                 if (_networkModeSwitcher != null) modemManager.BeforeReady = _networkModeSwitcher.RestoreBeforeReady;
 
                 // Initialize the modem manager
@@ -457,7 +468,6 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallEnded += HandleModemCallEnded;
             modemManager.OnCallMissed += HandleModemCallMissed;
             modemManager.OnCallBusy += HandleModemCallBusy;
-            modemManager.OnIncomingMessage += HandleModemIncomingMessage;
             modemManager.OnStateChanged += HandleModemStateChanged;
             modemManager.OnUssdResponse += HandleModemUssdResponse;
             modemManager.OnCallWarning += HandleCallWarning;
@@ -470,7 +480,6 @@ namespace MTInfrastructure.Managers.ModemPorts
             modemManager.OnCallEnded -= HandleModemCallEnded;
             modemManager.OnCallMissed -= HandleModemCallMissed;
             modemManager.OnCallBusy -= HandleModemCallBusy;
-            modemManager.OnIncomingMessage -= HandleModemIncomingMessage;
             modemManager.OnStateChanged -= HandleModemStateChanged;
             modemManager.OnUssdResponse -= HandleModemUssdResponse;
             modemManager.OnCallWarning -= HandleCallWarning;
@@ -554,17 +563,22 @@ namespace MTInfrastructure.Managers.ModemPorts
         {
             if (sender is IModemManager modemManager)
             {
-                if (_phoneNumberManager == null || _messageManager == null) return;
+                if (_phoneNumberManager == null || _messageManager == null || args.MessageId != null) return;
                 var phoneNumber = await _phoneNumberManager.GetPhoneNumberByModemIMEI(modemManager.IMEI);
                 if (phoneNumber != null)
                 {
-                    await _messageManager.HandleIncomingMessage(modemManager.IMEI, args.PhoneNumber, args.Message);
+                    await _messageManager.HandleIncomingMessage(modemManager.IMEI, args);
                 }
                 else
                 {
                     await modemManager.LogEvent(ModemLogTypeEnum.Warning, $"Incoming SMS from {args.PhoneNumber} ignored: No phone number configured for this modem.");
                 }
             }
+        }
+
+        private async void HandleModemSmsPart(object? sender, SmsPart part)
+        {
+            if (sender is IModemManager modemManager && _longSmsReceiver != null) await _longSmsReceiver.Add(modemManager.IMEI, part);
         }
 
         private void HandleModemUssdResponse(object? sender, UssdEventArgs args)

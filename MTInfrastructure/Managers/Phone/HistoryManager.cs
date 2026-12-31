@@ -135,6 +135,7 @@ namespace MTInfrastructure.Managers.Phone
                 result.Success = true;
                 result.Data = MapCall(new CallDetailsModel { Logs = call.Logs }, call, await GetNames());
                 await AddRecordings(new List<CallHistoryItemModel> { result.Data });
+                if (result.Data.Recording != null) _recordingManager.CheckFile(result.Data.Recording);
                 return result;
             }
             catch (Exception ex)
@@ -338,6 +339,10 @@ namespace MTInfrastructure.Managers.Phone
                 To = message.Direction == MessageDirectionEnum.Inbound ? PhoneNumberFormatter.NormalizeStored(message.To) : message.To,
                 RemoteNumber = message.Direction == MessageDirectionEnum.Inbound ? message.From : message.To,
                 Body = message.Body,
+                IsIncomplete = message.IsIncomplete,
+                PartsReceived = message.PartsReceived,
+                PartsExpected = message.PartsExpected,
+                HasUnreadableText = message.HasUnreadableText,
                 Direction = message.Direction.ToString(),
                 Status = message.Status.ToString(),
                 CreatedAt = message.CreatedAt,

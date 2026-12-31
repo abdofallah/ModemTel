@@ -20,6 +20,7 @@ namespace MTInfrastructure.Managers.App
         private readonly RecordingManager _recordingManager;
         private readonly TelemetryManager _telemetryManager;
         private readonly ModemPortsService _modemPortsService;
+        private readonly LongSmsReceiver _longSmsReceiver;
         private readonly AppSettingsManager _appSettingsManager;
         private readonly ModemLogsRepository _modemLogsRepository;
         private readonly ILogger<DashboardBackgroundService> _logger;
@@ -36,6 +37,7 @@ namespace MTInfrastructure.Managers.App
             RecordingManager recordingManager,
             TelemetryManager telemetryManager,
             ModemPortsService modemPortsService,
+            LongSmsReceiver longSmsReceiver,
             AppSettingsManager appSettingsManager,
             ModemLogsRepository modemLogsRepository,
             ILogger<DashboardBackgroundService> logger)
@@ -48,6 +50,7 @@ namespace MTInfrastructure.Managers.App
             _recordingManager = recordingManager;
             _telemetryManager = telemetryManager;
             _modemPortsService = modemPortsService;
+            _longSmsReceiver = longSmsReceiver;
             _appSettingsManager = appSettingsManager;
             _modemLogsRepository = modemLogsRepository;
             _logger = logger;
@@ -66,6 +69,7 @@ namespace MTInfrastructure.Managers.App
                 RunEvery(TimeSpan.FromMinutes(1), "checking the disk for recordings", _recordingManager.CheckDisk, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(5), "watching the connection to the helpers in the modem", _modemPortsService.WatchHelperLink, stoppingToken),
                 RunEvery(TimeSpan.FromSeconds(30), "checking the helpers in the modem", _modemPortsService.RecheckHelpers, stoppingToken),
+                RunEvery(TimeSpan.FromSeconds(10), "storing long SMS", _longSmsReceiver.DeliverDue, stoppingToken),
                 RunEvery(TimeSpan.FromMinutes(1), "sending telemetry", _telemetryManager.SendHeartbeat, stoppingToken),
                 RunEvery(TimeSpan.FromDays(1), "checking for updates", _updateManager.CheckForUpdates, stoppingToken)
             );

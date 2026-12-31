@@ -142,6 +142,9 @@ namespace MTInfrastructure.Managers.Audio
             _logger.LogInformation($"Loaded {_voiceModels.Count} installed voices. Voice downloads are disabled.");
         }
 
+        public const string DefaultVoice = "ljspeech";
+        public const string FormerDefaultVoice = "lessac";
+        private static readonly string[] freeVoices = { "ljspeech", "kristin", "norman", "john" };
         private static readonly string[] substituteQualities = { "medium", "high", "low", "x_low" };
         private static readonly string[] voiceQualites = new string[4] { "x_low", "low", "medium", "high" };
 
@@ -155,7 +158,7 @@ namespace MTInfrastructure.Managers.Audio
                 .Select(quality => $"{requestedLanguage ?? defaultLanguage}-{requestedVoice ?? defaultVoice}-{quality}")
                 .FirstOrDefault(installed.Contains);
             if (exact != null) return exact;
-            if (requestedVoice == null && requestedLanguage == null) return SelectSubstitute(installed, defaultLanguage);
+            if (requestedVoice == null && requestedLanguage == null) return SelectSubstitute(installed, defaultVoice, defaultLanguage);
 
             var sorted = installed.OrderBy(key => key, StringComparer.Ordinal);
             if (requestedVoice == null && requestedLanguage != null) return sorted.FirstOrDefault(key => key.StartsWith($"{requestedLanguage}-"));
@@ -163,12 +166,15 @@ namespace MTInfrastructure.Managers.Audio
             return null;
         }
 
-        private static string? SelectSubstitute(ICollection<string> installed, string? language)
+        private static string? SelectSubstitute(ICollection<string> installed, string? defaultVoice, string? language)
         {
             if (string.IsNullOrWhiteSpace(language)) return null;
-            return substituteQualities
+            var candidates = substituteQualities
                 .SelectMany(quality => installed.Where(key => key.StartsWith($"{language}-") && key.EndsWith($"-{quality}")).OrderBy(key => key, StringComparer.Ordinal))
-                .FirstOrDefault();
+                .ToList();
+            return (defaultVoice == DefaultVoice ? candidates.FirstOrDefault(key => key.StartsWith($"{language}-{FormerDefaultVoice}-")) : null)
+                ?? candidates.FirstOrDefault(key => freeVoices.Any(name => key.StartsWith($"{language}-{name}-")))
+                ?? candidates.FirstOrDefault();
         }
 
         public static string? GetDefaultProblem(ICollection<string> installed, string? defaultVoice, string? defaultLanguage)

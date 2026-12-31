@@ -1,3 +1,4 @@
+using MTInfrastructure.Managers.Audio;
 using Microsoft.Extensions.Logging;
 using MTCore.Entities.Helpers;
 using MTCore.Entities.Notification;
@@ -105,6 +106,18 @@ namespace MTInfrastructure.Managers.App
                 Message = $"ModemTel {version} has been released.",
                 Link = releaseUrl
             });
+        }
+
+        public Task NotifyDefaultVoice(string message)
+        {
+            return AddNotification(new NotificationData { Type = DefaultVoiceChange.NoticeType, Severity = "warning", Title = "New default voice", Message = message });
+        }
+
+        public async Task<List<OverviewWarningModel>> GetOpenNotices()
+        {
+            var notice = await _notificationRepository.GetUnread(DefaultVoiceChange.NoticeType);
+            if (notice == null) return new List<OverviewWarningModel>();
+            return new List<OverviewWarningModel> { new OverviewWarningModel { Code = notice.Type, Severity = notice.Severity, Message = notice.Message, NotificationId = notice.Id } };
         }
 
         public async Task NotifyNetworkMode(string modemName)

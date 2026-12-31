@@ -1,4 +1,4 @@
-﻿using MTCore.Entities.App;
+using MTCore.Entities.App;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
@@ -63,6 +63,17 @@ namespace MTInfrastructure.Repositories.App
                 new ReplaceOptions { IsUpsert = true }
             );
             return replaceResult.IsAcknowledged;
+        }
+
+        public Task<bool> IsStepDone(string step)
+        {
+            return _appCollection.Find(Builders<BsonDocument>.Filter.Eq("_id", step)).AnyAsync();
+        }
+
+        public Task SaveStepDone(string step)
+        {
+            var document = new BsonDocument { { "_id", step }, { "DoneAt", DateTime.UtcNow } };
+            return _appCollection.ReplaceOneAsync(Builders<BsonDocument>.Filter.Eq("_id", step), document, new ReplaceOptions { IsUpsert = true });
         }
 
         // Document Keys

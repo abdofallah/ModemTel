@@ -31,6 +31,7 @@ const PlanRunCodeTexts = {
 	NETWORK_SWITCH_FAILED: "The modem could not switch its network.",
 	TIMEOUT: "The check took too long.",
 	PLAN_CHANGED: "The plan changed during the check.",
+	TEXT_TOO_LONG: "The text is too long for one message, so nothing was sent.",
 };
 
 const PlanKindLabels = { Minutes: "Minutes", Data: "Data", Sms: "Messages" };

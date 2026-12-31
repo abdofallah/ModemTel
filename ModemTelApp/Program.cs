@@ -196,6 +196,11 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<MessageRepository>(messageRepository);
 
+            LongSmsRepository longSmsRepository = new LongSmsRepository(
+                MongoDatabaseConnectionString,
+                MongoDatabaseName
+            );
+
             // Init Usage Limit Repo
             UsageLimitRepository usageLimitRepository = new UsageLimitRepository(
                 MongoDatabaseConnectionString,
@@ -288,11 +293,23 @@ namespace ModemTelApp
 
             PiperTTSService piperTTSService = new PiperTTSService(
                     builder.Services.BuildServiceProvider().GetRequiredService<ILogger<PiperTTSService>>(),
-                    appConfig.GetValue("PiperTTS:DefaultVoice", "lessac"),
+                    appConfig.GetValue("PiperTTS:DefaultVoice", PiperTTSService.DefaultVoice),
                     appConfig.GetValue("PiperTTS:DefaultLanguage", "en_US")
             );
             builder.Services.AddSingleton<ITTSService>(piperTTSService);
             await piperTTSService.Init(appConfig.GetValue("PiperTTS:DownloadMissingVoices", true));
+            await new DefaultVoiceChange(builder.Services.BuildServiceProvider().GetRequiredService<ILogger<DefaultVoiceChange>>())
+            {
+                IsDone = () => appRepository.IsStepDone(DefaultVoiceChange.Step),
+                SaveDone = () => appRepository.SaveStepDone(DefaultVoiceChange.Step),
+                GetNumbersWithDefaultVoice = async () => (await phoneNumberRepository.GetPhoneNumbers()).Where(n => n.Recording.Announcement.IsEnabled && n.Recording.Announcement.Voice == null).Select(n => n.FriendlyName).ToList(),
+                Notify = notificationManager.NotifyDefaultVoice
+            }.Run(
+                piperTTSService.GetVoices().Select(v => v.Id).ToList(),
+                appConfig.GetValue("PiperTTS:DefaultVoice", PiperTTSService.DefaultVoice),
+                appConfig.GetValue("PiperTTS:DefaultLanguage", "en_US"),
+                appManager.GetAppInformationData()?.IsInitalized == true
+            );
 
             RecordingRepository recordingRepository = new RecordingRepository(
                 MongoDatabaseConnectionString,
@@ -454,6 +471,14 @@ namespace ModemTelApp
             );
             builder.Services.AddSingleton<MessageManager>(messageManager);
 
+            LongSmsReceiver longSmsReceiver = new LongSmsReceiver(
+                longSmsRepository,
+                messageManager.HandleIncomingMessage,
+                (imei, message) => modemPortsManager.GetModemByIMEI(imei).modemManager?.ReportJoinedMessage(message),
+                builder.Services.BuildServiceProvider().GetRequiredService<ILogger<LongSmsReceiver>>()
+            );
+            builder.Services.AddSingleton<LongSmsReceiver>(longSmsReceiver);
+
             PlanUsageTracker planUsageTracker = new PlanUsageTracker(
                 planManager,
                 callManager,
@@ -520,7 +545,7 @@ namespace ModemTelApp
             builder.Services.AddHostedService<DashboardBackgroundService>();
 
             // Resolve Circular Dependencies
-            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher, callAudioManager);
+            modemPortsService.SetDependencies(phoneNumberManager, callManager, messageManager, liveEventsManager, networkModeSwitcher, callAudioManager, longSmsReceiver);
 
             // Init Swagger for API
             builder.Services.AddEndpointsApiExplorer();

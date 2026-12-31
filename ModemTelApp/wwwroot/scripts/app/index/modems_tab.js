@@ -188,12 +188,16 @@ function getKeyPressesFactHtml(modem) {
 	return factHtml("Receiving key presses", `${KeyPressStateLabels[state] ?? "Not known"}${reason}`);
 }
 
+function getSmsFormatWarningHtml(modem) {
+	return modem.isSmsFormatRefused ? noticeHtml("danger", "warning", "This modem cannot send messages at the moment. ModemTel tries again by itself.") : "";
+}
+
 function fillModemManagerDetails(modem) {
 	const isConnected = modem.state !== ModemStateEnum.Unknown;
 	const isReady = modem.state === ModemStateEnum.Ready;
 	const phoneNumber = findPhoneNumber(modem.assignedPhoneNumberId);
 
-	const warnings = `${getModemNetworkWarningHtml(modem)}${getVoiceHelperNoticeHtml(modem)}`;
+	const warnings = `${getSmsFormatWarningHtml(modem)}${getModemNetworkWarningHtml(modem)}${getVoiceHelperNoticeHtml(modem)}`;
 	setHtml(
 		modemDisconnectedNotice,
 		isConnected ? warnings : noticeHtml("warning", "disconnected", `This modem is not connected. Check its USB cable and power. Last connected: ${escapeHtml(formatDateTime(modem.lastSeenConnected, "never"))}.`),
