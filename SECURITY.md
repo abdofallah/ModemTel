@@ -16,6 +16,8 @@ If you discover a security vulnerability in ModemTel, please **DO NOT** open a p
 Use GitHub's private vulnerability reporting:
 **[Report a vulnerability](https://github.com/abdofallah/ModemTel/security/advisories/new)**
 
+If you cannot use GitHub, write to [contact@badal.om](mailto:contact@badal.om).
+
 In your report, please include:
 1.  **Type of issue**, such as an authentication bypass, injection or a leaked secret.
 2.  **Steps to reproduce** the issue.
@@ -50,6 +52,7 @@ You are the administrator of your own server.
 4.  **Use HTTPS.** If the server must be reachable, put a reverse proxy with a valid certificate in front of it.
 5.  **Limit requests in the proxy.** ModemTel does not limit API requests or sign-in attempts.
 6.  **Give each app its own API key**, with only the permissions and phone numbers it needs. Delete keys you no longer use.
+7.  **Protect recordings and the data proxy.** Recordings are not encrypted, so limit who can read their folder. Never open the port of the mobile data proxy to the internet.
 
 The [security guide](./Documentation/content/docs/help/security.mdx) explains each step.
 

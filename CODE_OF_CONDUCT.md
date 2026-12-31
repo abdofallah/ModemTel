@@ -43,7 +43,7 @@ This Code of Conduct applies in all spaces of this project, and when someone rep
 
 ## Enforcement
 
-Report abusive content on GitHub with the **Report content** option of the comment, issue or Pull Request.
+Report abusive content on GitHub with the **Report content** option of the comment, issue or Pull Request, or write to [contact@badal.om](mailto:contact@badal.om).
 
 The project maintainers may:
 1.  Remove comments or code that violate this Code of Conduct.

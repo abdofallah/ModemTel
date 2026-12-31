@@ -81,4 +81,4 @@ This Agreement shall be governed by and construed in accordance with the laws of
 
 ---
 
-**For Enterprise Licensing or exemptions to the restrictions above, please contact Badal Technologies at: change@badal.om**
+**For Enterprise Licensing or exemptions to the restrictions above, please contact Badal Technologies at: contact@badal.om**
