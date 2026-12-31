@@ -114,6 +114,9 @@ A message that the modem did not confirm is not an error. The answer is `202` wi
 | Code | Meaning |
 |---|---|
 | `GetCalls:INVALID_STATUS` | Unknown value in `status` |
+| `GetCalls:INVALID_SINCE`, `GetMessages:INVALID_SINCE` | `since` is not a valid time |
+| `GetCalls:INVALID_CURSOR`, `GetMessages:INVALID_CURSOR` | `cursor` is not the `nextCursor` of an earlier answer |
+| `GetCalls:INVALID_LIMIT`, `GetMessages:INVALID_LIMIT` | With `since` or `cursor`, `limit` must be from 1 to 1000 |
 | `GetCallById:1` | Call not found |
 | `GetMessageById:1` | Message not found |
 | `GetPhoneNumberById:1`, `not_found` | Phone number not found or inactive |

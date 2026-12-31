@@ -43,7 +43,7 @@ Sound arrives after the call is answered. The size of the messages varies, so do
 - Send whole samples. The number of bytes must be even.
 - You can send faster than real time. ModemTel queues the sound and plays it in order.
 - Do not queue more than 60 seconds. On an EG25-G the rest is dropped.
-- Sound sent before the call is answered is dropped.
+- Sound sent before the call is answered is dropped. The sound of the modem can start a moment after the answer. If the beginning was not played for this reason, the log of the call says how much.
 
 ## Text messages
 

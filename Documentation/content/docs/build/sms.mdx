@@ -96,9 +96,9 @@ ModemTel stops at the first part that fails. The error then says how many parts 
 
 Set the incoming SMS webhook of the phone number in the dashboard. Your app then gets a `received` [event](/build/webhooks#sms-events) for each message.
 
-ModemTel sends this event once. If your app is offline, the message stays saved, and your app can read it later.
+If your app is offline, ModemTel [tries again](/build/webhooks#when-an-event-is-sent-again) for about 7 hours. The message also stays saved, and your app can read it later.
 
-If ModemTel stops while it handles a message, the event can come again after the restart, with the same `MessageId`. Use the ID to recognise it.
+The same event can come twice, with the same `MessageId`. Use the ID to recognise it.
 
 ### While ModemTel is off
 
@@ -112,7 +112,27 @@ When the storage of the modem is full, no new messages arrive.
 curl "http://127.0.0.1:4220/api/v1/messages?direction=Inbound&limit=20" -H "X-API-Key: YOUR_API_KEY"
 ```
 
-They come newest first. There is no filter for the time. After your app was offline, choose a `limit` that is large enough, and compare `id` or `createdAt` with the messages you already have. Without `limit` you get the newest 100.
+They come newest first. Without `limit` you get the newest 100.
+
+#### Read everything since a time
+
+Add `since` to get only messages that were created at that time or later. Write the time in UTC with a `Z` at the end:
+
+```bash
+curl "http://127.0.0.1:4220/api/v1/messages?direction=Inbound&since=2026-01-15T09:30:00Z&limit=100" -H "X-API-Key: YOUR_API_KEY"
+```
+
+The answer then has `nextCursor` next to `data`:
+
+1. If `nextCursor` is not `null`, there are older messages. Send the same request again and add `cursor` with that value.
+2. Repeat this until `nextCursor` is `null`.
+
+- With `since` or `cursor`, `limit` can be from 1 to 1000.
+- `since` uses `createdAt`. It does not find a long message that was created earlier and completed later. Go back 24 hours further, and replace the messages you already have by their `id`.
+
+[List calls](/api-reference/v1/calls/list-calls) has the same two parameters. For calls, `since` uses `startTime`.
+
+Both lists were tested on a real installation, but not with an API key that is [limited to one number](/build#phone-numbers).
 
 The sender can be a name instead of a number, for example in messages from companies.
 

@@ -115,7 +115,7 @@
         "tags": ["Calls"],
         "operationId": "list-calls",
         "summary": "List calls",
-        "description": "Returns calls, newest first. The response is a plain array. It is not wrapped in `data` like the other endpoints. Contains only calls of phone numbers that the API key can use.",
+        "description": "Returns calls, newest first. Without `since` and `cursor` the response is a plain array. With one of them it is an object with `data` and `nextCursor`. Contains only calls of phone numbers that the API key can use.",
         "parameters": [
           {
             "$ref": "#/components/parameters/PhoneNumberIdQuery"
@@ -135,6 +135,12 @@
           },
           {
             "$ref": "#/components/parameters/LimitQuery"
+          },
+          {
+            "$ref": "#/components/parameters/SinceQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CursorParameter"
           }
         ],
         "responses": {
@@ -143,10 +149,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Call"
-                  }
+                  "oneOf": [
+                    {
+                      "title": "Without since and cursor",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Call"
+                      }
+                    },
+                    {
+                      "title": "With since or cursor",
+                      "type": "object",
+                      "required": ["data", "nextCursor"],
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Call"
+                          }
+                        },
+                        "nextCursor": {
+                          "$ref": "#/components/schemas/NextCursor"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -381,6 +408,12 @@
           },
           {
             "$ref": "#/components/parameters/LimitQuery"
+          },
+          {
+            "$ref": "#/components/parameters/SinceQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CursorParameter"
           }
         ],
         "responses": {
@@ -397,6 +430,9 @@
                       "items": {
                         "$ref": "#/components/schemas/Message"
                       }
+                    },
+                    "nextCursor": {
+                      "$ref": "#/components/schemas/NextCursor"
                     }
                   }
                 }
@@ -1242,11 +1278,28 @@
       "LimitQuery": {
         "name": "limit",
         "in": "query",
-        "description": "The largest number of records to return.",
+        "description": "The largest number of records to return. With `since` or `cursor` it must be from 1 to 1000.",
         "schema": {
           "type": "integer",
           "format": "int32",
           "default": 100
+        }
+      },
+      "SinceQuery": {
+        "name": "since",
+        "in": "query",
+        "description": "Return only records from this time on, for example `2026-01-15T09:30:00Z`. Messages use `createdAt`, calls use `startTime`.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "CursorParameter": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The `nextCursor` of the answer before, to get older records. Keep the other parameters the same.",
+        "schema": {
+          "type": "string"
         }
       }
     },
@@ -1615,6 +1668,11 @@
             "description": "ISO 8601, UTC."
           }
         }
+      },
+      "NextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Send it as `cursor` to get older records. Null if there are no more. Only in the answer if the request has `since` or `cursor`."
       },
       "NumberRecording": {
         "type": "object",

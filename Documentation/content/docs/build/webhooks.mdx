@@ -7,7 +7,8 @@ ModemTel sends each event as a `POST` request with a JSON body.
 
 - Field names start with a capital letter, such as `CallId`. The REST API uses `callId` style names.
 - In call and SMS events, fields without a value are left out. Plan and recording events send them as `null` or empty.
-- Each event is sent once, and ModemTel waits up to 10 seconds for your answer. If your app does not answer or returns an error, there is no second try. See [If your app was offline](#if-your-app-was-offline).
+- ModemTel waits up to 10 seconds for your answer. Any status from `200` to `299` means that your app got the event.
+- If your app cannot be reached, ModemTel [tries again](#when-an-event-is-sent-again). So an event can arrive late, or twice.
 - Events are not signed. See [Security](/help/security) for ways to check them.
 
 ## Where events go
@@ -21,9 +22,45 @@ ModemTel sends each event as a `POST` request with a JSON body.
 | Problems with recordings | The webhook in [Settings](/dashboard/settings#notifications) |
 | SIM plans | The webhook of the plan. If it is empty, the one in [Settings](/dashboard/settings#notifications). |
 
+## When an event is sent again
+
+ModemTel stores each event before it sends it, and tries again if your app:
+
+- cannot be reached
+- does not answer within 10 seconds
+- answers with `408`, `429` or a status from `500`
+
+It waits 5 seconds, 30 seconds, 2 minutes, 10 minutes, 1 hour and 6 hours between the tries. That is about 7 hours in total. Any other error, such as `404`, ends the tries at once.
+
+- The tries go on after a restart of ModemTel.
+- At most 10,000 events wait, each for at most 24 hours. The oldest are dropped first.
+- If a call event could not be delivered, the log of the call says so.
+
+The `incoming` event is different, because the caller is waiting. See [Incoming calls](/build/incoming-calls#what-your-reply-does).
+
+### What your app has to handle
+
+- **The same event twice.** This happens if your app got the event but its answer was lost. Use `CallId` with `CallStatus`, or `MessageId` with `MessageStatus`, to recognise it. A `received` message can also come again with a [longer text](/build/sms#long-messages).
+- **Late events.** `Timestamp` says when the event happened, not when it was sent.
+- **Another order.** The events of one call normally arrive in order. After three failed tries of one event, about 35 seconds, the next one is sent too.
+
+### If you change an address
+
+Events for received SMS and SIM plans, and notifications, go to the address that is saved at the time of the try. If you empty it or delete the number, waiting events are dropped. The `statusCallback` of a call or a sent message stays the same.
+
+### What was tested
+
+| Case | Result |
+|---|---|
+| Your app answers normally | Each event of a call arrived once and in order |
+| Your app is off for a while during a call | Both events arrived later, once each. The order can differ. |
+| Your app always answers `500` | Later events waited about 35 seconds |
+| ModemTel restarts while events wait | Delivered once |
+| The second try for `incoming` | Not tested |
+
 ## If your app was offline
 
-ModemTel does not send missed events later. What happened stays saved, so your app can read it when it runs again:
+If your app was off for more than about 7 hours, some events do not come any more. What happened stays saved, so your app can read it:
 
 | Missed | What to do |
 |---|---|
@@ -95,7 +132,7 @@ Some failures have no event. An incoming call is marked `Failed` without one whe
 
 | `MessageStatus` | When |
 |---|---|
-| `received` | A message arrived. For a [long message](/build/sms#long-messages) it can come again with the same `MessageId` and a longer text. After a crash of ModemTel it can come again with the same text. |
+| `received` | A message arrived. For a [long message](/build/sms#long-messages) it can come again with the same `MessageId` and a longer text. |
 | `sent` | The modem confirmed that it sent the message |
 | `failed` | The modem refused the message or could not send it |
 | `not-confirmed` | The modem gave no result, so the message may have been sent. [Do not send it again automatically](/build/sms#not-confirmed). |
@@ -134,7 +171,7 @@ These events tell you about a [SIM plan](/dashboard/sim-plans).
 | `plan.difference` | The operator's number is very different from ModemTel's count |
 | `test` | You selected **Send a test** in the settings. Only `Event`, `Message` and `Timestamp` have a value. |
 
-Each event is sent once in a cycle, with two additions:
+Each event is created once in a cycle, with two additions:
 
 - `plan.low` is sent once for each bundle and level.
 - `plan.exhausted` is sent once for each state: paid from the credit (`Code` is `null`), refused (`Code` gives the reason), and credit used up (`Code` is `CREDIT_EXHAUSTED`). A changed plan can therefore send one more.

@@ -48,5 +48,5 @@ description: The hardware and software ModemTel needs, and what it cannot do yet
 
 ### Webhooks
 
-- Each webhook is sent once. It is not retried and not signed. An app that was offline has to [read what it missed](/build/webhooks#if-your-app-was-offline).
+- Webhooks are not signed. If your app cannot be reached, ModemTel [tries again](/build/webhooks#when-an-event-is-sent-again) for about 7 hours. After that, your app has to [read what it missed](/build/webhooks#if-your-app-was-offline).
 - ModemTel waits up to 10 seconds for your reply.

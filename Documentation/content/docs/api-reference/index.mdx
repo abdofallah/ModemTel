@@ -23,7 +23,7 @@ A key can be [limited to some phone numbers](/build#phone-numbers). It then find
 
 Successful answers have a `data` field, with these exceptions:
 
-- [List calls](/api-reference/v1/calls/list-calls) returns a plain array.
+- [List calls](/api-reference/v1/calls/list-calls) returns a plain array. With `since` or `cursor` it returns `data` and `nextCursor`.
 - [Answer a call](/api-reference/v1/calls/answer-call) and [End a call](/api-reference/v1/calls/end-call) return `{ "success": true }`.
 - [Download a recording](/api-reference/v1/recordings/download-recording) returns the WAV file.
 

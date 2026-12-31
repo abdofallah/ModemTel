@@ -44,7 +44,10 @@ ModemTel answers the call and opens the [audio WebSocket](/build/audio).
 | Valid instructions | ModemTel follows them |
 | `200` with an empty or invalid body | The call is rejected and marked `Failed` |
 | An error status, or no answer in 10 seconds | The call is rejected and marked `Failed` |
+| Your app cannot be reached | ModemTel tries once more after 1 second, if the call still rings. Then the call is rejected and marked `Failed`. |
 | No webhook set | The call keeps ringing until the caller gives up |
+
+Both tries together take at most 10 seconds. The second try was not tested on a real call.
 
 When a call is marked `Failed` in this way, your app gets no further events for it. The reason is in the log of the call in the dashboard.
 

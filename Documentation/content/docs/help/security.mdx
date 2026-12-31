@@ -46,7 +46,7 @@ MongoDB holds your call history, messages and API keys. Bind MongoDB and the Red
 Webhooks and audio connections are not signed, so your app has to check where they come from:
 
 - Accept them only from the address of your ModemTel server.
-- Or put a long random secret in the webhook address, such as `https://app.example.com/calls?key=...`, and check it. For audio, use the `token` of [`<Stream>`](/build/call-instructions#connect), or a secret in `streamUrl`. Use `https` and `wss`, so that the secret cannot be read on the way.
+- Or put a long random secret in the webhook address, such as `https://app.example.com/calls?key=...`, and check it. For audio, use the `token` of [`<Stream>`](/build/call-instructions#connect), or a secret in `streamUrl`. Use `https` and `wss`, so that the secret cannot be read on the way. ModemTel does not write these secrets to its log. Logs of older versions can contain them, so delete old logs or change the secrets.
 - Treat `From` and the text of messages as untrusted. A caller can fake a number.
 
 ## Report a security problem

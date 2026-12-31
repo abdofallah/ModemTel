@@ -60,6 +60,7 @@ ModemTel sends it in the header `Authorization: Bearer A_LONG_RANDOM_VALUE`.
 - `loop` is the number of times to play it. The default is `1`, and `0` repeats until the call ends.
 - The address must be `http` or `https`. A relative address is resolved against the URL that returned the instructions.
 - If the file cannot be played, ModemTel continues with the next instruction.
+- ModemTel starts to play when the sound of the modem is ready. It waits up to 10 seconds. If the sound does not start, the log of the call says so, and the next instruction follows. This case was not tested with an EG25-G that loses the connection to its [helper](/modems/eg25#community-firmware-needs-adb).
 
 ## Say
 
@@ -73,6 +74,7 @@ ModemTel sends it in the header `Authorization: Bearer A_LONG_RANDOM_VALUE`.
 - With only a `language`, ModemTel tries the default voice in that language, then any installed voice of that language.
 - If no installed voice fits, nothing is spoken. The log of the call says so, and ModemTel continues with the next instruction.
 - `loop` is the number of times to speak it. The default is `1`.
+- Like [`<Play>`](#play), it waits up to 10 seconds until the sound of the modem is ready.
 
 Voices are downloaded when `PiperTTS:DownloadMissingVoices` is `true`. Each voice has its own licence. See [Speech](/get-started/configuration#speech).
 
