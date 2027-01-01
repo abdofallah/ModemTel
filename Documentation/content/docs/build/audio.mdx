@@ -43,7 +43,8 @@ Sound arrives after the call is answered. The size of the messages varies, so do
 - Send whole samples. The number of bytes must be even.
 - You can send faster than real time. ModemTel queues the sound and plays it in order.
 - Do not queue more than 60 seconds. On an EG25-G the rest is dropped.
-- Sound sent before the call is answered is dropped. The sound of the modem can start a moment after the answer. If the beginning was not played for this reason, the log of the call says how much.
+- Sound sent before the call is answered is dropped. The sound of the modem can start a moment after the answer, and anything sent before that is dropped too. It is not played later. The log of the call says how much was lost.
+- Wait about one second after the answer before you send the first sound. In our calls the sound of the modem usually started 0.1 to 0.7 seconds after the answer, but it can take longer. Waiting one second was not tested with an app. On an outgoing call the WebSocket can open while the phone is still ringing, so do not count from its opening. Count from the `in-progress` [event](/build/webhooks#call-events) or from the first sound you receive.
 
 ## Text messages
 
@@ -83,3 +84,16 @@ Sending tones worked from both modems. The modem page in the dashboard shows if 
 | The [SIM plan](/build/sim-plans#when-the-plan-ends-a-call) ends the call | ModemTel closes with code `1000` |
 
 ModemTel does not connect again during a call. If the connection is lost, the call is over.
+
+### Say something and then hang up
+
+When your app closes the WebSocket, the call ends at once. Sound that you sent but that was not played yet is cut off. ModemTel sends no message when your sound was played, so your app has to count the time:
+
+1. Wait for the first sound you receive. It shows that the sound of the modem is on.
+2. Send your sound.
+3. Wait for the length of all sound that is still queued, and add a small reserve.
+4. Close the WebSocket.
+
+This advice comes from the code and was not tested on a real call.
+
+If an incoming call only needs a message and no conversation, you do not need a WebSocket. Return [`<Say>` or `<Play>` followed by `<Hangup>`](/build/call-instructions#hangup). ModemTel then does the waiting.

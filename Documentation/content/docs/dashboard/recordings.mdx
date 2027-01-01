@@ -29,6 +29,8 @@ With **Tell the other person first**, ModemTel speaks a text directly after the 
 
 **No announcement means no recording.** If ModemTel cannot speak the text, the call goes on, but it is not recorded. The log of the call gives the reason.
 
+On a SIM7600G-H, the announcement can fail at the very start of a call, because ModemTel sends it a moment before the modem accepts sound. The call goes on without a recording. The log of the call then says `Not recorded: the recording announcement was not spoken, the modem did not accept the sound`, and you get a notification. This was found with a simulated modem. How often it happens on a real one is not known, and it did not happen in our 4 test calls.
+
 On an outgoing call, ModemTel connects to your audio WebSocket after the announcement, and not while the phone still rings. If your app cannot be reached, this is noticed only then. The call was answered by that time, so your operator can charge for it.
 
 ### Emergency numbers

@@ -105,3 +105,14 @@ Refuses a ringing call. You can add `reason="busy"` or `reason="rejected"`, but 
 ```
 
 Ends the call. If it is still ringing, this is the same as `<Reject>`.
+
+To speak a message and then hang up, put it after `<Say>` or `<Play>`:
+
+```xml
+<Response>
+  <Say>We are closed. Please call again tomorrow.</Say>
+  <Hangup />
+</Response>
+```
+
+`<Hangup>` runs only after the text or file was played, so it does not cut it off. After `<Play loop="0">` it never runs, because the file repeats until the call ends. If the sound cannot be played, the call ends without a message. This was read in the code and not tested on a real call.
