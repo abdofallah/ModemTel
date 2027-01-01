@@ -4,6 +4,7 @@
 
 - The caller presses a key and nothing is reported.
 - One key press is reported twice.
+- Some keys are missing when they are sent quickly.
 
 ## What we measured
 
@@ -14,9 +15,9 @@
 | Normal phone | EG25-G with community firmware, through ModemTel's helper | All 5 keys reported, once each (1 call) |
 | EG25-G | SIM7600G-H | Received, but some keys are reported twice, about 0.5 seconds apart |
 | SIM7600G-H | EG25-G with community firmware | Nothing reported on the AT port. A test program on the modem received all 5 keys, once each (1 call) |
-| SIM7600G-H | EG25-G with community firmware, through ModemTel's helper | Received |
+| SIM7600G-H | EG25-G with community firmware, through ModemTel's helper | Received, but some keys were lost when they were sent quickly |
 
-This also shows that the SIM7600G-H sends keys correctly.
+In the call with the test program, the SIM7600G-H sent every key.
 
 ## Cause
 
@@ -30,6 +31,8 @@ We read both in the source of OpenQTI. The original Quectel firmware was not tes
 `AT+QURCCFG="urcport","all"` does not help with keys. It does make the modem report incoming calls (`+CRING` and `+CLIP`) on the AT port, which it did not do with `"usbat"`.
 
 **Double keys on the SIM7600G-H.** Not known. It happened only when the EG25-G sent the keys.
+
+**Lost keys between the two modems.** Not known. It happened when the keys were sent quickly.
 
 ## Using the modem from your own software
 
@@ -61,4 +64,4 @@ If you write your own helper, these are the messages:
 | Field `0x01`, byte 3 | How many keys follow |
 | Field `0x01`, from byte 4 | The keys as text |
 
-**Double keys on the SIM7600G-H.** None yet.
+**Double keys on the SIM7600G-H, and lost keys.** None yet.

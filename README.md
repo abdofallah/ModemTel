@@ -129,7 +129,7 @@ There is a complete example app in [C#](./Documentation/examples/csharp/Program.
 | Long calls | One call of more than 2 minutes between the two modems, without gaps in the sound |
 | HD voice (16 kHz) | Heard and measured on the SIM7600G-H. Only one quiet call was measured on the EG25-G. The network must carry an HD call. |
 | Call instructions, API hang-up and reject | Tested on calls between the two modems, except `<Hangup>` |
-| Receiving key presses | Worked from a normal phone, in one call with each modem, and between the two modems. The EG25-G needs community firmware. Some keys arrived twice on the SIM7600G-H when an EG25-G sent them. |
+| Receiving key presses | Worked from a normal phone, in one call with each modem. Between our two modems, some keys were lost when they were sent quickly. The EG25-G needs community firmware. Some keys arrived twice on the SIM7600G-H when an EG25-G sent them. |
 | Call recording | Tested on real calls with both modems, in both directions |
 | Live listening | Tested on two real calls |
 | Mobile data proxy | Tested with one EG25-G on community firmware, also with a pulled cable, a plan without data and an own name server |

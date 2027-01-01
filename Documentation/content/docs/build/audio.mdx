@@ -71,7 +71,7 @@ This is what happened in our test calls:
 | Modem that receives the keys | Result |
 |---|---|
 | SIM7600G-H | Keys from a normal phone arrived once each, in one call. When an EG25-G sent them, some were reported twice, about half a second apart. |
-| EG25-G with community firmware | Keys from a normal phone arrived once each, 5 keys in one call. Keys from a SIM7600G-H arrived too. This needs [adb](/modems/eg25#community-firmware-needs-adb) and works with one such modem at a time. |
+| EG25-G with community firmware | Keys from a normal phone arrived once each, 5 keys in one call. Between our two modems, some keys were lost when they were sent quickly. This needs [adb](/modems/eg25#community-firmware-needs-adb) and works with one such modem at a time. |
 | Other modems and firmware | Not confirmed |
 
 Sending tones worked from both modems. The modem page in the dashboard shows if [receiving key presses](/dashboard/modems#details) is available. ModemTel's logs never show which key was pressed. The [issue note about key presses](https://github.com/abdofallah/ModemTel/blob/master/docs/issues/key-presses.md) has the details.
