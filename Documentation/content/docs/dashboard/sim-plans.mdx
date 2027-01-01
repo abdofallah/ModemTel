@@ -90,6 +90,8 @@ Most operators charge every started minute, so this is the default. ModemTel rou
 
 Choose **By the second** or **Other** if your operator counts in a different way. A call that is not answered is not counted.
 
+If an outgoing call is answered within about 5 seconds after dialling, ModemTel can [notice the answer late](/build/audio#receiving-sound). The saved length of the call is then up to a few seconds too short. Near a full minute, your operator can charge one minute more than ModemTel counts. A [balance check](/dashboard/balance-checks) that reads the minutes left corrects this. This was read in the code and not measured.
+
 Messages are counted by [parts](/build/sms#long-texts). A long text uses more than one message of the bundle. A message that the modem [did not confirm](/build/sms#not-confirmed) is counted too, because it may have been sent.
 
 ### Incoming calls

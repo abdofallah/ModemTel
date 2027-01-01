@@ -59,14 +59,25 @@ curl http://127.0.0.1:4220/api/v1/calls/CALL_ID -H "X-API-Key: YOUR_API_KEY"
 | `Queued` | Being started |
 | `RingingOutgoing` | Dialling or ringing |
 | `CallInProgress` | Answered |
-| `CallEndedByCaller`, `CallEndedByCallee` | Ended |
+| `CallEndedByCaller`, `CallEndedByCallee` | Ended after the answer. See [Who ended the call](#who-ended-the-call). |
 | `BusyOutgoing` | Busy, declined or could not be reached |
 | `NoAnswerOutgoing` | Rang for 30 seconds or more without an answer |
 | `Canceled` | Stopped before it was answered: through the API, in the dashboard, or by closing the audio WebSocket |
 | `Failed` | Could not be started, the [audio WebSocket](#if-the-audio-cannot-be-opened) could not be opened, or the modem was disconnected |
 | `Unknown` | ModemTel restarted during the call |
 
-Do not use `CallEndedByCaller` and `CallEndedByCallee` to find out who hung up. The modem does not report it reliably.
+### Who ended the call
+
+The names of these two states are misleading, because on an outgoing call ModemTel is the caller. They mean the same for incoming and outgoing calls:
+
+| Status | Who ended the call |
+|---|---|
+| `CallEndedByCallee` | ModemTel: through the API, because your app closed the audio WebSocket, or because of the [SIM plan](/build/sim-plans#when-the-plan-ends-a-call) |
+| `CallEndedByCaller` | The other person or the network. Also ModemTel, if the call was ended in the dashboard or by its [instructions](/build/call-instructions), for example with `<Hangup>`. |
+
+An end through the API can also be saved as `CallEndedByCaller`, if the modem reports the end of the call first. So `CallEndedByCaller` alone does not prove that the other person hung up.
+
+This was read in the code. With a newer version, two real incoming calls that ModemTel ended with `<Hangup>` were saved as `CallEndedByCaller`.
 
 ### If the audio cannot be opened
 

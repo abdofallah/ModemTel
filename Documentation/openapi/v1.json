@@ -1486,7 +1486,7 @@
           "CallEndedByCaller",
           "CallEndedByCallee"
         ],
-        "description": "`Canceled` means that the call was stopped before the answer. `CallEndedByCaller` and `CallEndedByCallee` do not show reliably who hung up."
+        "description": "`Canceled` means that the call was stopped before the answer. `CallEndedByCallee` means that ModemTel ended the call through the API, because the app closed its audio WebSocket, or because of the SIM plan. `CallEndedByCaller` is used for every other end after the answer: the other person, the network, the dashboard or `<Hangup>`. It can also appear after an end through the API, so it does not prove that the other person hung up."
       },
       "MessageStatus": {
         "type": "string",

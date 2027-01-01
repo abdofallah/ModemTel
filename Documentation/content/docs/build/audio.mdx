@@ -38,6 +38,10 @@ One second of sound is 16000 bytes at 8000 Hz, or 32000 bytes at 16000 Hz.
 
 Sound arrives after the call is answered. The size of the messages varies, so do not depend on a fixed length.
 
+On outgoing calls, ModemTel does not check the state of the call for about 5 seconds after dialling. If the other person answers in that time, ModemTel notices it late. The `in-progress` [event](/build/webhooks#call-events) then comes late too, and your app can miss the first 2 to 3 seconds of sound, such as the first "Hello?". Let your app speak first, or ask again if it hears nothing.
+
+We saw this on real calls with a newer version: on an EG25-G, the first 2.3 and 2.5 seconds were missing in two calls. The same pause is in the code of this version, but the effect was not measured with it.
+
 ## Sending sound
 
 - Send whole samples. The number of bytes must be even.
